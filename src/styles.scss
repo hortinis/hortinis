@@ -49,7 +49,7 @@ html {
         tertiary: colors.$tertiary-palette,
         theme-type: color-scheme,
       ),
-      typography: Roboto,
+      typography: system-ui,
       density: 0,
     )
   );
@@ -84,7 +84,7 @@ html {
       surface-tint: light-dark(#536c52, #cfb094),
       inverse-surface: light-dark(#303a32, #e6e9df),
       inverse-on-surface: light-dark(#f6f1e8, #28382f),
-      inverse-primary: light-dark(#b4c5a5, #886149)
+      inverse-primary: light-dark(#b4c5a5, #886149),
     )
   );
 }

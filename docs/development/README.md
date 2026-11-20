@@ -2,12 +2,12 @@
 
 The repository contains one Angular PWA at the repository root. Use Node.js 24.18.0 and
 pnpm 11.26.0, pinned by `.nvmrc` and the root package manifest. Supply the pinned
-[catalog schema bundle](catalog-preview.md#build-input) before starting the app or
+[bilingual catalog schema bundle](catalog-preview.md#build-input) before starting the app or
 running the builds and tests.
 
 ```shell
 pnpm install --frozen-lockfile
-export HORTINIS_CATALOG_SCHEMA_BUNDLE=/path/to/schemas.json
+export HORTINIS_CATALOG_SCHEMA_BUNDLE=/path/to/bilingual/schemas.json
 pnpm start
 ```
 
@@ -43,8 +43,8 @@ git ls-files --eol
 
 Browser tests serve the production build and check application loading and offline
 shell caching in Chromium. The [catalog preview guide](catalog-preview.md) covers
-real rehearsal verification and the synthetic fixture. Unit tests cover local
-persistence and application behavior.
+verification with the approved bilingual artifact and the synthetic fixture.
+Unit tests cover local persistence and application behavior.
 Architecture checks cover component boundaries, pure rules, and import cycles.
 Review changes for English language consistency and valid relative documentation links.
 

@@ -1,18 +1,19 @@
 # Hortinis
 
 Hortinis is an offline-first garden-management web application built with Angular.
-The repository root is the application: `src` contains the UI and local IndexedDB
+The app and catalog preview support English and French, including offline language
+switching. The repository root is the application: `src` contains the UI and local IndexedDB
 persistence, `public` contains static assets, and `e2e` contains browser tests.
 
 ## Development
 
 Use Node.js 24.18.0 and pnpm 11.26.0. Set the path to the pinned
-[catalog schema bundle](docs/development/catalog-preview.md#build-input)
+[bilingual catalog schema bundle](docs/development/catalog-preview.md#build-input)
 before starting, building, or testing Hortinis.
 
 ```shell
 pnpm install --frozen-lockfile
-export HORTINIS_CATALOG_SCHEMA_BUNDLE=/path/to/schemas.json
+export HORTINIS_CATALOG_SCHEMA_BUNDLE=/path/to/bilingual/schemas.json
 pnpm start
 ```
 

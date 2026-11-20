@@ -1,122 +1,151 @@
 <section class="preview" aria-labelledby="preview-title">
-  <h1 id="preview-title">Internal catalog preview</h1>
-  <p>Files are imported into this browser. The preview may include content with pending rights.</p>
+  <h1 id="preview-title">{{ language.text('catalogPreview') }}</h1>
+  <p>{{ language.text('catalogPreviewNotice') }}</p>
 
   <div class="actions">
     <input
       #files
       type="file"
-      aria-label="Catalog preview files"
+      [attr.aria-label]="language.text('catalogFiles')"
       [disabled]="busy()"
       (change)="import(files)"
       multiple
       hidden />
     <button matButton="filled" type="button" [disabled]="busy()" (click)="files.click()">
-      Import catalog preview
+      {{ language.text('importCatalog') }}
     </button>
     @if (importing()) {
-      <button matButton="outlined" type="button" (click)="cancel()">Cancel import</button>
+      <button matButton="outlined" type="button" (click)="cancel()">
+        {{ language.text('cancelImport') }}
+      </button>
     }
-    @if (catalog.value()?.previous; as previous) {
+    @if (snapshot()?.previous; as previous) {
       <button matButton="outlined" type="button" [disabled]="busy()" (click)="rollback()">
-        Restore previous preview ({{ previous.catalogVersion }})
+        {{ language.text('rollbackCatalog', { version: previous.catalogVersion }) }}
       </button>
     }
   </div>
-  <p>Select manifest.json and its referenced files together.</p>
+  <p>{{ language.text('selectCatalogFiles') }}</p>
 
   <div role="status" aria-live="polite">
     @if (busy()) {
-      <p>Working on the catalog preview…</p>
-    } @else if (message()) {
-      <p>{{ message() }}</p>
+      <p>{{ language.text('catalogWorking') }}</p>
+    } @else if (message(); as key) {
+      <p>{{ language.text(key) }}</p>
     }
   </div>
-  @if (failure()) {
-    <p role="alert">{{ failure() }}</p>
+  @if (failure(); as error) {
+    <p role="alert">{{ failureText(error) }}</p>
   }
 
   @if (catalog.error()) {
-    <p role="alert">The browser could not read the catalog preview.</p>
-  } @else if (catalog.value(); as snapshot) {
-    <h2>Active catalog</h2>
-    <p>
-      Version {{ snapshot.active.catalogVersion }} · Schema {{ snapshot.active.schemaVersion }} ·
-      {{ snapshot.subjects.length }} subjects
-    </p>
-    <label for="catalog-subject">Browse subjects</label>
-    <select
-      id="catalog-subject"
-      #subjects
-      [value]="selectedId()"
-      (change)="selectedId.set(subjects.value)">
-      <option value="">Choose a subject</option>
-      @for (subject of snapshot.subjects; track subject.id) {
-        <option [value]="subject.id">
-          {{ subject.label }} ({{ subject.kind }}){{
-            subject.status === 'retired' ? ' · retired' : ''
+    <p role="alert">{{ language.text('catalogReadFailed') }}</p>
+  } @else if (subjects(); as options) {
+    <h2>{{ language.text('activeCatalog') }}</h2>
+    <p>{{ summary() }}</p>
+    <label for="catalog-subject">{{ language.text('browseSubjects') }}</label>
+    <select id="catalog-subject" #subjectSelect (change)="selectedId.set(subjectSelect.value)">
+      <option value="" [selected]="!selectedId()">{{ language.text('chooseSubject') }}</option>
+      @for (subject of options; track subject.id) {
+        <option [value]="subject.id" [selected]="subject.id === selectedId()">
+          {{ subject.label.text }} ({{ subjectKind(subject.kind) }}){{
+            subject.status === 'retired' ? ' · ' + language.text('statusRetired') : ''
           }}
         </option>
       }
     </select>
   } @else if (!catalog.isLoading()) {
-    <p>No catalog preview has been imported.</p>
+    <p>{{ language.text('noCatalog') }}</p>
   }
 
   @if (selected(); as subject) {
-    <h2>{{ subject.label }}</h2>
-    <p>{{ subject.kind }} · {{ subject.id }}</p>
+    <h2 [attr.lang]="subject.label.languageTag">{{ subject.label.text }}</h2>
+    <p>{{ subjectKind(subject.kind) }} · {{ subject.id }}</p>
     @if (subject.parentId) {
-      <p>Parent concept {{ subject.parentId }}</p>
+      <p>{{ language.text('parentConcept', { id: subject.parentId }) }}</p>
     }
     @if (details.isLoading()) {
-      <p>Loading subject…</p>
+      <p>{{ language.text('loadingSubject') }}</p>
     } @else if (details.error()) {
-      <p role="alert">The browser could not read this catalog subject.</p>
+      <p role="alert">{{ language.text('subjectReadFailed') }}</p>
     } @else if (details.value(); as detail) {
       <details>
-        <summary>Identity, names and provenance</summary>
+        <summary>{{ language.text('identityNamesEvidence') }}</summary>
         <pre>{{ detail.identity | json }}</pre>
         @for (name of detail.names; track name.id) {
-          <p>{{ name['value'] }} ({{ name['languageTag'] }})</p>
+          <p>
+            <span [attr.lang]="name['languageTag']">{{ name['value'] }}</span>
+            ({{ name['languageTag'] }})
+          </p>
         }
         @for (item of detail.evidence; track item.id) {
           <ng-container *ngTemplateOutlet="evidence; context: { $implicit: item }" />
         }
       </details>
 
-      <h3>Facts and rule parameters</h3>
-      @for (claim of detail.claims; track claim.id) {
+      <h3>{{ language.text('factsAndRules') }}</h3>
+      @for (claim of localizedDetails(); track claim.id) {
         <article class="claim">
           <h4>{{ claim.title }}</h4>
           <p>{{ claim.kind }} · {{ claim.raw['status'] }} · {{ claim.id }}</p>
-          <pre>{{ claim.raw['value'] ?? claim.raw['timing'] ?? claim.raw | json }}</pre>
+          @if (claim.displayValue !== undefined) {
+            <pre>{{ claim.displayValue | json }}</pre>
+          }
           <p>
-            Geographic scope
+            {{ language.text('geographicScope') }}
             @for (area of claim.geography; track area?.id) {
-              <span>{{ area?.['name'] }} ({{ area?.['coverage'] }})</span>
+              <span>
+                {{ catalogText(area?.['name']) }}
+                @if (area?.['coverage']) {
+                  ({{ catalogText(area?.['coverage']) }})
+                }
+              </span>
             } @empty {
-              <span>{{ claim.geographyType ?? 'unknown' }}</span>
+              <span>
+                {{
+                  claim.geographyType === 'unknown' || !claim.geographyType
+                    ? language.text('unknownScope')
+                    : claim.geographyType
+                }}
+              </span>
             }
           </p>
           <details>
-            <summary>Scope, content review and evidence</summary>
-            <pre>{{ claim.raw | json }}</pre>
-            <pre>{{ claim.context | json }}</pre>
+            <summary>{{ language.text('scopeReviewEvidence') }}</summary>
+            <pre>{{ claim.displayContext | json }}</pre>
             @for (area of claim.geography; track area?.id) {
-              <pre>{{ area | json }}</pre>
+              <pre>{{ catalogText(area) | json }}</pre>
             }
-            <p>Content review {{ claim.review.id }} · {{ claim.review.status }}</p>
+            <p>
+              {{
+                language.text('contentReview', { id: claim.review.id, status: claim.review.status })
+              }}
+            </p>
             @if (claim.review.confidence !== undefined) {
-              <p>Confidence {{ claim.review.confidence }}</p>
+              <p>
+                {{
+                  language.text('confidence', { value: language.number(claim.review.confidence) })
+                }}
+              </p>
+            }
+            @if (claim.displayNotes) {
+              <p>{{ claim.displayNotes }}</p>
             }
             @for (item of claim.provenance; track item.id) {
               <ng-container *ngTemplateOutlet="evidence; context: { $implicit: item }" />
             }
+            <details>
+              <summary>{{ language.text('rawCatalogData') }}</summary>
+              <pre>{{ claim.raw | json }}</pre>
+              <pre>{{ claim.context | json }}</pre>
+              @for (area of claim.geography; track area?.id) {
+                <pre>{{ area | json }}</pre>
+              }
+            </details>
           </details>
         </article>
       } @empty {
-        <p>No facts or rules are recorded for this subject.</p>
+        <p>{{ language.text('noFactsOrRules') }}</p>
       }
     }
   }
@@ -124,26 +153,26 @@
   <ng-template #evidence let-item>
     <div class="evidence">
       <p>{{ item.source }} · {{ item.sourceReleaseId }}</p>
-      <p>Rights {{ item.decision }} · {{ item.licence }}</p>
+      <p>{{ language.text('rights', { decision: item.decision, licence: item.licence }) }}</p>
       <details>
-        <summary>Source and rights details</summary>
+        <summary>{{ language.text('sourceAndRights') }}</summary>
         <dl>
-          <dt>Source ID</dt>
+          <dt>{{ language.text('sourceId') }}</dt>
           <dd>{{ item.sourceId }}</dd>
-          <dt>Source manifest</dt>
+          <dt>{{ language.text('sourceManifest') }}</dt>
           <dd>{{ item.sourceManifestId }}</dd>
-          <dt>Source record</dt>
+          <dt>{{ language.text('sourceRecord') }}</dt>
           <dd>{{ item.sourceRecordId }}</dd>
-          <dt>Locator</dt>
+          <dt>{{ language.text('locator') }}</dt>
           <dd>{{ item.locator }}</dd>
-          <dt>Rights review</dt>
+          <dt>{{ language.text('rightsReview') }}</dt>
           <dd>{{ item.reviewId }} · {{ item.reviewStatus }}</dd>
-          <dt>Rights reason</dt>
-          <dd>{{ item.reason }}</dd>
-          <dt>Licence expression</dt>
+          <dt>{{ language.text('rightsReason') }}</dt>
+          <dd>{{ catalogText(item.reason) }}</dd>
+          <dt>{{ language.text('licenceExpression') }}</dt>
           <dd>{{ item.licenceExpression }}</dd>
           @if (item.notice) {
-            <dt>Required notice</dt>
+            <dt>{{ language.text('requiredNotice') }}</dt>
             <dd>{{ item.notice }}</dd>
           }
         </dl>

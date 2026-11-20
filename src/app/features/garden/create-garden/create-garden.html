@@ -1,18 +1,27 @@
-<h2 mat-dialog-title>Créer un jardin</h2>
+<h2 mat-dialog-title>{{ language.text('createGarden') }}</h2>
 <form [formRoot]="gardenForm">
   <mat-dialog-content>
     <div class="field">
-      <mat-label for="name">Nom</mat-label>
+      <mat-label for="name">{{ language.text('gardenName') }}</mat-label>
       <mat-form-field>
         <input matInput id="name" [formField]="gardenForm.name" />
         @for (error of gardenForm.name().errors(); track error) {
-          <mat-error>{{ error.message }}</mat-error>
+          <mat-error>
+            {{
+              language.text(error.kind === 'required' ? 'gardenNameRequired' : 'gardenNameBlank')
+            }}
+          </mat-error>
         }
       </mat-form-field>
     </div>
+    @if (creationFailed()) {
+      <p role="alert">{{ language.text('gardenCreationFailed') }}</p>
+    }
   </mat-dialog-content>
   <mat-dialog-actions>
-    <button matButton="outlined" type="button" matDialogClose="">Annuler</button>
-    <button matButton="filled" type="submit">Créer</button>
+    <button matButton="outlined" type="button" matDialogClose="">
+      {{ language.text('cancel') }}
+    </button>
+    <button matButton="filled" type="submit">{{ language.text('create') }}</button>
   </mat-dialog-actions>
 </form>

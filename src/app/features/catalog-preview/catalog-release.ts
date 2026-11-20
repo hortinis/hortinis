@@ -60,34 +60,32 @@ export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: 
   const byName = new Map<string, CatalogFile>();
   for (const file of files) {
     if (byName.has(file.name)) {
-      throw new CatalogImportError('The selected file set contains a duplicate filename.');
+      throw new CatalogImportError('catalogDuplicateFile');
     }
     byName.set(file.name, file);
   }
 
   const manifestFile = byName.get('manifest.json');
   if (!manifestFile) {
-    throw new CatalogImportError('Select manifest.json and the artifacts it references.');
+    throw new CatalogImportError('catalogMissingManifest');
   }
   if (manifestFile.size > maxManifestBytes) {
-    throw new CatalogImportError('The catalog manifest exceeds the preview size limit.');
+    throw new CatalogImportError('catalogManifestTooLarge');
   }
 
   const manifestData = parseJson(await manifestFile.arrayBuffer(), 'manifest.json');
   validate(schemaPrefix + 'release-manifest', manifestData, 'manifest.json');
   const manifest = manifestData as Manifest;
   if (manifest.schemaVersion !== '1.0.0' || manifest.profile !== 'dev-validation') {
-    throw new CatalogImportError(
-      'This preview supports schema 1.0.0 and the dev-validation profile.',
-    );
+    throw new CatalogImportError('catalogVersionUnsupported');
   }
   if (!supportsMinimum(manifest.minimumConsumerVersion)) {
-    throw new CatalogImportError('This release requires an unsupported consumer version.');
+    throw new CatalogImportError('catalogConsumerUnsupported');
   }
 
   const descriptors = [...manifest.requiredArtifacts, ...manifest.optionalArtifacts];
   if (descriptors.length > maxArtifacts) {
-    throw new CatalogImportError('The catalog has too many artifacts for this preview.');
+    throw new CatalogImportError('catalogTooManyArtifacts');
   }
 
   const paths = new Set(['manifest.json']);
@@ -99,9 +97,7 @@ export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: 
       /[^A-Za-z0-9._-]/.test(artifact.path) ||
       paths.has(artifact.path)
     ) {
-      throw new CatalogImportError(
-        'The manifest contains an unsupported or duplicate artifact path.',
-      );
+      throw new CatalogImportError('catalogPathUnsupported');
     }
     paths.add(artifact.path);
     const file = byName.get(artifact.path);
@@ -109,10 +105,10 @@ export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: 
       continue;
     }
     if (!file) {
-      throw new CatalogImportError(`Missing required catalog file: ${artifact.path}.`);
+      throw new CatalogImportError('catalogRequiredFileMissing', { path: artifact.path });
     }
     if (artifact.kind === 'jsonl-gzip' && !chunkSchemas.has(artifact.schemaId)) {
-      throw new CatalogImportError(`Unsupported record schema in ${artifact.path}.`);
+      throw new CatalogImportError('catalogRecordSchemaUnsupported', { path: artifact.path });
     }
     const selection = { artifact, file };
     await readVerifiedArtifact(selection, signal);
@@ -127,15 +123,13 @@ export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: 
     schema.mediaType !== 'application/json' ||
     schema.schemaId !== schemaPrefix + 'audit-bundle'
   ) {
-    throw new CatalogImportError(
-      'The catalog schema bundle does not match the pinned preview contract.',
-    );
+    throw new CatalogImportError('catalogSchemaMismatch');
   }
   const provenance = manifest.requiredArtifacts.find(
     (artifact) => artifact.path === 'source-manifests.json',
   );
   if (provenance?.kind !== 'json-document' || provenance.mediaType !== 'application/json') {
-    throw new CatalogImportError('The preview requires source-manifests.json.');
+    throw new CatalogImportError('catalogMissingProvenance');
   }
 
   const schemaBytes = await readVerifiedArtifact(
@@ -162,9 +156,7 @@ export async function* catalogEntries(
       const data = parseJson(artifactBytes, artifact.path);
       if (artifact.path === 'source-manifests.json') {
         if (!Array.isArray(data)) {
-          throw new CatalogImportError(
-            'source-manifests.json must contain a list of source manifests.',
-          );
+          throw new CatalogImportError('catalogInvalidProvenance');
         }
         const averageBytes = Math.ceil(artifactBytes.byteLength / Math.max(1, data.length));
         for (const value of data as unknown[]) {
@@ -181,7 +173,7 @@ export async function* catalogEntries(
         artifact.mediaType !== 'application/json' ||
         artifact.schemaId !== undefined
       ) {
-        throw new CatalogImportError(`Unsupported metadata artifact: ${artifact.path}.`);
+        throw new CatalogImportError('catalogMetadataUnsupported', { path: artifact.path });
       }
       continue;
     }
@@ -192,7 +184,7 @@ export async function* catalogEntries(
       releaseBytes += bytes.byteLength + 1;
       count++;
       if (count > artifact.entryCount || releaseBytes > maxInflatedReleaseBytes) {
-        throw new CatalogImportError(`Count or inflated size check failed for ${artifact.path}.`);
+        throw new CatalogImportError('catalogInflatedSizeOrCount', { path: artifact.path });
       }
       const location = `${artifact.path}, line ${count}`;
       const value = parseJson(bytes, location);
@@ -203,7 +195,7 @@ export async function* catalogEntries(
       yield { entry: { kind, record, subjectId }, bytes: bytes.byteLength };
     }
     if (count !== artifact.entryCount) {
-      throw new CatalogImportError(`Record count check failed for ${artifact.path}.`);
+      throw new CatalogImportError('catalogCountMismatch', { path: artifact.path });
     }
   }
 }
@@ -217,17 +209,17 @@ async function readVerifiedArtifact(
   signal.throwIfAborted();
   const maxBytes = artifact.kind === 'jsonl-gzip' ? maxChunkBytes : maxMetadataBytes;
   if (file.size !== artifact.byteSize || file.size > maxBytes) {
-    throw new CatalogImportError(`Size check failed for ${artifact.path}.`);
+    throw new CatalogImportError('catalogSizeMismatch', { path: artifact.path });
   }
   const bytes = await file.arrayBuffer();
   signal.throwIfAborted();
   if (bytes.byteLength !== artifact.byteSize) {
-    throw new CatalogImportError(`Size check failed for ${artifact.path}.`);
+    throw new CatalogImportError('catalogSizeMismatch', { path: artifact.path });
   }
   const digest = await sha256(bytes);
   signal.throwIfAborted();
   if (digest !== artifact.sha256) {
-    throw new CatalogImportError(`SHA-256 check failed for ${artifact.path}.`);
+    throw new CatalogImportError('catalogChecksumMismatch', { path: artifact.path });
   }
   return bytes;
 }
@@ -256,7 +248,7 @@ async function* jsonLines(bytes: ArrayBuffer, path: string, signal: AbortSignal)
     if (part.length) {
       length += part.length;
       if (length > maxLineBytes) {
-        throw new CatalogImportError(`A record exceeds the preview line limit in ${path}.`);
+        throw new CatalogImportError('catalogRecordTooLarge', { path });
       }
       parts.push(part);
     }
@@ -271,13 +263,13 @@ async function* jsonLines(bytes: ArrayBuffer, path: string, signal: AbortSignal)
       }
       total += value.length;
       if (total > maxInflatedChunkBytes) {
-        throw new CatalogImportError(`Inflated chunk exceeds the preview limit in ${path}.`);
+        throw new CatalogImportError('catalogChunkTooLarge', { path });
       }
       let start = 0;
       for (let end = value.indexOf(10); end >= 0; end = value.indexOf(10, start)) {
         append(value.subarray(start, end));
         if (!length) {
-          throw new CatalogImportError(`Blank JSONL record in ${path}.`);
+          throw new CatalogImportError('catalogBlankRecord', { path });
         }
         const line = new Uint8Array(length);
         let offset = 0;
@@ -286,7 +278,7 @@ async function* jsonLines(bytes: ArrayBuffer, path: string, signal: AbortSignal)
           offset += part.length;
         }
         if (line.includes(13)) {
-          throw new CatalogImportError(`Invalid JSONL line ending in ${path}.`);
+          throw new CatalogImportError('catalogInvalidLineEnding', { path });
         }
         parts = [];
         length = 0;
@@ -296,14 +288,14 @@ async function* jsonLines(bytes: ArrayBuffer, path: string, signal: AbortSignal)
       append(value.subarray(start));
     }
     if (length) {
-      throw new CatalogImportError(`Missing final newline in ${path}.`);
+      throw new CatalogImportError('catalogMissingNewline', { path });
     }
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof CatalogImportError) {
       throw error;
     }
-    throw new CatalogImportError(`Could not decompress ${path}.`);
+    throw new CatalogImportError('catalogCannotDecompress', { path });
   } finally {
     await reader.cancel().catch(() => undefined);
     reader.releaseLock();
@@ -322,7 +314,7 @@ function parseJson(bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, location: strin
     rejectDuplicateKeys(text);
     return parsed;
   } catch {
-    throw new CatalogImportError(`Invalid UTF-8 or JSON in ${location}.`);
+    throw new CatalogImportError('catalogInvalidJson', { path: location });
   }
 }
 
@@ -348,7 +340,7 @@ function rejectDuplicateKeys(text: string): void {
 
 function validate(schemaId: string, value: unknown, location: string): void {
   if (!catalogContract.validators[schemaId]?.(value)) {
-    throw new CatalogImportError(`Schema validation failed in ${location}.`);
+    throw new CatalogImportError('catalogInvalidRecord', { path: location });
   }
 }
 
@@ -381,11 +373,10 @@ async function verifySchemas(bundleData: unknown, signal: AbortSignal): Promise<
     bundle['$id'] !== schemaPrefix + 'audit-bundle' ||
     bundle['$schema'] !== 'https://json-schema.org/draft/2020-12/schema'
   ) {
-    throw new CatalogImportError(
-      'The catalog schema bundle does not match the pinned preview contract.',
-    );
+    throw new CatalogImportError('catalogSchemaMismatch');
   }
   const definitions = object(bundle['$defs']);
+  const encoder = new TextEncoder();
   for (const [id, expected] of Object.entries(catalogContract.fingerprints)) {
     signal.throwIfAborted();
     const serialized = JSON.stringify(definitions[id], (_key, value: unknown) => {
@@ -399,15 +390,11 @@ async function verifySchemas(bundleData: unknown, signal: AbortSignal): Promise<
           .map((key) => [key, properties[key]]),
       );
     });
-    if (
-      serialized === undefined ||
-      (await sha256(new TextEncoder().encode(serialized))) !== expected
-    ) {
-      throw new CatalogImportError(
-        'The catalog contains a schema that differs from the pinned preview contract.',
-      );
+    if (serialized === undefined || (await sha256(encoder.encode(serialized))) !== expected) {
+      throw new CatalogImportError('catalogSchemaDrift');
     }
   }
+  signal.throwIfAborted();
 }
 
 async function sha256(bytes: BufferSource): Promise<string> {

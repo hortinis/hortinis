@@ -1,4 +1,5 @@
 import { inject, Service } from '@angular/core';
+import type { Language } from '../../localization/app-language';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { CatalogReferences } from './catalog-references';
 import { CatalogEntry, CatalogImportError, CatalogRecord, object, strings } from './catalog-record';
@@ -37,7 +38,7 @@ export class CatalogPreviewService {
         }
       }
       if (!subjects) {
-        throw new CatalogImportError('The preview does not contain any plant concepts.');
+        throw new CatalogImportError('catalogEmpty');
       }
       if (batch.length) {
         await this.persistence.append(stage, batch);
@@ -67,42 +68,47 @@ export class CatalogPreviewService {
     if (!catalog) {
       return undefined;
     }
-    const names = new Map<string, CatalogRecord>();
-    const htmlLanguage = 'en';
-    const rank = (name: CatalogRecord) =>
-      (String(name['languageTag']).split('-')[0] === htmlLanguage ? 2 : 0) +
-      (name['preferred'] === true ? 1 : 0);
+    const names = new Map<string, Partial<Record<Language, CatalogRecord>>>();
     for (const { subjectId, record } of catalog.names) {
-      if (!subjectId) {
+      const language = String(record['languageTag']).toLowerCase().split('-')[0];
+      if (!subjectId || (language !== 'en' && language !== 'fr')) {
         continue;
       }
-      const current = names.get(subjectId);
-      if (!current || rank(record) > rank(current)) {
-        names.set(subjectId, record);
+      const options = names.get(subjectId) ?? {};
+      const current = options[language];
+      if (!current || (record['preferred'] === true && current['preferred'] !== true)) {
+        options[language] = record;
+        names.set(subjectId, options);
       }
     }
     const taxa = new Map(
       catalog.taxa.map(({ record }) => [record.id, record['scientificName'] as string]),
     );
-    const subjects = catalog.subjects
-      .map(({ kind, record }) => ({
+    const subjects = catalog.subjects.map(({ kind, record }) => {
+      const options = names.get(record.id);
+      const fallback =
+        (object(record['supplierAccession'])['label'] as string | undefined) ??
+        taxa.get(record['taxonId'] as string) ??
+        record.id;
+      const label = (language: Language) => {
+        if (typeof record['denomination'] === 'string') {
+          return { text: record['denomination'], languageTag: undefined };
+        }
+        const name = options?.[language] ?? options?.en;
+        return name
+          ? { text: name['value'] as string, languageTag: name['languageTag'] as string }
+          : { text: fallback, languageTag: undefined };
+      };
+      return {
         id: record.id,
         status: record['status'] as string,
         kind:
           kind === 'plant-concept' ? ((record['kind'] as string | undefined) ?? 'generic') : kind,
-        label:
-          (record['denomination'] as string | undefined) ??
-          (names.get(record.id)?.['value'] as string | undefined) ??
-          (object(record['supplierAccession'])['label'] as string | undefined) ??
-          taxa.get(record['taxonId'] as string) ??
-          record.id,
+        labels: { en: label('en'), fr: label('fr') },
         parentId: (record['parentPlantConceptId'] ?? record['plantConceptId']) as
           string | undefined,
-      }))
-      .sort(
-        (a, b) =>
-          a.label.localeCompare(b.label, htmlLanguage) || a.id.localeCompare(b.id, htmlLanguage),
-      );
+      };
+    });
     return { active: catalog.active, previous: catalog.previous, subjects };
   }
 
@@ -171,13 +177,15 @@ export class CatalogPreviewService {
             kind,
             title: claim['predicate'] ?? claim['action'] ?? claim['relation'],
             raw: claim,
+            value: claim['value'] ?? claim['timing'] ?? claim['mechanism'],
             context,
             geography,
             geographyType: scope['type'],
             review: {
               id: review?.id,
               status: review?.['status'],
-              confidence: review?.['confidence'],
+              confidence: review?.['confidence'] as number | undefined,
+              notes: review?.['notes'],
             },
             provenance,
           };

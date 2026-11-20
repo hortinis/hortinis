@@ -1,11 +1,15 @@
 <mat-toolbar class="nav" [class.nav--web]="!device.mobile()">
   @if (!device.mobile()) {
     <div class="nav__brand">
-      <img class="nav__brand__icon" ngSrc="icons/icon-192x192.png" fill alt="hortinis logo" />
+      <img
+        class="nav__brand__icon"
+        ngSrc="icons/icon-192x192.png"
+        fill
+        [alt]="language.text('logo')" />
       <h1>Hortinis</h1>
     </div>
   }
-  @for (route of routing.routes(); track route.name) {
+  @for (route of routing.routes(); track route.label) {
     @if (!route.route) {
       <button
         (click)="route.click()"
@@ -13,7 +17,7 @@
         [class.nav__button--mobile]="device.mobile()"
         matButton="outlined">
         <mat-icon [svgIcon]="route.icon" class="nav__button__icon"></mat-icon>
-        <span>{{ route.name }}</span>
+        <span>{{ language.text(route.label) }}</span>
       </button>
     } @else {
       <button
@@ -23,11 +27,12 @@
         [routerLink]="route.routerLink"
         [class.nav__button--mobile]="device.mobile()">
         <mat-icon [svgIcon]="route.icon" class="nav__button__icon"></mat-icon>
-        <span>{{ route.name }}</span>
+        <span>{{ language.text(route.label) }}</span>
       </button>
     }
   }
 </mat-toolbar>
 <main class="container">
+  <div class="language-control"><hortinis-language-select /></div>
   <router-outlet></router-outlet>
 </main>

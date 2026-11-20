@@ -1,11 +1,14 @@
-<h1>Bienvenue dans Hortinis</h1>
+<hortinis-language-select />
+<h1>{{ language.text('welcome') }}</h1>
 
 <div class="landing-content">
   <button
     matButton="filled"
     (click)="newGarden()"
     class="landing-content__button landing-content__button--new-garden">
-    Nouveau jardin
+    {{ language.text('newGarden') }}
   </button>
-  <button matButton="outlined" class="landing-content__button">Restaurer un jardin</button>
+  <button matButton="outlined" class="landing-content__button">
+    {{ language.text('restoreGarden') }}
+  </button>
 </div>

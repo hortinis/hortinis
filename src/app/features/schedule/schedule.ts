@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { AppLanguage } from '../../localization/app-language';
 
 @Component({
   imports: [],
@@ -6,4 +7,6 @@ import { Component } from '@angular/core';
   styleUrl: './schedule.scss',
   templateUrl: './schedule.html',
 })
-export class Schedule {}
+export class Schedule {
+  protected readonly language = inject(AppLanguage);
+}

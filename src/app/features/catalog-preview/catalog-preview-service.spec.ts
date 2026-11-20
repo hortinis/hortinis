@@ -49,6 +49,24 @@ describe('Catalog preview import', () => {
     ).toEqual(['rule']);
   });
 
+  it('validates bilingual records and preserves their wording', async () => {
+    await run(previewFixture({ bilingual: true }));
+    const preview = (await service.browse())!;
+    expect(preview.subjects.find(({ id }) => id === 'plant')?.labels).toEqual({
+      en: { text: 'Fixture plant', languageTag: 'en' },
+      fr: { text: 'French fixture plant', languageTag: 'fr-FR' },
+    });
+    expect(preview.subjects.find(({ id }) => id === 'growing_type')?.labels.fr).toEqual({
+      text: 'English growing type',
+      languageTag: 'en',
+    });
+    const plant = await service.subject(preview.active.id, 'plant');
+    expect(plant?.claims.find(({ id }) => id === 'bilingual_fact')?.raw['value']).toEqual({
+      basis: 'crop-use',
+      groups: [{ en: 'English display text', fr: 'French display text' }, 'Recorded display text'],
+    });
+  });
+
   it.each([
     ['invalid records', { invalidRecord: true }, /Schema validation failed.*plant-fact/],
     ['unsupported schemas', { schemaVersion: '1.1.0' }, /supports schema 1.0.0/],

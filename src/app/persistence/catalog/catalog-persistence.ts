@@ -142,7 +142,7 @@ export class CatalogPersistence {
   private async requireStage(id: string): Promise<CatalogSnapshotState> {
     const state = await this.state.get(preview);
     if (state?.stagingId !== id) {
-      throw new CatalogImportError('A different catalog import replaced this staged snapshot.');
+      throw new CatalogImportError('catalogStageReplaced');
     }
     return state;
   }

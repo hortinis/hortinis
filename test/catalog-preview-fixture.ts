@@ -5,6 +5,7 @@ import { readCatalogSchemaBundle } from '../scripts/catalog-schema-bundle.mjs';
 const prefix = 'urn:hortinis:plants:schema:v1:';
 
 export interface FixtureOptions {
+  bilingual?: boolean;
   version?: string;
   schemaVersion?: string;
   minimumConsumerVersion?: string;
@@ -48,6 +49,37 @@ export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer
       { ...common, id: 'cultivar', plantConceptId: 'plant', denomination: 'Fixture cultivar' },
     ],
     'localized-name': [
+      ...(options.bilingual
+        ? [
+            {
+              evidenceReferenceIds: ['evidence'],
+              id: 'alias',
+              subject,
+              languageTag: 'fr',
+              value: 'French alias',
+              kind: 'alias',
+              preferred: false,
+            },
+            {
+              evidenceReferenceIds: ['evidence'],
+              id: 'name_french',
+              subject,
+              languageTag: 'fr-FR',
+              value: 'French fixture plant',
+              kind: 'common',
+              preferred: true,
+            },
+            {
+              evidenceReferenceIds: ['evidence'],
+              id: 'name_growing_type',
+              subject: { ...subject, id: 'growing_type' },
+              languageTag: 'en',
+              value: 'English growing type',
+              kind: 'common',
+              preferred: true,
+            },
+          ]
+        : []),
       {
         id: 'name',
         subject,
@@ -61,6 +93,22 @@ export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer
     'plant-fact': [
       options.invalidRecord ? { ...fact, value: 'invalid' } : fact,
       { ...fact, id: options.duplicateId ? 'fact' : 'alternative', value: 'tolerant' },
+      ...(options.bilingual
+        ? [
+            {
+              ...fact,
+              id: 'bilingual_fact',
+              predicate: 'horticultural_classification',
+              value: {
+                basis: 'crop-use',
+                groups: [
+                  { en: 'English display text', fr: 'French display text' },
+                  'Recorded display text',
+                ],
+              },
+            },
+          ]
+        : []),
     ],
     'cultivation-rule': [
       {

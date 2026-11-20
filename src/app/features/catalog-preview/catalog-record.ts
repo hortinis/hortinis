@@ -1,3 +1,4 @@
+import { english, type MessageKey } from '../../localization/messages.en';
 import type { recordKinds } from './catalog-record-kinds.mjs';
 
 export type CatalogRecordKind = (typeof recordKinds)[number] | 'source-manifest';
@@ -25,4 +26,15 @@ export function strings(value: unknown): string[] {
   return Array.isArray(value) ? (value as string[]) : [];
 }
 
-export class CatalogImportError extends Error {}
+export class CatalogImportError extends Error {
+  constructor(
+    readonly key: MessageKey,
+    readonly parameters: Readonly<Record<string, string>> = {},
+  ) {
+    super(
+      english[key].replace(/\{(\w+)\}/g, (placeholder, key: string) =>
+        Object.hasOwn(parameters, key) ? parameters[key] : placeholder,
+      ),
+    );
+  }
+}

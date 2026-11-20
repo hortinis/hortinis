@@ -1,20 +1,32 @@
-<p>garden works!</p>
+<h1>{{ language.text('gardens') }}</h1>
 
 @if (initGardens.isLoading()) {
-  <p>Jardins en cours de chargement</p>
+  <p>{{ language.text('gardensLoading') }}</p>
 } @else if (initGardens.error()) {
-  <p>Erreur pendant le chargement des jardins</p>
+  <p>{{ language.text('gardensFailed') }}</p>
 } @else {
   <ul>
     @for (garden of initGardens.value(); track garden.id) {
       <li>
         <span>{{ garden.name }}</span>
-        <button matIconButton (click)="deleteGarden(garden)">
-          <mat-icon>delete</mat-icon>
+        <button
+          matIconButton
+          [attr.aria-label]="language.text('deleteGarden')"
+          (click)="deleteGarden(garden)">
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true">
+            <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7" />
+          </svg>
         </button>
       </li>
     }
   </ul>
 }
 
-<button (click)="createGarden()">Créer un nouveau jardin</button>
+<button (click)="createGarden()">{{ language.text('createNewGarden') }}</button>

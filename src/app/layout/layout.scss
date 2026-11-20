@@ -58,7 +58,7 @@
             border-color: transparent;
             height: 100%;
             flex: 1 1 0;
-            padding: 5px;
+            padding: 5px 2px;
             &--active {
               font-weight: bold;
             }
@@ -103,6 +103,13 @@
 
   .container {
     flex: 1;
+    min-width: 0;
+  }
+
+  .language-control {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.5rem 1rem;
   }
 
   .nav {
@@ -121,7 +128,16 @@
       display: flex;
       &--mobile {
         flex-direction: column;
-        align-items: center;
+        align-items: stretch;
+        font-size: 0.75rem;
+        line-height: 1.25;
+        text-align: center;
+        white-space: normal;
+        overflow-wrap: anywhere;
+
+        .nav__button__icon {
+          align-self: center;
+        }
       }
       &:not(.nav__button--active) {
         border-color: transparent;

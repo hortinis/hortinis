@@ -9,8 +9,11 @@ Do not restore them without an explicit request.
 ## Repository language
 
 Write repository content in English, including documentation, identifiers,
-comments, tests, examples, interface text, and diagnostics. Use English descriptive
-file and directory names. Follow [ADR-0018](docs/architecture/decisions/0018-repository-language.md).
+comments, tests, examples, source interface text, and diagnostics. Use English
+descriptive file and directory names. Maintained translations may appear in locale
+resources and markup that must display language names or localized fallbacks before
+the application runs. Tests may quote the localized output they verify.
+Follow [ADR-0018](docs/architecture/decisions/0018-repository-language.md).
 
 ## Architecture
 

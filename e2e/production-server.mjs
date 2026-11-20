@@ -33,15 +33,23 @@ const server = createServer(async (request, response) => {
   }
 
   const relativePath = pathname === '/' ? 'index.html' : pathname.slice(1);
-  const filePath = resolve(root, relativePath);
+  let filePath = resolve(root, relativePath);
   if (filePath !== root && !filePath.startsWith(`${root}${sep}`)) {
     response.writeHead(403).end();
     return;
   }
 
   try {
-    const file = await fs.stat(filePath);
-    if (!file.isFile()) {
+    let file = await fs.stat(filePath).catch((error) => {
+      if (error.code !== 'ENOENT') {
+        throw error;
+      }
+    });
+    if (!file?.isFile() && !extname(pathname) && request.headers.accept?.includes('text/html')) {
+      filePath = resolve(root, 'index.html');
+      file = await fs.stat(filePath);
+    }
+    if (!file?.isFile()) {
       response.writeHead(404).end();
       return;
     }

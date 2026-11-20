@@ -11,9 +11,13 @@ A single repository language keeps requirements, code, and operational guidance 
 
 ## Decision
 
-- Write all repository content in English.
-- Apply this rule to documentation, architecture records, specifications, contributor and agent instructions, source identifiers, comments, tests and fixtures, configuration descriptions, scripts, examples, prompts, and repository-authored interface and diagnostic text.
+- Write repository content in English, with the runtime localization exception below.
+- Apply this rule to documentation, architecture records, specifications, contributor and agent instructions, source identifiers, comments, tests and fixtures, configuration descriptions, scripts, examples, prompts, and repository-authored source interface and diagnostic text.
 - Use English words for descriptive file and directory names.
+- Maintain English source messages and keep translations in locale resources. Markup may
+  include language names and localized fallback text that must be visible before the
+  application runs. Tests may quote the localized output they verify.
+  Externally curated catalog translations are runtime data.
 - Translate material from discussions in other languages before adding it to the repository, preserving its meaning and the distinction between accepted decisions and proposals.
 - Maintain one English source of truth rather than parallel English and non-English copies.
 - Apply the rule during review of every addition and change. Keep `AGENTS.md` and development validation guidance aligned with it.

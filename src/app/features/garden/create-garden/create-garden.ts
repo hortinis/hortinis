@@ -1,4 +1,5 @@
 import { Component, inject, signal, ViewEncapsulation } from '@angular/core';
+import { AppLanguage } from '../../../localization/app-language';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -27,23 +28,23 @@ import { Configuration } from '../../../configuration/configuration';
   encapsulation: ViewEncapsulation.None,
 })
 export class CreateGarden {
+  protected readonly language = inject(AppLanguage);
+
   private readonly dialog = inject(MatDialogRef);
   private readonly initialConfiguration = inject(MAT_DIALOG_DATA).initialConfiguration === true;
   private readonly persistence = inject(GardenService);
   private readonly configuration = inject(Configuration);
 
+  protected readonly creationFailed = signal(false);
+
   private readonly gardenModel = signal({
-    name: 'My garden',
+    name: this.language.text('defaultGardenName'),
   });
   protected readonly gardenForm = form(
     this.gardenModel,
     (schema) => {
-      required(schema.name, {
-        message: 'A garden name is required.',
-      });
-      pattern(schema.name, /\S/, {
-        message: 'Enter a garden name.',
-      });
+      required(schema.name);
+      pattern(schema.name, /\S/);
     },
     {
       submission: {
@@ -53,12 +54,13 @@ export class CreateGarden {
             name: name,
           };
 
+          this.creationFailed.set(false);
           try {
             const garden = await this.persistGarden(input);
 
             this.dialog.close({ type: 'success', garden });
           } catch {
-            console.error('Garden creation failed.');
+            this.creationFailed.set(true);
           }
         },
       },

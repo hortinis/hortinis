@@ -26,7 +26,7 @@ export class CatalogReferences {
 
   add({ kind, record }: CatalogEntry): void {
     if (this.records.has(record.id)) {
-      throw new CatalogImportError('The catalog contains a duplicate record ID.');
+      throw new CatalogImportError('catalogDuplicateRecord');
     }
     const references: Reference[] = [];
     const add = (id: unknown, expectedKind?: CatalogRecordKind, purpose?: Reference['purpose']) => {
@@ -159,9 +159,10 @@ export class CatalogReferences {
           (reference.release !== undefined && reference.release !== target.release) ||
           (reference.purpose !== undefined && reference.purpose !== target.purpose)
         ) {
-          throw new CatalogImportError(
-            `Broken ${reference.kind ?? 'record'} reference in a ${record.kind} record.`,
-          );
+          throw new CatalogImportError('catalogBrokenReference', {
+            target: reference.kind ?? 'record',
+            kind: record.kind,
+          });
         }
       }
     }

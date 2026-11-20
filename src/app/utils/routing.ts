@@ -1,9 +1,10 @@
 import { computed, inject, Service, Signal, signal } from '@angular/core';
+import type { MessageKey } from '../localization/messages.en';
 import { isActive, Router } from '@angular/router';
 import { Device } from './device';
 
 export type MainRoute = {
-  name: string;
+  label: MessageKey;
   icon: string;
   badge?: {
     value: string;
@@ -30,31 +31,31 @@ export class Routing {
   private readonly mainRoutes: Signal<MainRoute[]> = signal([
     {
       icon: 'hortinis:home',
-      name: 'Accueil',
+      label: 'home',
       route: true,
       routerLink: 'home',
     },
     {
       icon: 'hortinis:garden',
-      name: 'Jardin',
+      label: 'garden',
       route: true,
       routerLink: 'garden',
     },
     {
       icon: 'hortinis:note',
-      name: 'Noter',
+      label: 'recordNote',
       route: false,
       click: () => console.log('record event'),
     },
     {
       icon: 'hortinis:schedule',
-      name: 'Planifier',
+      label: 'schedule',
       route: true,
       routerLink: 'schedule',
     },
     {
       icon: 'hortinis:diary',
-      name: 'Journal',
+      label: 'diary',
       route: true,
       routerLink: 'diary',
     },

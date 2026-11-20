@@ -1,9 +1,8 @@
 # Internal catalog preview
 
 From the configured Hortinis home page, open **Internal catalog preview** and
-choose **Import catalog preview**. Select all files in the catalog repository's
-`artifacts/releases/reviewed-catalog/content-rehearsal/` directory together.
-The reviewed rehearsal includes evidence with pending rights. The preview is
+choose **Import catalog preview**. Select all files in the generated bilingual
+preview directory together. The reviewed preview includes evidence with pending rights. The preview is
 intended for internal inspection and carries no publication or commercial
 clearance.
 
@@ -22,34 +21,28 @@ relative to the selected manifest. The importer verifies the file set before
 staging, then rechecks each artifact it rereads and parses the checked bytes in
 memory. This keeps verification tied to the bytes used for import if a file
 changes on disk. The preview supports flat file sets and the
-`dev-validation` profile with schema version `1.0.0` and the exact pinned
-consumer schema definitions. Stable `minimumConsumerVersion` values are compared
+`dev-validation` profile with schema version `1.0.0` and checks exact
+fingerprints for the pinned bilingual consumer schemas. Stable `minimumConsumerVersion` values are compared
 numerically with the Hortinis package version. Prerelease minimums and other
 schema versions need explicit consumer support.
 
 ### Build input
 
-Hortinis compiles standalone browser validators with Ajv from the catalog
-repository's `artifacts/releases/reviewed-catalog/content-rehearsal/schemas.json`.
-Set `HORTINIS_CATALOG_SCHEMA_BUNDLE` to the file's path before starting,
-building, or testing Hortinis. An absolute path or a path relative to the
-Hortinis repository root works. For CI, provision the schema bundle and set the
-same variable.
+Hortinis compiles standalone browser validators with Ajv from one pinned external
+schema bundle. Set `HORTINIS_CATALOG_SCHEMA_BUNDLE` to the `schemas.json`
+from the
+[curator-approved bilingual preview](https://github.com/hortinis/hortinis-plants/blob/bb08487/data/curation/french-localization/README.md)
+before starting, building, or testing Hortinis, including in CI. Absolute paths and
+paths relative to the Hortinis repository root work.
 
-```shell
-HORTINIS_CATALOG_SCHEMA_BUNDLE=/path/to/schemas.json pnpm validate
-```
+The build checks the pinned SHA-256 value before compiling the consumer schemas and
+their transitive dependencies. Review bundle changes against
+[the schema bundle loader](../../scripts/catalog-schema-bundle.mjs) before updating
+the pin, including changes limited to authoring definitions.
 
-The build checks the bundle's pinned SHA-256 before compiling the supported
-consumer schemas and their transitive dependencies. An unset path, missing bundle, or digest
-mismatch stops the build. Updating the build input requires reviewing and
-updating the pin in [the schema bundle loader](../../scripts/catalog-schema-bundle.mjs),
-including when an authoring schema changes the bundle's digest.
-
-In the browser, the importer compares the selected bundle's supported
-definitions structurally and verifies its hash against the selected manifest.
-Other definitions in that bundle have no effect on the browser's compatibility
-check. Browser operation uses the compiled validators offline.
+In the browser, the importer checks the selected bundle's hash against its manifest
+and compares the supported definitions structurally against the pinned contract.
+Previously imported snapshots can still be browsed and restored from local storage.
 
 The importer requires `manifest.json`, the declared `schemas.json` audit
 bundle, the declared `source-manifests.json` array, and at least one plant
@@ -84,12 +77,18 @@ import leaves the validated snapshots usable. A newly verified import replaces
 any abandoned stage and fences out earlier writers. Catalog storage is separate
 from the service worker's application-shell cache and from user garden records.
 
+## Language
+
+The language control changes the interface, catalog labels and reviewed display text
+in the same snapshot. The preview shows cultivar denominations and unpaired prose
+in their recorded wording. The identity and raw data sections retain technical
+identifiers and the unprojected values for inspection.
+
 ## Verification
 
 `pnpm validate` runs the application and browser tests. The browser suite always
-imports a clearly marked synthetic fixture built with the pinned schema input. It also imports the real rehearsal
-when available at the sibling catalog repository path above. To use a different
-location, set `HORTINIS_CATALOG_PREVIEW_DIR` to the directory containing the
-full reviewed rehearsal. Playwright uses the product file input and IndexedDB
-against the production build, then checks persistence and rollback offline.
-Both suites keep catalog payloads out of the application source and build.
+imports a synthetic fixture built with the pinned schema input. To exercise the
+approved bilingual preview, set `HORTINIS_BILINGUAL_CATALOG_PREVIEW_DIR` to the
+complete generated preview directory. Playwright checks the real import, switches
+a plant name and reviewed guidance offline, and restores the snapshot after a
+reload. Catalog payloads stay outside the application source and build.

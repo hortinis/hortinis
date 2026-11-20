@@ -7,6 +7,7 @@ import {
 } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
+import { AppLanguage } from './localization/app-language';
 import { routes } from './app.routes';
 import { provideServiceWorker } from '@angular/service-worker';
 import { OverlayContainer } from '@angular/cdk/overlay';
@@ -25,6 +26,7 @@ export const appConfig: ApplicationConfig = {
       registrationStrategy: 'registerWhenStable:30000',
     }),
     provideAppInitializer(() => {
+      inject(AppLanguage);
       const registry = inject(MatIconRegistry);
       const sanitizer = inject(DomSanitizer);
 

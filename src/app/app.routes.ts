@@ -1,9 +1,6 @@
 import { Routes } from '@angular/router';
 import { Layout } from './layout/layout';
-import {
-  configurationCheckGuard,
-  configuredCheckGuard,
-} from './configuration/configuration-check-guard';
+import { configuredCheckGuard } from './configuration/configuration-check-guard';
 
 export const routes: Routes = [
   {

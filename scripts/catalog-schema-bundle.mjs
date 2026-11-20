@@ -2,14 +2,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const pinnedDigest = '8291e55c9e94e17292df54367a97377f199210319016ed37b98fc32e4366be2e';
+const variable = 'HORTINIS_CATALOG_SCHEMA_BUNDLE';
+const pinnedDigest = '54501e29de454ba1a5ad17e7bac42695cc42b334df3e54d2bec5b8fa4af8db4a';
 
 export function readCatalogSchemaBundle() {
-  const bundlePath = process.env['HORTINIS_CATALOG_SCHEMA_BUNDLE'];
+  const bundlePath = process.env[variable];
   if (!bundlePath?.trim()) {
-    throw new Error(
-      "Set HORTINIS_CATALOG_SCHEMA_BUNDLE to the path of the reviewed rehearsal's schemas.json.",
-    );
+    throw new Error(`Set ${variable} to the path of the bilingual catalog's schemas.json.`);
   }
   const path = resolve(bundlePath);
   let bytes;
@@ -17,7 +16,7 @@ export function readCatalogSchemaBundle() {
     bytes = readFileSync(path);
   } catch (cause) {
     throw new Error(
-      `Cannot read the catalog schema bundle at ${path}. Check the path in HORTINIS_CATALOG_SCHEMA_BUNDLE.`,
+      `Cannot read the catalog schema bundle at ${path}. Check the path in ${variable}.`,
       { cause },
     );
   }
