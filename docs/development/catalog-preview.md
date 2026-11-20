@@ -32,8 +32,12 @@ Hortinis compiles standalone browser validators with Ajv from one pinned externa
 schema bundle. Set `HORTINIS_CATALOG_SCHEMA_BUNDLE` to the `schemas.json`
 from the
 [curator-approved bilingual preview](https://github.com/hortinis/hortinis-plants/blob/bb08487/data/curation/french-localization/README.md)
-before starting, building, or testing Hortinis, including in CI. Absolute paths and
-paths relative to the Hortinis repository root work.
+before starting, building, or testing Hortinis. For local development, add the
+setting to the repository's ignored `.env.local` file. To keep a local copy of the
+bundle, place it in the ignored `.catalog/` directory and set the path to
+`.catalog/schemas.json`. An exported environment variable takes precedence over
+the file and can be used in CI. Absolute paths and paths relative to the Hortinis
+repository root work.
 
 The build checks the pinned SHA-256 value before compiling the consumer schemas and
 their transitive dependencies. Review bundle changes against

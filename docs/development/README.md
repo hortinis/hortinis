@@ -5,9 +5,14 @@ pnpm 11.26.0, pinned by `.nvmrc` and the root package manifest. Supply the pinne
 [bilingual catalog schema bundle](catalog-preview.md#build-input) before starting the app or
 running the builds and tests.
 
+Set the bundle path in the repository's ignored `.env.local` file.
+
+```dotenv
+HORTINIS_CATALOG_SCHEMA_BUNDLE=/path/to/bilingual/schemas.json
+```
+
 ```shell
 pnpm install --frozen-lockfile
-export HORTINIS_CATALOG_SCHEMA_BUNDLE=/path/to/bilingual/schemas.json
 pnpm start
 ```
 

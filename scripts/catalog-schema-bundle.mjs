@@ -1,14 +1,17 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseEnv } from 'node:util';
 
 const variable = 'HORTINIS_CATALOG_SCHEMA_BUNDLE';
 const pinnedDigest = '54501e29de454ba1a5ad17e7bac42695cc42b334df3e54d2bec5b8fa4af8db4a';
 
 export function readCatalogSchemaBundle() {
-  const bundlePath = process.env[variable];
+  const bundlePath = process.env[variable] ?? readLocalBundlePath();
   if (!bundlePath?.trim()) {
-    throw new Error(`Set ${variable} to the path of the bilingual catalog's schemas.json.`);
+    throw new Error(
+      `Set ${variable} in .env.local or the environment to the path of the bilingual catalog's schemas.json.`,
+    );
   }
   const path = resolve(bundlePath);
   let bytes;
@@ -39,4 +42,17 @@ export function readCatalogSchemaBundle() {
     throw new Error('The catalog schema bundle has an unexpected format.');
   }
   return bundle;
+}
+
+function readLocalBundlePath() {
+  let contents;
+  try {
+    contents = readFileSync('.env.local', 'utf8');
+  } catch (cause) {
+    if (cause.code === 'ENOENT') {
+      return undefined;
+    }
+    throw new Error('Cannot read the repository .env.local file.', { cause });
+  }
+  return parseEnv(contents)[variable];
 }

@@ -11,9 +11,14 @@ Use Node.js 24.18.0 and pnpm 11.26.0. Set the path to the pinned
 [bilingual catalog schema bundle](docs/development/catalog-preview.md#build-input)
 before starting, building, or testing Hortinis.
 
+Set the bundle path in the repository's ignored `.env.local` file.
+
+```dotenv
+HORTINIS_CATALOG_SCHEMA_BUNDLE=/path/to/bilingual/schemas.json
+```
+
 ```shell
 pnpm install --frozen-lockfile
-export HORTINIS_CATALOG_SCHEMA_BUNDLE=/path/to/bilingual/schemas.json
 pnpm start
 ```
 
