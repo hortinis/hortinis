@@ -31,3 +31,8 @@ The external plant catalog can become large and changes independently from Horti
 This application implements the operator-selected acquisition adapter. The
 [supported preview contract](../../development/catalog-preview.md) documents
 the pinned schemas, validation limits and activation semantics.
+
+The optional local image pack uses a manifest-verified index and
+content-addressed JPEGs. Store verified JPEGs in IndexedDB under the catalog
+snapshot that declares them. Activation is transactional so rollback and
+offline browsing use the images associated with the selected snapshot.

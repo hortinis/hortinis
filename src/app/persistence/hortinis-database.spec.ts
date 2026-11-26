@@ -25,8 +25,9 @@ describe('HortinisDatabase', () => {
     await database.open();
 
     expect(database.isOpen()).toBe(true);
-    expect(database.verno).toBe(3);
+    expect(database.verno).toBe(4);
     expect(database.tables.map((table) => table.name).sort()).toEqual([
+      'catalogImages',
       'catalogRecords',
       'catalogState',
       'configuration',
@@ -62,12 +63,49 @@ describe('HortinisDatabase', () => {
       { id: 'existing-configuration', sync: false },
     ]);
     expect(upgraded.tables.map((table) => table.name).sort()).toEqual([
+      'catalogImages',
       'catalogRecords',
       'catalogState',
       'configuration',
       'garden',
       'space',
     ]);
+  });
+
+  it('preserves existing catalog snapshots when adding the image store', async () => {
+    const name = databaseName();
+    const legacy = track(new Dexie(name));
+    legacy.version(3).stores({
+      garden: 'id, name',
+      space: 'id, gardenId, type, name',
+      configuration: 'id',
+      catalogRecords: '[snapshotId+id], snapshotId, [snapshotId+kind], [snapshotId+subjectId]',
+      catalogState: 'id',
+    });
+    const active = {
+      id: 'existing-snapshot',
+      catalogVersion: '1.0.0',
+      schemaVersion: '1.0.0',
+      profile: 'dev-validation',
+      generatedAt: '2026-09-14T00:00:00Z',
+      recordCount: 1,
+    };
+    const state = { id: 'preview', active, previous: { ...active, id: 'previous-snapshot' } };
+    const entry = {
+      snapshotId: active.id,
+      id: 'plant',
+      kind: 'plant-concept',
+      record: { id: 'plant' },
+    };
+    await legacy.table('catalogState').add(state);
+    await legacy.table('catalogRecords').add(entry);
+    legacy.close();
+
+    const upgraded = track(new HortinisDatabase(name));
+    await upgraded.open();
+    await expect(upgraded.catalogState.get('preview')).resolves.toEqual(state);
+    await expect(upgraded.catalogRecords.get([active.id, 'plant'])).resolves.toEqual(entry);
+    await expect(upgraded.catalogImages.count()).resolves.toBe(0);
   });
 
   it('runs a migration when upgrading an older database', async () => {

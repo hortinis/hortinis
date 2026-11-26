@@ -1,5 +1,5 @@
 import { JsonPipe, NgTemplateOutlet } from '@angular/common';
-import { Component, OnDestroy, computed, inject, resource, signal } from '@angular/core';
+import { Component, OnDestroy, computed, effect, inject, resource, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { CatalogPreviewService } from './catalog-preview-service';
 import { CatalogImportError } from './catalog-record';
@@ -17,11 +17,13 @@ export class CatalogPreview implements OnDestroy {
   protected readonly language = inject(AppLanguage);
   private readonly service = inject(CatalogPreviewService);
   private readonly controller = signal<AbortController | undefined>(undefined);
-  protected readonly importing = computed(() => this.controller() !== undefined);
+  protected readonly cancellable = computed(() => this.controller() !== undefined);
   protected readonly busy = signal(false);
   protected readonly message = signal<MessageKey | undefined>(undefined);
   protected readonly failure = signal<MessageKey | CatalogImportError | undefined>(undefined);
   protected readonly selectedId = signal('');
+  protected readonly categoryId = signal('');
+  protected readonly photoUrls = signal(new Map<string, string>());
   protected readonly catalog = resource({ loader: () => this.service.browse() });
   protected readonly snapshot = computed(() =>
     this.catalog.hasValue() ? this.catalog.value() : undefined,
@@ -36,6 +38,36 @@ export class CatalogPreview implements OnDestroy {
   protected readonly selected = computed(() =>
     this.subjects()?.find(({ id }) => id === this.selectedId()),
   );
+  protected readonly discovery = computed(() => this.snapshot()?.active.discovery);
+  protected readonly browseOptions = computed(() => {
+    const categoryId = this.categoryId();
+    if (!categoryId) {
+      return this.subjects();
+    }
+    const memberIds = new Set(
+      this.discovery()
+        ?.memberships.filter((membership) => membership.categoryId === categoryId)
+        .map(({ subject }) => subject.id),
+    );
+    return this.subjects()?.filter(({ id }) => memberIds.has(id));
+  });
+  protected readonly memberships = computed(() => {
+    const discovery = this.discovery();
+    const ids = new Set(
+      discovery?.memberships
+        .filter(({ subject }) => subject.id === this.selectedId())
+        .map(({ categoryId }) => categoryId),
+    );
+    return discovery?.categories.filter(({ id }) => ids.has(id)) ?? [];
+  });
+  protected readonly photos = computed(
+    () =>
+      this.discovery()?.photoPlacements.filter(({ subject }) => subject.id === this.selectedId()) ??
+      [],
+  );
+  protected readonly subjectLabels = computed(
+    () => new Map(this.subjects()?.map(({ id, label }) => [id, label])),
+  );
   private readonly detailSelection = computed(() => {
     const snapshotId = this.snapshot()?.active.id;
     const subjectId = this.selectedId();
@@ -44,6 +76,22 @@ export class CatalogPreview implements OnDestroy {
   protected readonly details = resource({
     params: this.detailSelection,
     loader: ({ params }) => this.service.subject(params.snapshotId, params.subjectId),
+  });
+
+  private readonly images = resource({
+    params: () => (this.snapshot()?.active.imagesInstalled ? this.detailSelection() : undefined),
+    loader: ({ params }) => this.service.subjectImages(params.snapshotId, params.subjectId),
+  });
+  protected readonly imageReadError = computed(() => this.images.error());
+  private readonly renderImages = effect((onCleanup) => {
+    const images = this.images.hasValue() ? this.images.value() : [];
+    const urls = new Map(images.map(({ sha256, blob }) => [sha256, URL.createObjectURL(blob)]));
+    this.photoUrls.set(urls);
+    onCleanup(() => {
+      for (const url of urls.values()) {
+        URL.revokeObjectURL(url);
+      }
+    });
   });
 
   protected readonly localizedDetails = computed(() => {
@@ -105,20 +153,28 @@ export class CatalogPreview implements OnDestroy {
     this.controller()?.abort();
   }
 
-  protected async import(input: HTMLInputElement): Promise<void> {
-    const files = Array.from(input.files ?? []);
-    input.value = '';
-    if (!files.length || this.busy()) {
-      return;
-    }
+  protected selectCategory(id: string): void {
+    this.categoryId.set(id);
+    this.selectedId.set('');
+  }
 
-    const controller = new AbortController();
-    this.controller.set(controller);
-    await this.run(async () => {
-      await this.service.import(files, controller.signal);
+  protected async import(input: HTMLInputElement): Promise<void> {
+    await this.readSelection(input, async (files, signal) => {
+      await this.service.import(files, signal);
+      this.selectCategory('');
       this.message.set('catalogImported');
     });
-    this.controller.set(undefined);
+  }
+
+  protected async installImages(input: HTMLInputElement): Promise<void> {
+    const snapshotId = this.snapshot()?.active.id;
+    if (snapshotId) {
+      await this.readSelection(input, async (files, signal) => {
+        await this.service.installImages(snapshotId, files, signal);
+        this.images.reload();
+        this.message.set('catalogImagesInstalled');
+      });
+    }
   }
 
   protected cancel(): void {
@@ -129,8 +185,27 @@ export class CatalogPreview implements OnDestroy {
     if (!this.busy()) {
       await this.run(async () => {
         await this.service.rollback();
+        this.selectCategory('');
         this.message.set('catalogRestored');
       });
+    }
+  }
+
+  private async readSelection(
+    input: HTMLInputElement,
+    action: (files: File[], signal: AbortSignal) => Promise<void>,
+  ): Promise<void> {
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    if (!files.length || this.busy()) {
+      return;
+    }
+    const controller = new AbortController();
+    this.controller.set(controller);
+    try {
+      await this.run(() => action(files, controller.signal));
+    } finally {
+      this.controller.set(undefined);
     }
   }
 
@@ -140,7 +215,6 @@ export class CatalogPreview implements OnDestroy {
     this.message.set(undefined);
     try {
       await action();
-      this.selectedId.set('');
     } catch (error) {
       const name = (error as { name?: string } | undefined)?.name;
       if (name === 'AbortError') {

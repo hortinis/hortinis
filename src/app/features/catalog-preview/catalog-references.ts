@@ -149,6 +149,14 @@ export class CatalogReferences {
     });
   }
 
+  validateDiscovery(subjects: readonly { id: string; type: CatalogRecordKind }[]): void {
+    for (const { id, type } of subjects) {
+      if (this.records.get(id)?.kind !== type) {
+        throw new CatalogImportError('catalogInvalidDiscovery');
+      }
+    }
+  }
+
   validate(): void {
     for (const record of this.records.values()) {
       for (const reference of record.references) {

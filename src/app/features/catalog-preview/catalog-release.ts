@@ -1,3 +1,10 @@
+import {
+  type CatalogArtifact,
+  type CatalogDiscovery,
+  canonicalJson,
+  readDiscovery,
+  validateImageIndex,
+} from './catalog-discovery';
 import { recordKinds } from './catalog-record-kinds.mjs';
 import catalogContract from './catalog-validators.mjs';
 import {
@@ -14,19 +21,13 @@ export interface CatalogFile {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
-interface Artifact {
-  path: string;
-  byteSize: number;
-  sha256: string;
-}
-
-interface Chunk extends Artifact {
+interface Chunk extends CatalogArtifact {
   kind: 'jsonl-gzip';
   schemaId: string;
   entryCount: number;
 }
 
-interface Metadata extends Artifact {
+interface Metadata extends CatalogArtifact {
   kind: 'schema' | 'json-document';
   role: string;
   schemaId?: string;
@@ -137,7 +138,31 @@ export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: 
     signal,
   );
   await verifySchemas(parseJson(schemaBytes, schema.path), signal);
-  return { manifest, selected };
+  const discoveryFile = selected.find(({ artifact }) => artifact.path === 'discovery.json');
+  const index = manifest.optionalArtifacts.find(({ path }) => path === 'image-pack.json');
+  if (manifest.requiredArtifacts.some(({ path }) => path === 'image-pack.json')) {
+    throw new CatalogImportError('catalogMetadataUnsupported', { path: 'image-pack.json' });
+  }
+  for (const artifact of [discoveryFile?.artifact, index]) {
+    if (artifact && !isAuditDocument(artifact)) {
+      throw new CatalogImportError('catalogMetadataUnsupported', { path: artifact.path });
+    }
+  }
+  const discovery = discoveryFile
+    ? readDiscovery(
+        parseJson(await readVerifiedArtifact(discoveryFile, signal), 'discovery.json'),
+        manifest.catalogVersion,
+      )
+    : undefined;
+  const indexFile = index && byName.get(index.path);
+  if (indexFile) {
+    if (!discovery) {
+      throw new CatalogImportError('catalogInvalidImageIndex');
+    }
+    await verifyImageIndex(index, indexFile, manifest.catalogVersion, discovery, signal);
+  }
+  const imageIndex = index && discovery ? index : undefined;
+  return { manifest, selected, discovery, imageIndex };
 }
 
 export async function* catalogEntries(
@@ -148,7 +173,7 @@ export async function* catalogEntries(
   for (const selection of files) {
     signal.throwIfAborted();
     const { artifact } = selection;
-    if (artifact.path === 'schemas.json') {
+    if (['schemas.json', 'discovery.json', 'image-pack.json'].includes(artifact.path)) {
       continue;
     }
     const artifactBytes = await readVerifiedArtifact(selection, signal);
@@ -167,12 +192,7 @@ export async function* catalogEntries(
             bytes: averageBytes,
           };
         }
-      } else if (
-        artifact.kind !== 'json-document' ||
-        artifact.role !== 'other' ||
-        artifact.mediaType !== 'application/json' ||
-        artifact.schemaId !== undefined
-      ) {
+      } else if (!isAuditDocument(artifact)) {
         throw new CatalogImportError('catalogMetadataUnsupported', { path: artifact.path });
       }
       continue;
@@ -200,14 +220,43 @@ export async function* catalogEntries(
   }
 }
 
+function isAuditDocument(artifact: Chunk | Metadata): boolean {
+  return (
+    artifact.kind === 'json-document' &&
+    artifact.role === 'other' &&
+    artifact.mediaType === 'application/json' &&
+    artifact.schemaId === undefined
+  );
+}
+
+export async function verifyImageIndex(
+  artifact: CatalogArtifact,
+  file: CatalogFile,
+  catalogVersion: string,
+  discovery: CatalogDiscovery,
+  signal: AbortSignal,
+): Promise<void> {
+  const bytes = await readVerifiedFile(artifact, file, maxMetadataBytes, signal);
+  validateImageIndex(parseJson(bytes, artifact.path), catalogVersion, discovery);
+}
+
 // Preflight verifies the whole set. On reread, verify the in-memory bytes that
 // will actually be parsed, since the selected file can change on disk.
 async function readVerifiedArtifact(
   { artifact, file }: SelectedArtifact,
   signal: AbortSignal,
 ): Promise<ArrayBuffer> {
-  signal.throwIfAborted();
   const maxBytes = artifact.kind === 'jsonl-gzip' ? maxChunkBytes : maxMetadataBytes;
+  return readVerifiedFile(artifact, file, maxBytes, signal);
+}
+
+export async function readVerifiedFile(
+  artifact: CatalogArtifact,
+  file: CatalogFile,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<ArrayBuffer> {
+  signal.throwIfAborted();
   if (file.size !== artifact.byteSize || file.size > maxBytes) {
     throw new CatalogImportError('catalogSizeMismatch', { path: artifact.path });
   }
@@ -379,17 +428,7 @@ async function verifySchemas(bundleData: unknown, signal: AbortSignal): Promise<
   const encoder = new TextEncoder();
   for (const [id, expected] of Object.entries(catalogContract.fingerprints)) {
     signal.throwIfAborted();
-    const serialized = JSON.stringify(definitions[id], (_key, value: unknown) => {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) {
-        return value;
-      }
-      const properties = object(value);
-      return Object.fromEntries(
-        Object.keys(properties)
-          .sort()
-          .map((key) => [key, properties[key]]),
-      );
-    });
+    const serialized = canonicalJson(definitions[id]);
     if (serialized === undefined || (await sha256(encoder.encode(serialized))) !== expected) {
       throw new CatalogImportError('catalogSchemaDrift');
     }

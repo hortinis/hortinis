@@ -13,6 +13,30 @@ applicability and provenance. Growing types, cultivar groups and cultivars keep
 their own identities and parent links. Source alternatives appear as individual
 records. Rule parameters are displayed without garden or weather evaluation.
 
+## Local discovery release 2026.11.26
+
+Use the verified candidate at
+`../hortinis-plants/local-output/internal-discovery-2026.11.26/` from
+the Hortinis workspace. The release contains 163 subjects, 118 browse
+memberships and 78 photo placements backed by 77 distinct JPEGs.
+
+1. Start the app using [the development guide](README.md) and open **Internal
+   catalog preview**. Choose **Import catalog preview** and select the files
+   inside the candidate's `catalog/` directory together. The catalog works
+   with these files alone. To verify the optional index during import, make a
+   temporary copy of `catalog/`, copy `image-pack/image-pack.json` into it,
+   and select the files in that copy together.
+2. Use **Browse category** to narrow **Browse subjects** to approved members.
+   Each subject shows its own memberships and photo placement metadata.
+3. Choose **Install image pack** and select the entire `image-pack/` directory.
+   Keep `image-pack.json` at its root and the JPEGs in its `images/` directory.
+   Wait for the installation confirmation before reloading. The installed
+   photos are available offline once the application shell has been cached.
+
+Photo captions give the placement subject and the pictured subject or
+review-local label separately. Crop fallbacks carry an explicit label. Photo
+credit, licence, source page and original file links accompany each placement.
+
 ## Supported contract
 
 [ADR-0014](../architecture/decisions/0014-plant-catalog-distribution.md) defines
@@ -81,6 +105,17 @@ import leaves the validated snapshots usable. A newly verified import replaces
 any abandoned stage and fences out earlier writers. Catalog storage is separate
 from the service worker's application-shell cache and from user garden records.
 
+The explicit image install checks the index size and SHA-256 against the
+active snapshot's manifest descriptor, then checks the index against the
+discovery placements. The browser verifies each distinct JPEG's exact size,
+SHA-256 and JPEG header. The importer supports JPEGs up to 24 MiB each and
+packs up to 512 MiB of distinct files. A single IndexedDB transaction stores
+the verified bytes and marks the pack installed for that snapshot. A failed
+or cancelled installation preserves the active snapshot and its installed
+images. Restoring a previous snapshot also restores access to its images.
+The preview uses local Blob URLs for photos. The catalog and images stay out
+of Git and the application bundle.
+
 ## Language
 
 The language control changes the interface, catalog labels and reviewed display text
@@ -96,3 +131,8 @@ approved bilingual preview, set `HORTINIS_BILINGUAL_CATALOG_PREVIEW_DIR` to the
 complete generated preview directory. Playwright checks the real import, switches
 a plant name and reviewed guidance offline, and restores the snapshot after a
 reload. Catalog payloads stay outside the application source and build.
+
+Set `HORTINIS_DISCOVERY_CATALOG_PREVIEW_DIR` to the candidate root (the directory
+containing `catalog/` and `image-pack/`) to run the discovery release browser
+test. It checks both import modes, image installation, cancellation, rejection
+of an altered JPEG, and decoding all 78 placements after an offline reload.

@@ -14,9 +14,9 @@
     <button matButton="filled" type="button" [disabled]="busy()" (click)="files.click()">
       {{ language.text('importCatalog') }}
     </button>
-    @if (importing()) {
+    @if (cancellable()) {
       <button matButton="outlined" type="button" (click)="cancel()">
-        {{ language.text('cancelImport') }}
+        {{ language.text('cancelCatalogOperation') }}
       </button>
     }
     @if (snapshot()?.previous; as previous) {
@@ -40,9 +40,60 @@
 
   @if (catalog.error()) {
     <p role="alert">{{ language.text('catalogReadFailed') }}</p>
-  } @else if (subjects(); as options) {
+  } @else if (browseOptions(); as options) {
     <h2>{{ language.text('activeCatalog') }}</h2>
     <p>{{ summary() }}</p>
+    @if (discovery(); as metadata) {
+      <p>
+        {{
+          language.text('catalogDiscoverySummary', {
+            memberships: language.number(metadata.memberships.length),
+            photos: language.number(metadata.photoPlacements.length),
+          })
+        }}
+      </p>
+      @if (snapshot()?.active?.imageIndex) {
+        <div class="actions">
+          <input
+            #imageFolder
+            type="file"
+            webkitdirectory
+            [attr.aria-label]="language.text('catalogImageFolder')"
+            [disabled]="busy()"
+            (change)="installImages(imageFolder)"
+            hidden />
+          <button
+            matButton="outlined"
+            type="button"
+            [disabled]="busy()"
+            (click)="imageFolder.click()">
+            {{ language.text('installCatalogImages') }}
+          </button>
+        </div>
+        <p>
+          {{
+            language.text(
+              snapshot()?.active?.imagesInstalled
+                ? 'catalogImagesAvailable'
+                : 'selectCatalogImageFolder'
+            )
+          }}
+        </p>
+      }
+      @if (metadata.categories.length) {
+        <label for="catalog-category">{{ language.text('catalogBrowseCategory') }}</label>
+        <select id="catalog-category" #category (change)="selectCategory(category.value)">
+          <option value="" [selected]="!categoryId()">
+            {{ language.text('catalogAllCategories') }}
+          </option>
+          @for (item of metadata.categories; track item.id) {
+            <option [value]="item.id" [selected]="item.id === categoryId()">
+              {{ item.label[language.language()] }}
+            </option>
+          }
+        </select>
+      }
+    }
     <label for="catalog-subject">{{ language.text('browseSubjects') }}</label>
     <select id="catalog-subject" #subjectSelect (change)="selectedId.set(subjectSelect.value)">
       <option value="" [selected]="!selectedId()">{{ language.text('chooseSubject') }}</option>
@@ -63,6 +114,72 @@
     <p>{{ subjectKind(subject.kind) }} · {{ subject.id }}</p>
     @if (subject.parentId) {
       <p>{{ language.text('parentConcept', { id: subject.parentId }) }}</p>
+    }
+    @if (memberships().length) {
+      <section aria-labelledby="subject-browse-memberships">
+        <h3 id="subject-browse-memberships">{{ language.text('catalogMemberships') }}</h3>
+        <ul>
+          @for (category of memberships(); track category.id) {
+            <li>{{ category.label[language.language()] }}</li>
+          }
+        </ul>
+      </section>
+    }
+    @if (photos().length) {
+      <section aria-labelledby="subject-photos">
+        <h3 id="subject-photos">{{ language.text('catalogPhotos') }}</h3>
+        @if (imageReadError()) {
+          <p role="alert">{{ language.text('catalogImageReadFailed') }}</p>
+        }
+        @for (photo of photos(); track photo.id) {
+          @let pictured =
+            photo.picturedSubject ? subjectLabels().get(photo.picturedSubject.id) : undefined;
+          @let picturedLabel =
+            pictured?.text ?? photo.picturedScope?.label ?? photo.sourceSubjectLabel ?? photo.label;
+          <figure>
+            @if (photoUrls().get(photo.sha256); as url) {
+              <img [src]="url" [alt]="picturedLabel" [attr.lang]="pictured?.languageTag" />
+            }
+            <figcaption>
+              <p>{{ photo.label }}</p>
+              @if (photo.use === 'crop-fallback') {
+                <p>{{ language.text('catalogCropFallback') }}</p>
+              }
+              <dl>
+                <dt>{{ language.text('catalogPlacementSubject') }}</dt>
+                <dd [attr.lang]="subject.label.languageTag">{{ subject.label.text }}</dd>
+                <dt>
+                  {{
+                    language.text(
+                      photo.picturedScope ? 'catalogPicturedReviewLabel' : 'catalogPicturedSubject'
+                    )
+                  }}
+                </dt>
+                <dd [attr.lang]="pictured?.languageTag">{{ picturedLabel }}</dd>
+                <dt>{{ language.text('catalogPhotoCredit') }}</dt>
+                <dd>{{ photo.credit }}</dd>
+                <dt>{{ language.text('catalogPhotoLicence') }}</dt>
+                <dd>
+                  @if (photo.rightsUrl; as rightsUrl) {
+                    <a [href]="rightsUrl" target="_blank" rel="noreferrer">{{ photo.licence }}</a>
+                  } @else {
+                    {{ photo.licence }}
+                  }
+                </dd>
+              </dl>
+              <p>
+                <a [href]="photo.sourceUrl" target="_blank" rel="noreferrer">
+                  {{ language.text('catalogPhotoSource') }}
+                </a>
+                ·
+                <a [href]="photo.fileUrl" target="_blank" rel="noreferrer">
+                  {{ language.text('catalogPhotoOriginal') }}
+                </a>
+              </p>
+            </figcaption>
+          </figure>
+        }
+      </section>
     }
     @if (details.isLoading()) {
       <p>{{ language.text('loadingSubject') }}</p>

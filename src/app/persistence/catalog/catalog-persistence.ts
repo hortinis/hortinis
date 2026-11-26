@@ -2,12 +2,11 @@ import { inject, Service } from '@angular/core';
 import {
   type CatalogEntry,
   type CatalogRecordKind,
-  type CatalogVersion,
   CatalogImportError,
 } from '../../features/catalog-preview/catalog-record';
 import { generateUuidV7 } from '../../utils/uuid-v7';
 import { HortinisDatabase } from '../hortinis-database';
-import { CatalogSnapshotState } from './catalog-records';
+import type { CatalogImage, CatalogSnapshot, CatalogSnapshotState } from './catalog-records';
 
 const preview = 'preview';
 
@@ -16,6 +15,7 @@ export class CatalogPersistence {
   private readonly database = inject(HortinisDatabase);
   private readonly state = this.database.catalogState;
   private readonly records = this.database.catalogRecords;
+  private readonly images = this.database.catalogImages;
 
   async begin(): Promise<string> {
     const id = generateUuidV7();
@@ -38,33 +38,83 @@ export class CatalogPersistence {
     });
   }
 
-  async activate(
-    id: string,
-    version: CatalogVersion,
-    recordCount: number,
+  async activate(snapshot: CatalogSnapshot, signal: AbortSignal): Promise<void> {
+    await this.writeSnapshot(signal, async () => {
+      const state = await this.requireStage(snapshot.id);
+      if (state.previous) {
+        await this.deleteSnapshot(state.previous.id);
+        await this.images.where('snapshotId').equals(state.previous.id).delete();
+      }
+      await this.state.put({
+        id: preview,
+        active: snapshot,
+        previous: state.active,
+      });
+    });
+  }
+
+  async installImages(
+    snapshotId: string,
+    images: Map<string, Blob>,
     signal: AbortSignal,
   ): Promise<void> {
+    await this.writeSnapshot(signal, async () => {
+      const state = await this.state.get(preview);
+      if (state?.active?.id !== snapshotId) {
+        throw new CatalogImportError('catalogImageSnapshotChanged');
+      }
+      const entries: CatalogImage[] = Array.from(images, ([sha256, blob]) => ({
+        snapshotId,
+        sha256,
+        blob,
+      }));
+      await this.images.bulkPut(entries);
+      await this.state.put({ ...state, active: { ...state.active, imagesInstalled: true } });
+    });
+  }
+
+  async activeSnapshot(): Promise<CatalogSnapshot | undefined> {
+    return (await this.state.get(preview))?.active;
+  }
+
+  async subjectImages(snapshotId: string, subjectId: string): Promise<CatalogImage[]> {
+    return await this.database.transaction('r', this.state, this.images, async () => {
+      const active = await this.activeSnapshot();
+      if (active?.id !== snapshotId || !active.imagesInstalled) {
+        return [];
+      }
+      const hashes = new Set(
+        active.discovery?.photoPlacements
+          .filter(({ subject }) => subject.id === subjectId)
+          .map(({ sha256 }) => sha256),
+      );
+      const images = await this.images.bulkGet(Array.from(hashes, (hash) => [snapshotId, hash]));
+      return images.filter((image) => image !== undefined);
+    });
+  }
+
+  private async writeSnapshot(signal: AbortSignal, write: () => Promise<void>): Promise<void> {
     let abortTransaction: (() => void) | undefined;
     try {
-      await this.database.transaction('rw', this.state, this.records, async (transaction) => {
-        signal.throwIfAborted();
-        abortTransaction = () => {
-          if (transaction.active) {
-            transaction.abort();
-          }
-        };
-        signal.addEventListener('abort', abortTransaction, { once: true });
-
-        const state = await this.requireStage(id);
-        if (state.previous) {
-          await this.deleteSnapshot(state.previous.id);
-        }
-        await this.state.put({
-          id: preview,
-          active: { ...version, id, recordCount },
-          previous: state.active,
-        });
-      });
+      await this.database.transaction(
+        'rw',
+        this.state,
+        this.records,
+        this.images,
+        async (transaction) => {
+          signal.throwIfAborted();
+          abortTransaction = () => {
+            if (transaction.active) {
+              transaction.abort();
+            }
+          };
+          signal.addEventListener('abort', abortTransaction, { once: true });
+          await write();
+        },
+      );
+    } catch (error) {
+      signal.throwIfAborted();
+      throw error;
     } finally {
       if (abortTransaction) {
         signal.removeEventListener('abort', abortTransaction);

@@ -1,9 +1,16 @@
 import { inject, Service } from '@angular/core';
 import type { Language } from '../../localization/app-language';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
+import { discoverySubjects } from './catalog-discovery';
 import { CatalogReferences } from './catalog-references';
 import { CatalogEntry, CatalogImportError, CatalogRecord, object, strings } from './catalog-record';
-import { CatalogFile, catalogEntries, verifyCatalogFiles } from './catalog-release';
+import {
+  CatalogFile,
+  catalogEntries,
+  readVerifiedFile,
+  verifyCatalogFiles,
+  verifyImageIndex,
+} from './catalog-release';
 
 const batchBytes = 2 * 1024 * 1024;
 const batchEntries = 100;
@@ -13,7 +20,7 @@ export class CatalogPreviewService {
   private readonly persistence = inject(CatalogPersistence);
 
   async import(files: readonly CatalogFile[], signal: AbortSignal): Promise<void> {
-    const { manifest, selected } = await verifyCatalogFiles(files, signal);
+    const { manifest, selected, discovery, imageIndex } = await verifyCatalogFiles(files, signal);
     signal.throwIfAborted();
     const stage = await this.persistence.begin();
 
@@ -46,10 +53,20 @@ export class CatalogPreviewService {
       signal.throwIfAborted();
       references.validate();
       const { schemaVersion, catalogVersion, profile, generatedAt } = manifest;
+      if (discovery) {
+        references.validateDiscovery(discoverySubjects(discovery));
+      }
       await this.persistence.activate(
-        stage,
-        { schemaVersion, catalogVersion, profile, generatedAt },
-        count,
+        {
+          id: stage,
+          schemaVersion,
+          catalogVersion,
+          profile,
+          generatedAt,
+          recordCount: count,
+          discovery,
+          imageIndex,
+        },
         signal,
       );
     } catch (error) {
@@ -57,6 +74,62 @@ export class CatalogPreviewService {
       await this.persistence.discard(stage).catch(() => undefined);
       throw error;
     }
+  }
+
+  async installImages(
+    snapshotId: string,
+    files: readonly File[],
+    signal: AbortSignal,
+  ): Promise<void> {
+    const active = await this.persistence.activeSnapshot();
+    if (active?.id !== snapshotId) {
+      throw new CatalogImportError('catalogImageSnapshotChanged');
+    }
+    if (!active.discovery || !active.imageIndex) {
+      throw new CatalogImportError('catalogInvalidImageIndex');
+    }
+
+    const byPath = new Map<string, File>();
+    for (const file of files) {
+      const relative = file.webkitRelativePath;
+      const path = relative.slice(relative.indexOf('/') + 1);
+      if (byPath.has(path)) {
+        throw new CatalogImportError('catalogDuplicateFile');
+      }
+      byPath.set(path, file);
+    }
+    const requireFile = (path: string) => {
+      const file = byPath.get(path);
+      if (!file) {
+        throw new CatalogImportError('catalogRequiredFileMissing', { path });
+      }
+      return file;
+    };
+    await verifyImageIndex(
+      active.imageIndex,
+      requireFile(active.imageIndex.path),
+      active.catalogVersion,
+      active.discovery,
+      signal,
+    );
+
+    const images = new Map<string, Blob>();
+    for (const photo of active.discovery.photoPlacements) {
+      if (images.has(photo.sha256)) {
+        continue;
+      }
+      const bytes = await readVerifiedFile(photo, requireFile(photo.path), photo.byteSize, signal);
+      const header = new Uint8Array(bytes, 0, 3);
+      if (header[0] !== 0xff || header[1] !== 0xd8 || header[2] !== 0xff) {
+        throw new CatalogImportError('catalogInvalidJpeg', { path: photo.path });
+      }
+      images.set(photo.sha256, new Blob([bytes], { type: 'image/jpeg' }));
+    }
+    await this.persistence.installImages(snapshotId, images, signal);
+  }
+
+  subjectImages(snapshotId: string, subjectId: string) {
+    return this.persistence.subjectImages(snapshotId, subjectId);
   }
 
   rollback(): Promise<void> {
