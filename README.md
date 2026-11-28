@@ -5,6 +5,10 @@ The app and catalog preview support English and French, including offline langua
 switching. The repository root is the application: `src` contains the UI and local IndexedDB
 persistence, `public` contains static assets, and `e2e` contains browser tests.
 
+## Garden walk
+
+[Open the offline maquette](docs/design/garden-walk/garden-walk.html?layout=rounds) · [Design reference](docs/design/garden-walk/README.md) · [Angular implementation plan](docs/development/garden-walk.md)
+
 ## Development
 
 Use Node.js 24.18.0 and pnpm 11.26.0. Set the path to the pinned

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hortinis Garden walk</title>
+  </head>
+  <body>
+    <a id="maquette" href="../docs/design/garden-walk/garden-walk.html?layout=rounds">
+      Open Garden walk
+    </a>
+    <script>
+      const destination = new URL(document.getElementById('maquette').href);
+      for (const [key, value] of new URLSearchParams(location.search)) {
+        destination.searchParams.set(key, value);
+      }
+      destination.hash = location.hash;
+      location.replace(destination.href);
+    </script>
+  </body>
+</html>

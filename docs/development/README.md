@@ -19,6 +19,12 @@ pnpm start
 The pnpm configuration allows install scripts for `@parcel/watcher`, `esbuild`, `lmdb`, and
 `msgpackr-extract`, which support the frontend build and file watching.
 
+## Garden walk
+
+- [Interactive offline maquette](../design/garden-walk/garden-walk.html?layout=rounds)
+- [Design reference and screenshots](../design/garden-walk/README.md)
+- [Angular implementation plan](garden-walk.md)
+
 ## Validation
 
 Install Playwright Chromium once:
