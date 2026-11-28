@@ -187,7 +187,7 @@ test('verifies and displays the 2026.11.26 discovery release and image pack offl
   await page.getByRole('button', { name: 'Restore previous preview (2026.11.26)' }).click();
   await expect(installed).toBeVisible();
 
-  const firstPhoto = discovery.photoPlacements[0];
+  const firstPhoto = discovery.photoPlacements[0]!;
   await page.evaluate((byteSize) => {
     const subtle = crypto.subtle;
     const digest = subtle.digest;
@@ -215,7 +215,7 @@ test('verifies and displays the 2026.11.26 discovery release and image pack offl
     const path = discovery.photoPlacements.at(-1)!.path;
     const image = resolve(altered, path);
     const bytes = readFileSync(image);
-    bytes[bytes.length - 1] ^= 1;
+    bytes[bytes.length - 1]! ^= 1;
     writeFileSync(image, bytes);
     await folder.setInputFiles(altered);
     await expect(page.getByRole('alert')).toHaveText(`SHA-256 check failed for ${path}.`, {

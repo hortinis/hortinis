@@ -1,4 +1,4 @@
-import { Routes } from '@angular/router';
+import { type Routes } from '@angular/router';
 import { Layout } from './layout/layout';
 import { configuredCheckGuard } from './configuration/configuration-check-guard';
 

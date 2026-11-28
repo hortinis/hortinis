@@ -1,4 +1,4 @@
-import { computed, inject, Service, Signal, signal } from '@angular/core';
+import { computed, inject, Service, type Signal, signal } from '@angular/core';
 import type { MessageKey } from '../localization/messages.en';
 import { isActive, Router } from '@angular/router';
 import { Device } from './device';
@@ -45,7 +45,8 @@ export class Routing {
       icon: 'hortinis:note',
       label: 'recordNote',
       route: false,
-      click: () => console.log('record event'),
+      // Recording a note arrives with Garden walk activity history.
+      click: () => undefined,
     },
     {
       icon: 'hortinis:schedule',

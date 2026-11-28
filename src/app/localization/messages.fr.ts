@@ -22,6 +22,7 @@ export const french: Record<MessageKey, string> = {
   gardenNameRequired: 'Le nom du jardin est obligatoire.',
   gardenNameBlank: 'Saisissez un nom pour le jardin.',
   gardenCreationFailed: 'Impossible de créer le jardin.',
+  gardenDeletionFailed: 'Impossible de supprimer le jardin.',
   cancel: 'Annuler',
   create: 'Créer',
   catalogPreview: 'Aperçu interne du catalogue',

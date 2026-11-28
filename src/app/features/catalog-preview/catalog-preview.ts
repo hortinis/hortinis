@@ -1,5 +1,13 @@
 import { JsonPipe, NgTemplateOutlet } from '@angular/common';
-import { Component, OnDestroy, computed, effect, inject, resource, signal } from '@angular/core';
+import {
+  Component,
+  type OnDestroy,
+  computed,
+  effect,
+  inject,
+  resource,
+  signal,
+} from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { CatalogPreviewService } from './catalog-preview-service';
 import { CatalogImportError } from './catalog-record';

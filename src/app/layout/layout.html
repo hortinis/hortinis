@@ -16,7 +16,7 @@
         class="nav__button nav__button--fab"
         [class.nav__button--mobile]="device.mobile()"
         matButton="outlined">
-        <mat-icon [svgIcon]="route.icon" class="nav__button__icon"></mat-icon>
+        <mat-icon [svgIcon]="route.icon" class="nav__button__icon" />
         <span>{{ language.text(route.label) }}</span>
       </button>
     } @else {
@@ -26,7 +26,7 @@
         routerLinkActive="nav__button--active"
         [routerLink]="route.routerLink"
         [class.nav__button--mobile]="device.mobile()">
-        <mat-icon [svgIcon]="route.icon" class="nav__button__icon"></mat-icon>
+        <mat-icon [svgIcon]="route.icon" class="nav__button__icon" />
         <span>{{ language.text(route.label) }}</span>
       </button>
     }
@@ -34,5 +34,5 @@
 </mat-toolbar>
 <main class="container">
   <div class="language-control"><hortinis-language-select /></div>
-  <router-outlet></router-outlet>
+  <router-outlet />
 </main>

@@ -20,6 +20,7 @@ export const english = {
   gardenNameRequired: 'A garden name is required.',
   gardenNameBlank: 'Enter a garden name.',
   gardenCreationFailed: 'Could not create the garden.',
+  gardenDeletionFailed: 'Could not delete the garden.',
   cancel: 'Cancel',
   create: 'Create',
   catalogPreview: 'Internal catalog preview',

@@ -33,7 +33,7 @@ export class CatalogImportError extends Error {
   ) {
     super(
       english[key].replace(/\{(\w+)\}/g, (placeholder, key: string) =>
-        Object.hasOwn(parameters, key) ? parameters[key] : placeholder,
+        Object.hasOwn(parameters, key) ? (parameters[key] ?? placeholder) : placeholder,
       ),
     );
   }

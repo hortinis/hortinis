@@ -1,4 +1,4 @@
-import Dexie, { Table, Transaction } from 'dexie';
+import Dexie, { type Table, type Transaction } from 'dexie';
 
 interface LegacyMigrationProbe {
   id?: number;

@@ -14,6 +14,12 @@ builder live in `../hortinis-plants-tooling`. Hortinis only consumes immutable c
 artifacts that an operator imports through the UI
 ([ADR-0014](docs/architecture/decisions/0014-plant-catalog-distribution.md)).
 
+## Keep it simple
+
+Hortinis is a personal app for now. Keep all code simple: write the most direct solution that
+meets the need, and don't add abstractions, layers, options or generality for hypothetical
+future use. Add structure only when real duplication or a concrete requirement calls for it.
+
 ## Prerequisites
 
 - Node.js 24.18.0 and pnpm 11.26.0, pinned in `.nvmrc` and `package.json`.
@@ -59,6 +65,24 @@ writes to `dist/web/browser`.
 - Import cycles inside `src/app` fail `architecture:check`. Fixtures for each rule are in
   `scripts/architecture-fixtures/`.
 - Component and directive selectors use the `hortinis` prefix.
+
+**Angular conventions ([ADR-0024](docs/architecture/decisions/0024-angular-application-conventions.md)):**
+
+- Zoneless with default OnPush. State lives in signals. RxJS only at framework edges,
+  converted at once. `effect()` only for syncing with things outside Angular.
+- Garden-owned data shown in a view is read with `liveResource` (`persistence/live-resource.ts`,
+  the only place that imports Dexie `liveQuery`). Never `reload()` after a write. Immutable
+  catalog content uses `resource()` keyed on the snapshot ID. Commands, guards and exports use
+  plain async reads.
+- Commands are async service methods. Expected failures return `CommandResult`
+  (`utils/command-result.ts`); thrown errors are bugs.
+- Storage records stay inside `persistence/`; persistence maps them to feature domain types.
+  Child components use `input()`/`model()`/`output()` only and do not inject feature services.
+- Signal Forms only. No `@angular/animations`, `FormsModule`, `ReactiveFormsModule` or subjects
+  as stores. No `console`. No new runtime dependency without an ADR.
+- The current time comes from `CLOCK` (`utils/clock.ts`). Calendar days are `LocalDate`
+  strings from `utils/local-date.rule.ts`. Tests use `fixedClock()`.
+- `noUncheckedIndexedAccess` is on, and ESLint uses type information (`no-floating-promises`).
 
 **Persistence (`src/app/persistence/`):** a single Dexie database, `HortinisDatabase`, whose
 name is injected via `HORTINIS_DATABASE_NAME`. Its versions are cumulative: v1 is the base

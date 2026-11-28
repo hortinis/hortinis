@@ -1,5 +1,5 @@
 import {
-  ApplicationConfig,
+  type ApplicationConfig,
   inject,
   isDevMode,
   provideAppInitializer,

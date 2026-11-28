@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { CreateGarden } from './create-garden';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 

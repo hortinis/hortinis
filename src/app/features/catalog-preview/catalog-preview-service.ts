@@ -3,9 +3,15 @@ import type { Language } from '../../localization/app-language';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { discoverySubjects } from './catalog-discovery';
 import { CatalogReferences } from './catalog-references';
-import { CatalogEntry, CatalogImportError, CatalogRecord, object, strings } from './catalog-record';
 import {
-  CatalogFile,
+  type CatalogEntry,
+  CatalogImportError,
+  type CatalogRecord,
+  object,
+  strings,
+} from './catalog-record';
+import {
+  type CatalogFile,
   catalogEntries,
   readVerifiedFile,
   verifyCatalogFiles,

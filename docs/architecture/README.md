@@ -14,6 +14,7 @@ Retained decisions:
 - [Web styling foundation](decisions/0019-web-styling-foundation.md)
 - [UUIDv7 library](decisions/0022-uuid-v7-library.md)
 - [Offline localization](decisions/0023-offline-localization.md)
+- [Angular application conventions](decisions/0024-angular-application-conventions.md)
 
 Backend, synchronization, and broader implementation plans were removed when the
 repository was reduced to the web application.

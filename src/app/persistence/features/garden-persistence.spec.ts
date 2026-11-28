@@ -20,6 +20,11 @@ describe('GardenPersistence', () => {
     await database.delete();
   });
 
+  it('keeps storage records out of the returned gardens', async () => {
+    const garden = await service.createGarden({ name: 'Kitchen garden' });
+    expect(Object.keys(garden).sort()).toEqual(['enabled', 'id', 'name']);
+  });
+
   it('creates gardens locally and retains them after reopening', async () => {
     const first = await service.createGarden({ name: 'Kitchen garden' });
     const second = await service.createGarden({ name: 'Orchard' });
@@ -35,7 +40,7 @@ describe('GardenPersistence', () => {
   it('hides a deleted garden while retaining independent gardens', async () => {
     const first = await service.createGarden({ name: 'Kitchen garden' });
     const second = await service.createGarden({ name: 'Orchard' });
-    await service.deleteGarden(first);
+    await service.disableGarden(first.id);
     await expect(service.listEnabledGardens()).resolves.toEqual([second]);
     await expect(database.garden.get(first.id)).resolves.toEqual({ ...first, enabled: false });
   });
@@ -43,6 +48,6 @@ describe('GardenPersistence', () => {
   it('rejects deletion of a missing garden', async () => {
     const garden = await service.createGarden({ name: 'Kitchen garden' });
     await database.garden.delete(garden.id);
-    await expect(service.deleteGarden(garden)).rejects.toBeInstanceOf(RecordNotFound);
+    await expect(service.disableGarden(garden.id)).rejects.toBeInstanceOf(RecordNotFound);
   });
 });

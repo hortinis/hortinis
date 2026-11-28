@@ -1,8 +1,8 @@
 import {
-  CatalogEntry,
+  type CatalogEntry,
   CatalogImportError,
-  CatalogObject,
-  CatalogRecordKind,
+  type CatalogObject,
+  type CatalogRecordKind,
   object,
   strings,
 } from './catalog-record';

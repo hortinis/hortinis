@@ -8,10 +8,10 @@ import {
 import { recordKinds } from './catalog-record-kinds.mjs';
 import catalogContract from './catalog-validators.mjs';
 import {
-  CatalogEntry,
+  type CatalogEntry,
   CatalogImportError,
-  CatalogRecord,
-  CatalogVersion,
+  type CatalogRecord,
+  type CatalogVersion,
   object,
 } from './catalog-record';
 
@@ -376,7 +376,7 @@ function rejectDuplicateKeys(text: string): void {
       objects.push(new Set());
     } else if (token === '}') {
       objects.pop();
-    } else if (colon) {
+    } else if (colon && quoted !== undefined) {
       const key = JSON.parse(quoted) as string;
       const keys = objects.at(-1)!;
       if (keys.has(key)) {
@@ -407,8 +407,9 @@ function supportsMinimum(minimum: string): boolean {
     return false;
   }
   for (const part of [1, 2, 3]) {
-    const left = BigInt(required[part]);
-    const right = BigInt(current[part]);
+    // The pattern guarantees every numeric group when it matches.
+    const left = BigInt(required[part] ?? 0);
+    const right = BigInt(current[part] ?? 0);
     if (left !== right) {
       return left < right;
     }

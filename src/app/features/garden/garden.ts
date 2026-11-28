@@ -1,9 +1,9 @@
-import { Component, inject, resource } from '@angular/core';
-import { AppLanguage } from '../../localization/app-language';
-import { Garden as GardenModel } from '../garden';
-import { GardenService } from './garden-service';
+import { Component, inject, signal } from '@angular/core';
 import { MatIconButton } from '@angular/material/button';
+import { AppLanguage } from '../../localization/app-language';
+import { type Garden as GardenModel } from '../garden';
 import { CreateGardenHandler } from './create-garden/create-garden-handler';
+import { GardenService } from './garden-service';
 
 @Component({
   imports: [MatIconButton],
@@ -15,20 +15,17 @@ export class Garden {
   protected readonly language = inject(AppLanguage);
 
   private readonly createGardenHandler = inject(CreateGardenHandler);
-  private readonly gardenPersistence = inject(GardenService);
+  private readonly gardenService = inject(GardenService);
 
-  protected readonly initGardens = resource({
-    loader: async () => await this.gardenPersistence.listEnabledGardens(),
-  });
+  protected readonly gardens = this.gardenService.enabledGardens();
+  protected readonly deletionFailed = signal(false);
 
-  protected async createGarden() {
-    const result = await this.createGardenHandler.createGarden(false);
-    if (result) {
-      this.initGardens.reload();
-    }
+  protected async createGarden(): Promise<void> {
+    await this.createGardenHandler.createGarden(false);
   }
-  protected async deleteGarden(garden: GardenModel) {
-    await this.gardenPersistence.deleteGarden(garden);
-    this.initGardens.reload();
+
+  protected async deleteGarden(garden: GardenModel): Promise<void> {
+    const result = await this.gardenService.deleteGarden(garden.id);
+    this.deletionFailed.set(!result.ok);
   }
 }

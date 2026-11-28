@@ -1,12 +1,12 @@
 <h1>{{ language.text('gardens') }}</h1>
 
-@if (initGardens.isLoading()) {
+@if (gardens.isLoading()) {
   <p>{{ language.text('gardensLoading') }}</p>
-} @else if (initGardens.error()) {
+} @else if (gardens.error()) {
   <p>{{ language.text('gardensFailed') }}</p>
 } @else {
   <ul>
-    @for (garden of initGardens.value(); track garden.id) {
+    @for (garden of gardens.value(); track garden.id) {
       <li>
         <span>{{ garden.name }}</span>
         <button
@@ -27,6 +27,9 @@
       </li>
     }
   </ul>
+}
+@if (deletionFailed()) {
+  <p role="alert">{{ language.text('gardenDeletionFailed') }}</p>
 }
 
 <button (click)="createGarden()">{{ language.text('createNewGarden') }}</button>

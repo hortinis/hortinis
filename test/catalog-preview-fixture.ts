@@ -22,7 +22,7 @@ export interface FixtureOptions {
 export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer> {
   const { $schema, $id, $defs: schemas } = readCatalogSchemaBundle();
   if (options.schemaDrift) {
-    schemas[prefix + 'source'].title = 'Different source contract';
+    schemas[prefix + 'source']!.title = 'Different source contract';
   }
 
   const common = { status: 'active', evidenceReferenceIds: ['evidence'] };

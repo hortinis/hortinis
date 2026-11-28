@@ -1,19 +1,26 @@
 import { Component, inject, signal, ViewEncapsulation } from '@angular/core';
 import { AppLanguage } from '../../../localization/app-language';
-import { ReactiveFormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
-import { CreateGardenInput } from '../../garden';
+import { type CreateGardenInput, type Garden } from '../../garden';
 import { GardenService } from '../garden-service';
 import { form, pattern, required, FormRoot, FormField } from '@angular/forms/signals';
 import { Configuration } from '../../../configuration/configuration';
 
+export interface CreateGardenData {
+  readonly initialConfiguration: boolean;
+}
+
+export interface CreateGardenResult {
+  readonly type: 'success';
+  readonly garden: Garden;
+}
+
 @Component({
   imports: [
     MatButton,
-    ReactiveFormsModule,
     MatFormField,
     MatInput,
     MatDialogModule,
@@ -30,9 +37,10 @@ import { Configuration } from '../../../configuration/configuration';
 export class CreateGarden {
   protected readonly language = inject(AppLanguage);
 
-  private readonly dialog = inject(MatDialogRef);
-  private readonly initialConfiguration = inject(MAT_DIALOG_DATA).initialConfiguration === true;
-  private readonly persistence = inject(GardenService);
+  private readonly dialog = inject<MatDialogRef<CreateGarden, CreateGardenResult>>(MatDialogRef);
+  private readonly initialConfiguration =
+    inject<CreateGardenData>(MAT_DIALOG_DATA).initialConfiguration === true;
+  private readonly gardens = inject(GardenService);
   private readonly configuration = inject(Configuration);
 
   protected readonly creationFailed = signal(false);
@@ -67,11 +75,11 @@ export class CreateGarden {
     },
   );
 
-  private async persistGarden(input: CreateGardenInput) {
+  private async persistGarden(input: CreateGardenInput): Promise<Garden> {
     if (this.initialConfiguration) {
       return await this.configuration.configure(input);
     } else {
-      return await this.persistence.createGarden(input);
+      return await this.gardens.createGarden(input);
     }
   }
 }

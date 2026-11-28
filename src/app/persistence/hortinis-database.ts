@@ -1,5 +1,5 @@
 import { Inject, Injectable, InjectionToken } from '@angular/core';
-import Dexie, { Table } from 'dexie';
+import Dexie, { type Table } from 'dexie';
 import { HORTINIS_DATABASE_SCHEMA } from './database-schema';
 import type { GardenRecord } from './features/garden-record';
 import type { ConfigurationRecord } from './configuration/configuration-record';
@@ -16,6 +16,8 @@ export const HORTINIS_DATABASE_NAME = new InjectionToken<string>('Hortinis datab
 
 export type HortinisTables = keyof HortinisDatabase;
 
+// Dexie needs the database name in its constructor, which `@Service()` does not support.
+// eslint-disable-next-line @angular-eslint/prefer-service-decorator
 @Injectable({ providedIn: 'root' })
 export class HortinisDatabase extends Dexie {
   readonly garden!: Table<GardenRecord, string>;

@@ -37,12 +37,12 @@ describe('Catalog preview import', () => {
 
     const plant = await service.subject(preview.active.id, 'plant');
     expect(plant?.claims.map(({ id }) => id).sort()).toEqual(['alternative', 'fact']);
-    expect(plant?.claims[0].provenance[0]).toMatchObject({
+    expect(plant?.claims[0]?.provenance[0]).toMatchObject({
       decision: 'pending-review',
       sourceReleaseId: 'release',
       sourceManifestId: 'source_manifest',
     });
-    expect(plant?.claims[0].geographyType).toBe('unknown');
+    expect(plant?.claims[0]?.geographyType).toBe('unknown');
     expect((await service.subject(preview.active.id, 'growing_type'))?.claims).toEqual([]);
     expect(
       (await service.subject(preview.active.id, 'cultivar'))?.claims.map(({ id }) => id),
@@ -107,7 +107,7 @@ describe('Catalog preview import', () => {
     );
     const corrupt = previewFixture();
     const bytes = corrupt.get('plant-fact.jsonl.gz')!;
-    bytes[bytes.length - 1] ^= 1;
+    bytes[bytes.length - 1]! ^= 1;
     await expect(run(corrupt)).rejects.toThrow('SHA-256 check failed');
     await expect(database.catalogState.count()).resolves.toBe(0);
   });
@@ -118,7 +118,7 @@ describe('Catalog preview import', () => {
       (bytes: Buffer) => {
         // Adjust the gzip header timestamp without changing the payload or size.
         const replacement = Buffer.from(bytes);
-        replacement[4] ^= 1;
+        replacement[4]! ^= 1;
         return replacement;
       },
     ],

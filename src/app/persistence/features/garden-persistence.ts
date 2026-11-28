@@ -1,32 +1,37 @@
 import { inject, Service } from '@angular/core';
 import { HortinisDatabase } from '../hortinis-database';
-import { GardenRecord } from './garden-record';
-import { CreateGardenInput } from '../../features/garden';
-import { generateUuidV7 } from '../../utils/uuid-v7';
+import { type GardenRecord } from './garden-record';
+import { type CreateGardenInput, type Garden } from '../../features/garden';
+import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 
 export class RecordNotFound extends Error {}
+
+function toGarden({ id, name, enabled }: GardenRecord): Garden {
+  return { id, name, enabled };
+}
 
 @Service()
 export class GardenPersistence {
   private readonly database = inject(HortinisDatabase);
 
-  public async listEnabledGardens(): Promise<GardenRecord[]> {
-    return await this.database.garden.filter((record) => record.enabled).toArray();
+  public async listEnabledGardens(): Promise<Garden[]> {
+    const records = await this.database.garden.filter((record) => record.enabled).toArray();
+    return records.map(toGarden);
   }
 
-  public async createGarden(input: CreateGardenInput): Promise<GardenRecord> {
-    const garden: GardenRecord = {
+  public async createGarden(input: CreateGardenInput): Promise<Garden> {
+    const record: GardenRecord = {
       id: generateUuidV7(),
       name: input.name,
       enabled: true,
     };
-    await this.database.garden.add(garden);
-    return garden;
+    await this.database.garden.add(record);
+    return toGarden(record);
   }
 
-  public async deleteGarden(garden: GardenRecord): Promise<void> {
+  public async disableGarden(id: HortinisUuid): Promise<void> {
     await this.database.transaction('rw', this.database.garden, async () => {
-      const record = await this.database.garden.get(garden.id);
+      const record = await this.database.garden.get(id);
       if (!record) {
         throw new RecordNotFound('Garden not found.');
       }

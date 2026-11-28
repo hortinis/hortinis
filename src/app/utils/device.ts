@@ -1,7 +1,7 @@
-import { BreakpointObserver, Breakpoints, BreakpointState } from '@angular/cdk/layout';
+import { BreakpointObserver, Breakpoints, type BreakpointState } from '@angular/cdk/layout';
 import { inject, Service } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { map, OperatorFunction } from 'rxjs';
+import { map, type OperatorFunction } from 'rxjs';
 
 @Service()
 export class Device {

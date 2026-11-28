@@ -20,6 +20,5 @@ export class ConfigurationPersistence {
         id: generateUuidV7(),
       }),
     );
-    console.log('persisted conf');
   }
 }

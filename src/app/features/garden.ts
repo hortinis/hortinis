@@ -1,4 +1,4 @@
-import { HortinisUuid } from '../utils/uuid-v7';
+import { type HortinisUuid } from '../utils/uuid-v7';
 
 export interface Garden {
   id: HortinisUuid;
