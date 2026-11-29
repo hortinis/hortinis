@@ -29,13 +29,25 @@ export class GardenPersistence {
     return toGarden(record);
   }
 
+  /** Disables a garden and clears the walk preferences that point at it. */
   public async disableGarden(id: HortinisUuid): Promise<void> {
-    await this.database.transaction('rw', this.database.garden, async () => {
-      const record = await this.database.garden.get(id);
-      if (!record) {
-        throw new RecordNotFound('Garden not found.');
-      }
-      await this.database.garden.update(record.id, { enabled: false });
-    });
+    await this.database.transaction(
+      'rw',
+      this.database.garden,
+      this.database.walkPreference,
+      this.database.appPreference,
+      async () => {
+        const record = await this.database.garden.get(id);
+        if (!record) {
+          throw new RecordNotFound('Garden not found.');
+        }
+        await this.database.garden.update(record.id, { enabled: false });
+        await this.database.walkPreference.delete(record.id);
+        const current = await this.database.appPreference.get('current-garden');
+        if (current?.gardenId === record.id) {
+          await this.database.appPreference.delete('current-garden');
+        }
+      },
+    );
   }
 }

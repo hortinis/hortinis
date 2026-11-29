@@ -1,7 +1,8 @@
 import { Inject, Injectable, InjectionToken } from '@angular/core';
 import Dexie, { type Table } from 'dexie';
-import { HORTINIS_DATABASE_SCHEMA } from './database-schema';
 import type { GardenRecord } from './features/garden-record';
+import type { SpaceRecord } from './features/space-record';
+import type { AppPreferenceRecord, WalkPreferenceRecord } from './features/walk-preference-record';
 import type { ConfigurationRecord } from './configuration/configuration-record';
 import type {
   CatalogImage,
@@ -14,13 +15,14 @@ export const HORTINIS_DATABASE_NAME = new InjectionToken<string>('Hortinis datab
   factory: () => 'hortinis',
 });
 
-export type HortinisTables = keyof HortinisDatabase;
-
 // Dexie needs the database name in its constructor, which `@Service()` does not support.
 // eslint-disable-next-line @angular-eslint/prefer-service-decorator
 @Injectable({ providedIn: 'root' })
 export class HortinisDatabase extends Dexie {
   readonly garden!: Table<GardenRecord, string>;
+  readonly space!: Table<SpaceRecord, string>;
+  readonly walkPreference!: Table<WalkPreferenceRecord, string>;
+  readonly appPreference!: Table<AppPreferenceRecord, AppPreferenceRecord['id']>;
   readonly configuration!: Table<ConfigurationRecord, string>;
   readonly catalogImages!: Table<CatalogImage, [string, string]>;
   readonly catalogRecords!: Table<StoredCatalogEntry, [string, string]>;
@@ -31,21 +33,15 @@ export class HortinisDatabase extends Dexie {
   constructor(@Inject(HORTINIS_DATABASE_NAME) databaseName: string) {
     super(databaseName);
 
-    this.version(1).stores(HORTINIS_DATABASE_SCHEMA);
-    // Preserve local application data while dropping obsolete synchronization stores.
-    this.version(2).stores({
-      ...HORTINIS_DATABASE_SCHEMA,
-      technicalRecords: null,
-      outboxOperations: null,
-      acceptedOperationResults: null,
-      revisionConflicts: null,
-      synchronizationState: null,
-    });
-    this.version(3).stores({
+    // Until the first release, schema changes edit this version and reset local data.
+    this.version(1).stores({
+      garden: 'id',
+      space: 'id, gardenId',
+      walkPreference: 'gardenId',
+      appPreference: 'id',
+      configuration: 'id',
       catalogRecords: '[snapshotId+id], snapshotId, [snapshotId+kind], [snapshotId+subjectId]',
       catalogState: 'id',
-    });
-    this.version(4).stores({
       catalogImages: '[snapshotId+sha256], snapshotId',
     });
   }

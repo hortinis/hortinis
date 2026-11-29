@@ -85,14 +85,15 @@ writes to `dist/web/browser`.
 - `noUncheckedIndexedAccess` is on, and ESLint uses type information (`no-floating-promises`).
 
 **Persistence (`src/app/persistence/`):** a single Dexie database, `HortinisDatabase`, whose
-name is injected via `HORTINIS_DATABASE_NAME`. Its versions are cumulative: v1 is the base
-schema from `database-schema.ts`, v2 drops the old sync stores, v3 adds catalog records and
-state, and v4 adds catalog images. Never modify an existing version. Add a new
-`this.version(n)` and extend `hortinis-database.spec.ts`, which uses
-`testing/migration-fixture-database.ts`, to prove that existing data survives. Each domain has
-its own persistence class (`features/garden-persistence.ts`,
-`configuration/configuration-persistence.ts`, `catalog/catalog-persistence.ts`) that owns its
-tables and explicit `transaction('rw', ...)` boundaries. IDs are UUIDv7 (`utils/uuid-v7.ts`).
+name is injected via `HORTINIS_DATABASE_NAME`. Until the first release the app is in
+development and local data is not migrated: the schema is a single `this.version(1)` that is
+edited in place, with no upgrade code and no tolerance for older rows. A schema change may
+break existing installs, whose owner then deletes the local database. Update
+`hortinis-database.spec.ts` with the table list. Each domain has its own persistence class
+(`features/garden-persistence.ts`, `features/space-persistence.ts`,
+`features/walk-preference-persistence.ts`, `configuration/configuration-persistence.ts`,
+`catalog/catalog-persistence.ts`) that owns its tables and explicit `transaction('rw', ...)`
+boundaries. IDs are UUIDv7 (`utils/uuid-v7.ts`).
 
 **App flow:** `app.routes.ts` has two parts. `/configure` is first-run setup, guarded by
 `configuredCheckGuard`; it creates the setup marker and the first garden together. The rest

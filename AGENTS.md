@@ -24,7 +24,8 @@ Follow [ADR-0018](docs/architecture/decisions/0018-repository-language.md).
   IndexedDB access through Dexie and explicit transaction boundaries.
 - Treat offline operation as the default application state.
 - Keep PWA application-shell caching and local application data separate.
-- Preserve existing local data when changing the IndexedDB schema; use versioned migrations.
+- Until the first release, IndexedDB schema changes edit the single schema version and may
+  reset local data. From the first release on, preserve local data with versioned migrations.
 - Record technology decisions and their rationale in `docs/architecture/decisions/`.
 
 ## Privacy
