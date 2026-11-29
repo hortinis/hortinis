@@ -106,7 +106,7 @@ export const french: Record<MessageKey, string> = {
     'Les métadonnées de découverte ne respectent pas le contrat de cet aperçu.',
   catalogInvalidImageIndex:
     'L’index des images ne correspond pas aux emplacements de photos de ce catalogue.',
-  catalogInvalidJpeg: 'Échec de la vérification de l’en-tête JPEG pour {path}.',
+  catalogInvalidImageFormat: 'Le format de l’image ne correspond pas à celui indiqué pour {path}.',
   catalogImageSnapshotChanged:
     'Le catalogue actif a changé pendant la sélection ou la vérification des images.',
   catalogImageReadFailed: 'Le navigateur n’a pas pu lire les images installées pour ce sujet.',

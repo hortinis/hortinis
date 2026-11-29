@@ -1,7 +1,7 @@
 import { inject, Service } from '@angular/core';
 import type { Language } from '../../localization/app-language';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
-import { discoverySubjects } from './catalog-discovery';
+import { discoverySubjects, matchesImageFormat } from './catalog-discovery';
 import { CatalogReferences } from './catalog-references';
 import {
   type CatalogEntry,
@@ -132,11 +132,10 @@ export class CatalogPreviewService {
         continue;
       }
       const bytes = await readVerifiedFile(photo, requireFile(photo.path), photo.byteSize, signal);
-      const header = new Uint8Array(bytes, 0, 3);
-      if (header[0] !== 0xff || header[1] !== 0xd8 || header[2] !== 0xff) {
-        throw new CatalogImportError('catalogInvalidJpeg', { path: photo.path });
+      if (!matchesImageFormat(bytes, photo.mediaType)) {
+        throw new CatalogImportError('catalogInvalidImageFormat', { path: photo.path });
       }
-      images.set(photo.sha256, new Blob([bytes], { type: 'image/jpeg' }));
+      images.set(photo.sha256, new Blob([bytes], { type: photo.mediaType }));
     }
     await this.persistence.installImages(snapshotId, images, signal);
   }

@@ -22,6 +22,28 @@ interface BrowseMembership {
   subject: DiscoverySubject;
 }
 
+const imageFormats = {
+  'image/jpeg': { extension: 'jpg', minimumBytes: 3 },
+  'image/png': { extension: 'png', minimumBytes: 8 },
+  'image/webp': { extension: 'webp', minimumBytes: 12 },
+} as const;
+
+type ImageMediaType = keyof typeof imageFormats;
+
+export function matchesImageFormat(bytes: ArrayBuffer, mediaType: ImageMediaType): boolean {
+  const header = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 12));
+  const startsWith = (signature: readonly number[], offset = 0) =>
+    signature.every((byte, index) => header[offset + index] === byte);
+  switch (mediaType) {
+    case 'image/jpeg':
+      return startsWith([0xff, 0xd8, 0xff]);
+    case 'image/png':
+      return startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    case 'image/webp':
+      return startsWith([0x52, 0x49, 0x46, 0x46]) && startsWith([0x57, 0x45, 0x42, 0x50], 8);
+  }
+}
+
 interface PhotoPlacement extends CatalogArtifact {
   id: string;
   subject: DiscoverySubject;
@@ -30,6 +52,7 @@ interface PhotoPlacement extends CatalogArtifact {
   sourceSubjectLabel?: string | null;
   use: 'exact-subject' | 'crop-fallback';
   label: string;
+  mediaType: ImageMediaType;
   credit: string;
   licence: string;
   rightsUrl?: string | null;
@@ -43,7 +66,7 @@ export interface CatalogDiscovery {
   photoPlacements: PhotoPlacement[];
 }
 
-const maxJpegBytes = 24 * 1024 * 1024;
+const maxImageBytes = 24 * 1024 * 1024;
 const maxPackBytes = 512 * 1024 * 1024;
 
 export function readDiscovery(value: unknown, catalogVersion: string): CatalogDiscovery {
@@ -64,13 +87,16 @@ export function readDiscovery(value: unknown, catalogVersion: string): CatalogDi
   if (memberships.some(({ categoryId }) => !categoryIds.has(categoryId))) {
     throw invalid();
   }
-  const assets = new Map<string, CatalogArtifact>();
+  const assets = new Map<string, PhotoPlacement>();
   for (const photo of photoPlacements) {
-    const existing = assets.get(photo.path);
-    if (existing && existing.byteSize !== photo.byteSize) {
+    const existing = assets.get(photo.sha256);
+    if (
+      existing &&
+      (existing.byteSize !== photo.byteSize || existing.mediaType !== photo.mediaType)
+    ) {
       throw invalid();
     }
-    assets.set(photo.path, photo);
+    assets.set(photo.sha256, photo);
   }
   const bytes = [...assets.values()].reduce((total, asset) => total + asset.byteSize, 0);
   if (bytes > maxPackBytes) {
@@ -174,7 +200,12 @@ function validPlacement(value: unknown): value is PhotoPlacement {
     sourceUrl,
     fileUrl,
   } = photo;
+  const format =
+    typeof mediaType === 'string' && Object.hasOwn(imageFormats, mediaType)
+      ? imageFormats[mediaType as ImageMediaType]
+      : undefined;
   if (
+    !format ||
     !nonempty(id) ||
     !validSubject(subject) ||
     (picturedSubject !== null && !validSubject(picturedSubject)) ||
@@ -182,13 +213,12 @@ function validPlacement(value: unknown): value is PhotoPlacement {
     (sourceSubjectLabel != null && !nonempty(sourceSubjectLabel)) ||
     typeof sha256 !== 'string' ||
     !/^[0-9a-f]{64}$/.test(sha256) ||
-    path !== `images/${sha256}.jpg` ||
+    path !== `images/${sha256}.${format.extension}` ||
     typeof byteSize !== 'number' ||
     !Number.isSafeInteger(byteSize) ||
-    byteSize < 3 ||
-    byteSize > maxJpegBytes ||
+    byteSize < format.minimumBytes ||
+    byteSize > maxImageBytes ||
     kind !== 'photo' ||
-    mediaType !== 'image/jpeg' ||
     !nonempty(label) ||
     !nonempty(credit) ||
     !nonempty(licence) ||

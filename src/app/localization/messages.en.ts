@@ -97,7 +97,7 @@ export const english = {
   catalogReviewOriginalValue: 'Source value: {value}',
   catalogInvalidDiscovery: 'Discovery metadata does not match the catalog preview contract.',
   catalogInvalidImageIndex: 'The image index does not match this catalog’s photo placements.',
-  catalogInvalidJpeg: 'JPEG header check failed for {path}.',
+  catalogInvalidImageFormat: 'The image format does not match the pack entry for {path}.',
   catalogImageSnapshotChanged: 'The active catalog changed while selecting or verifying images.',
   catalogImageReadFailed: 'The browser could not read the installed images for this subject.',
   rollbackCatalog: 'Restore previous preview ({version})',
