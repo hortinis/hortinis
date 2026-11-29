@@ -1,22 +1,79 @@
-import { matchesImageFormat } from './catalog-discovery';
+import { readDiscovery } from './catalog-discovery';
 
-describe('catalog image format checks', () => {
-  const jpeg = Uint8Array.of(0xff, 0xd8, 0xff).buffer;
-  const png = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a).buffer;
-  const webp = new TextEncoder().encode('RIFF0000WEBP').buffer;
+const sha256 = 'a'.repeat(64);
 
-  it('accepts JPEG, PNG and WebP signatures for their declared types', () => {
-    expect(matchesImageFormat(jpeg, 'image/jpeg')).toBe(true);
-    expect(matchesImageFormat(png, 'image/png')).toBe(true);
-    expect(matchesImageFormat(webp, 'image/webp')).toBe(true);
+function placement(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const subject = { id: 'tomato', type: 'plant-concept' };
+  return {
+    id: 'photo-tomato',
+    subject,
+    picturedSubject: subject,
+    picturedScope: null,
+    use: 'exact-subject',
+    path: `images/${sha256}.jpg`,
+    sha256,
+    byteSize: 1024,
+    kind: 'photo',
+    mediaType: 'image/jpeg',
+    label: 'Tomato fruit',
+    credit: 'Example photographer',
+    licence: 'CC BY 4.0',
+    sourceUrl: 'https://example.org/source',
+    fileUrl: 'https://example.org/file',
+    ...overrides,
+  };
+}
+
+function discovery(...photoPlacements: Record<string, unknown>[]): unknown {
+  return {
+    formatVersion: 1,
+    catalogVersion: '1.0.0',
+    categories: [],
+    memberships: [],
+    photoPlacements,
+  };
+}
+
+describe('readDiscovery photo placements', () => {
+  it.each([
+    ['image/jpeg', 'jpg'],
+    ['image/png', 'png'],
+    ['image/webp', 'webp'],
+  ])('accepts %s at an images/<sha256>.%s path', (mediaType, extension) => {
+    const photo = placement({ mediaType, path: `images/${sha256}.${extension}` });
+
+    expect(readDiscovery(discovery(photo), '1.0.0').photoPlacements).toEqual([photo]);
   });
 
-  it('rejects mismatched, truncated and non-WebP RIFF headers', () => {
-    expect(matchesImageFormat(png, 'image/jpeg')).toBe(false);
-    expect(matchesImageFormat(png.slice(0, 7), 'image/png')).toBe(false);
-    expect(matchesImageFormat(webp.slice(0, 11), 'image/webp')).toBe(false);
-    expect(matchesImageFormat(new TextEncoder().encode('RIFF0000WAVE').buffer, 'image/webp')).toBe(
-      false,
-    );
+  it.each<[string, Record<string, unknown>]>([
+    ['an unsupported media type', { mediaType: 'image/gif', path: `images/${sha256}.gif` }],
+    ['a missing media type', { mediaType: undefined }],
+    ['a path extension of another format', { mediaType: 'image/png' }],
+    [
+      'a WebP smaller than its header',
+      { mediaType: 'image/webp', path: `images/${sha256}.webp`, byteSize: 11 },
+    ],
+    [
+      'a PNG smaller than its header',
+      { mediaType: 'image/png', path: `images/${sha256}.png`, byteSize: 7 },
+    ],
+    ['an image over 24 MiB', { byteSize: 24 * 1024 * 1024 + 1 }],
+  ])('rejects %s', (_case, overrides) => {
+    expect(() => readDiscovery(discovery(placement(overrides)), '1.0.0')).toThrow();
+  });
+
+  it('accepts two placements of the same image', () => {
+    const second = placement({ id: 'photo-tomato-again' });
+
+    expect(readDiscovery(discovery(placement(), second), '1.0.0').photoPlacements).toHaveLength(2);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['media types', { mediaType: 'image/png', path: `images/${sha256}.png` }],
+    ['sizes', { byteSize: 2048 }],
+  ])('rejects two placements of one SHA-256 with different %s', (_case, overrides) => {
+    const second = placement({ id: 'photo-tomato-again', ...overrides });
+
+    expect(() => readDiscovery(discovery(placement(), second), '1.0.0')).toThrow();
   });
 });

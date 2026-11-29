@@ -85,7 +85,7 @@ memberships and 78 photo placements backed by 77 distinct JPEGs.
 2. Use **Browse category** to narrow **Browse subjects** to approved members.
    Each subject shows its own memberships and photo placement metadata.
 3. Choose **Install image pack** and select the entire `image-pack/` directory.
-   Keep `image-pack.json` at its root and the JPEGs in its `images/` directory.
+   Keep `image-pack.json` at its root and the images in its `images/` directory.
    Wait for the installation confirmation before reloading. The installed
    photos are available offline once the application shell has been cached.
 
@@ -163,9 +163,14 @@ from the service worker's application-shell cache and from user garden records.
 
 The explicit image install checks the index size and SHA-256 against the
 active snapshot's manifest descriptor, then checks the index against the
-discovery placements. The browser verifies each distinct JPEG's exact size,
-SHA-256 and JPEG header. The importer supports JPEGs up to 24 MiB each and
-packs up to 512 MiB of distinct files. A single IndexedDB transaction stores
+discovery placements. Each placement declares its `mediaType`, and its
+`path` must be `images/<sha256>.<extension>` for that type: `image/jpeg` uses
+`jpg`, `image/png` uses `png` and `image/webp` uses `webp`. Placements that
+share a SHA-256 must declare the same size and media type. The browser verifies
+each distinct image's exact size, SHA-256 and file signature: `FF D8 FF` for
+JPEG, the 8-byte PNG signature, and `RIFF` followed by `WEBP` at byte 8 for
+WebP. The importer supports images up to 24 MiB each and packs up to 512 MiB
+of distinct files. A single IndexedDB transaction stores
 the verified bytes and marks the pack installed for that snapshot. A failed
 or cancelled installation preserves the active snapshot and its installed
 images. Restoring a previous snapshot also restores access to its images.

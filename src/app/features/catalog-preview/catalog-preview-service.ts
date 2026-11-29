@@ -1,7 +1,8 @@
 import { inject, Service } from '@angular/core';
 import type { Language } from '../../localization/app-language';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
-import { discoverySubjects, matchesImageFormat } from './catalog-discovery';
+import { discoverySubjects } from './catalog-discovery';
+import { matchesImageFormat } from './catalog-image-format.rule';
 import { CatalogReferences } from './catalog-references';
 import {
   type CatalogEntry,
