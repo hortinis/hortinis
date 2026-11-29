@@ -51,6 +51,57 @@ export const french: Record<MessageKey, string> = {
   catalogPhotoLicence: 'Licence',
   catalogPhotoSource: 'Source de la photo',
   catalogPhotoOriginal: 'Fichier image original',
+  catalogYieldSpacingReview:
+    'Révision des rendements, espacements, températures et de l’implantation',
+  catalogReviewNotice:
+    'Données de révision internes uniquement. Les propositions en attente sont affichées pour révision et ne sont utilisées nulle part ailleurs. L’approbation consigne une décision sur une révision précise d’un dossier. La planification du jardin utilise uniquement les données admises du catalogue, listées dans les faits et règles.',
+  catalogInvalidYieldSpacingReview:
+    'Les métadonnées de rendement et d’espacement ne correspondent pas au contrat de l’aperçu du catalogue.',
+  catalogReviewSummary:
+    '{revisions} révisions de dossiers pour {plants} plantes révisées · {recommendations} recommandations · {approved} approuvées · {pending} en attente',
+  catalogReviewBrowseScopes: 'Parcourir les périmètres de révision sans sujet du catalogue',
+  catalogReviewChooseScope: 'Choisir un périmètre de révision',
+  catalogReviewCurrent: 'Dernière révision {revision} du dossier',
+  catalogReviewEarlier: 'Révision {revision} du dossier',
+  catalogReviewApproved: 'Approbation éditoriale du {date} pour la révision {revision} du dossier',
+  catalogReviewDeferred: 'Reporté · aucune recommandation',
+  catalogReviewAlternative: 'Proposition alternative · en attente d’approbation',
+  catalogReviewPending: 'Proposition en attente d’approbation',
+  catalogReviewApplicability: 'Conditions d’application',
+  catalogReviewGrowingSystem: 'Système de culture',
+  catalogReviewLifeStage: 'Stade de développement',
+  catalogReviewEventAnchor: 'Moment de référence',
+  catalogReviewMedium: 'Milieu de mesure',
+  catalogReviewSources: 'Références et emplacements dans les sources',
+  catalogReviewNoClaims: 'Cette révision ne contient aucune assertion pour ce périmètre.',
+  catalogReviewNoTopicRecords:
+    'Aucune donnée de révision ne correspond à cette sélection pour ce thème.',
+  catalogReviewNoSubjectRecords:
+    'Aucune donnée de révision ne correspond à ce sujet précis du catalogue.',
+  catalogReviewChooseSubjectOrScope:
+    'Choisissez un sujet du catalogue ou un périmètre de révision pour consulter ses données.',
+  catalogReviewTopic: 'Thème de révision',
+  catalogReviewAllTopics: 'Tous les thèmes',
+  catalogReviewDomainHarvest: 'Récolte, rendement et conservation',
+  catalogReviewDomainPlanting: 'Semis, germination, repiquage et espacement',
+  catalogReviewDomainTemperature: 'Température',
+  catalogReviewDomainCare: 'Entretien',
+  catalogReviewDomainWater: 'Arrosage',
+  catalogReviewDomainNutrition: 'Fertilisation',
+  catalogReviewDomainEnvironment: 'Conditions du site',
+  catalogReviewDomainIdentity: 'Identité',
+  catalogReviewPacketApproval:
+    'Approbation éditoriale consignée pour la révision {revision} du dossier le {date} · {count} assertions approuvées dans ce dossier',
+  catalogReviewPacketNoApproval:
+    'Aucune approbation éditoriale consignée pour la révision {revision} du dossier',
+  catalogReviewWithin: 'au sein de {parent}',
+  catalogReviewLocalScope: 'périmètre propre à la révision',
+  catalogReviewSourceSetting: 'Contexte de la source',
+  catalogReviewApplicabilityPath: 'S’applique à',
+  catalogReviewInterpretation: 'Interprétation',
+  catalogReviewCatalogMapping: 'Correspondance avec le catalogue',
+  catalogReviewNoMapping: 'pas encore de champ du catalogue',
+  catalogReviewOriginalValue: 'Valeur de la source : {value}',
   catalogInvalidDiscovery:
     'Les métadonnées de découverte ne respectent pas le contrat de cet aperçu.',
   catalogInvalidImageIndex:

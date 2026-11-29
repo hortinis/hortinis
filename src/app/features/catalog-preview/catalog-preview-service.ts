@@ -21,12 +21,15 @@ import {
 const batchBytes = 2 * 1024 * 1024;
 const batchEntries = 100;
 
+import { reviewSubjectIds } from './catalog-yield-spacing-review';
+
 @Service()
 export class CatalogPreviewService {
   private readonly persistence = inject(CatalogPersistence);
 
   async import(files: readonly CatalogFile[], signal: AbortSignal): Promise<void> {
-    const { manifest, selected, discovery, imageIndex } = await verifyCatalogFiles(files, signal);
+    const { manifest, selected, discovery, imageIndex, yieldSpacingReview } =
+      await verifyCatalogFiles(files, signal);
     signal.throwIfAborted();
     const stage = await this.persistence.begin();
 
@@ -62,6 +65,9 @@ export class CatalogPreviewService {
       if (discovery) {
         references.validateDiscovery(discoverySubjects(discovery));
       }
+      if (yieldSpacingReview) {
+        references.validateReviewSubjects(reviewSubjectIds(yieldSpacingReview));
+      }
       await this.persistence.activate(
         {
           id: stage,
@@ -72,6 +78,7 @@ export class CatalogPreviewService {
           recordCount: count,
           discovery,
           imageIndex,
+          yieldSpacingReview,
         },
         signal,
       );

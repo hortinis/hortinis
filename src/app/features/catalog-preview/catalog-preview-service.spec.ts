@@ -128,6 +128,10 @@ describe('Catalog preview import', () => {
         Buffer.from(bytes.toString().replace('Fixture provider', 'Changed provider')),
     ],
     [
+      'yield-and-spacing-review.json',
+      (bytes: Buffer) => Buffer.from(bytes.toString().replace('3.0.0', '4.0.0')),
+    ],
+    [
       'schemas.json',
       (bytes: Buffer) => {
         const { $schema, ...bundle } = JSON.parse(bytes.toString());
@@ -139,7 +143,10 @@ describe('Catalog preview import', () => {
     await run(previewFixture({ version: '2.0.0' }));
     const before = await database.catalogState.get('preview');
     const originalCount = await database.catalogRecords.count();
-    const fixture = previewFixture({ version: '3.0.0' });
+    const fixture = previewFixture({
+      version: '3.0.0',
+      yieldSpacingReview: { catalogVersion: '3.0.0', publishable: false, reviews: [] },
+    });
     const original = fixture.get(name)!;
     const replacement = Uint8Array.from(replace(original));
     expect(replacement.byteLength).toBe(original.byteLength);
@@ -159,6 +166,47 @@ describe('Catalog preview import', () => {
     expect(read).toHaveBeenCalledTimes(2);
     expect(await database.catalogState.get('preview')).toEqual(before);
     await expect(database.catalogRecords.count()).resolves.toBe(originalCount);
+  });
+
+  it('stores internal review metadata outside the catalog records and rejects a mismatched release', async () => {
+    const yieldSpacingReview = { catalogVersion: '1.0.0', publishable: false, reviews: [] };
+    await run(previewFixture({ yieldSpacingReview }));
+    const active = (await service.browse())!.active;
+    expect(active.yieldSpacingReview).toEqual(yieldSpacingReview);
+    expect(active.recordCount).toBe(await database.catalogRecords.count());
+
+    await expect(run(previewFixture({ version: '2.0.0', yieldSpacingReview }))).rejects.toThrow(
+      'Yield and spacing metadata does not match',
+    );
+    expect((await service.browse())?.active).toEqual(active);
+  });
+
+  it('rejects review records scoped to a subject missing from the catalog', async () => {
+    const yieldSpacingReview = {
+      catalogVersion: '1.0.0',
+      publishable: false,
+      reviews: [
+        {
+          id: 'pr_1',
+          revision: 1,
+          latest: true,
+          plant: {
+            label: 'Missing',
+            catalogSubjectId: 'c4-plant-concepts-missing',
+            scopeNotes: '',
+          },
+          packet: { sha256: '0'.repeat(64) },
+          scopes: [],
+          evidence: [],
+          claims: [],
+          approval: null,
+        },
+      ],
+    };
+    await expect(run(previewFixture({ yieldSpacingReview }))).rejects.toThrow(
+      'Yield and spacing metadata does not match',
+    );
+    await expect(service.browse()).resolves.toBeUndefined();
   });
 
   it('rejects duplicate keys in the selected manifest', async () => {

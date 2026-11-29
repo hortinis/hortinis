@@ -157,6 +157,14 @@ export class CatalogReferences {
     }
   }
 
+  validateReviewSubjects(ids: Iterable<string>): void {
+    for (const id of ids) {
+      if (!this.records.has(id)) {
+        throw new CatalogImportError('catalogInvalidYieldSpacingReview');
+      }
+    }
+  }
+
   validate(): void {
     for (const record of this.records.values()) {
       for (const reference of record.references) {

@@ -13,6 +13,62 @@ applicability and provenance. Growing types, cultivar groups and cultivars keep
 their own identities and parent links. Source alternatives appear as individual
 records. Rule parameters are displayed without garden or weather evaluation.
 
+## Growing guidance release 2026.11.28
+
+Use `../hortinis-plants/local-output/internal-preview-2026.11.28/` from the
+Hortinis workspace. It was frozen at Hortinis Plants commit `a273b65`, and its
+catalog manifest SHA-256 is
+`360797402d52ee9794f9ad71dcbc22ea205e952908f2873578bbbfcee74ce688`. Select
+the files in `catalog/` together, then install the sibling `image-pack/`. The
+admitted catalog has 163 subjects, 867 active plant facts and 113 active
+cultivation rules. Those admitted records are the only catalog data for garden
+planning.
+
+`yield-and-spacing-review.json` is review data. The **Yield, spacing,
+temperature and establishment review** section shows 207 packet revisions
+across 104 plant reviews, with 674 recommendations: 43 curator approved and 631
+pending. Revisions of the same packet are complementary. Revision 3 holds yield
+and spacing with the 2026-11-27 approvals. Later revisions add temperature,
+sowing, germination and transplanting proposals. All revisions are shown, newest
+first. Each revision states whether an approval is recorded for that exact
+revision and packet SHA-256. Each claim is marked approved, pending,
+alternative or deferred.
+
+Use **Review topic** to narrow the claims to one domain, such as
+**Temperature** or **Sowing, germination, transplanting and spacing**. Values
+are shown with their units, which are localized to °C, °F, cm, in, days and
+weeks. Comparisons, exposure, timing anchors, calendar months and source
+guidance text appear on the same line. Each claim names its scope (generic,
+growing type or cultivar), its parent scope and whether the scope is
+review-local. **Applicability** gives the conditions, source setting,
+interpretation and catalog-mapping status. **Source records and locators**
+links each source and shows the source's original value. Pending proposals are
+for review only. Nothing else in the app reads them.
+
+## Yield and spacing release 2026.11.27
+
+Use `../hortinis-plants/local-output/internal-preview-2026.11.27/` from the
+Hortinis workspace. Select the files in `catalog/` together, including
+`yield-and-spacing-review.json`. Install the sibling `image-pack/` using the
+same steps as for the discovery release below.
+
+The review section shows proposals, recorded curator
+approvals, deferred items and earlier packet revisions. Choose a subject in
+**Browse subjects** to see claims scoped to its exact catalog ID. Use
+**Browse review scopes without a catalog subject** for research tied to a
+review-local scope, such as the Fuji apple trial. Each claim gives its recorded
+conditions and source locators. Spacing distances are shown together for the
+same planting step. Yield includes the recorded time basis.
+
+The release includes 80 packet revisions and 233 recommendations, 43 with
+recorded curator approval. Hortinis verifies the review document against
+the manifest and stores it as optional snapshot metadata. It follows the
+active snapshot on offline reload and **Restore previous preview**. The
+records are for internal inspection only. Schema and admission work is still
+required before any of these proposals can enter active assertions, garden
+calculations or production catalogs. Earlier releases without the review
+artifact remain importable.
+
 ## Local discovery release 2026.11.26
 
 Use the verified candidate at
@@ -136,3 +192,18 @@ Set `HORTINIS_DISCOVERY_CATALOG_PREVIEW_DIR` to the candidate root (the director
 containing `catalog/` and `image-pack/`) to run the discovery release browser
 test. It checks both import modes, image installation, cancellation, rejection
 of an altered JPEG, and decoding all 78 placements after an offline reload.
+
+Set `HORTINIS_YIELD_SPACING_CATALOG_PREVIEW_DIR` to the 2026.11.27 release root
+and `HORTINIS_DISCOVERY_CATALOG_PREVIEW_DIR` to the 2026.11.26 release root to
+run the review browser test. It covers approved yield, pending paired
+spacing, exact subject scope, review-local scopes, earlier revisions,
+offline reload, importing and restoring both releases, and decoding an
+installed image from the restored snapshot.
+
+Set `HORTINIS_GUIDANCE_CATALOG_PREVIEW_DIR` to the 2026.11.28 release root to run
+its browser test. It imports the catalog and image pack and covers several
+cases. On one crop, it checks an earlier curator-approved yield and a pending
+temperature proposal. It also checks a pending sowing proposal on an admitted
+cultivar, an approved spacing claim beside a later pending sowing route, a
+review-local cultivar freeze claim, and the topic filter. After an offline
+reload it checks French display and image decoding.

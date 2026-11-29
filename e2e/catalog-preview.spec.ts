@@ -6,6 +6,9 @@ import { previewFixture } from '../test/catalog-preview-fixture';
 
 const bilingualPreview = process.env['HORTINIS_BILINGUAL_CATALOG_PREVIEW_DIR'];
 const discoveryPreview = process.env['HORTINIS_DISCOVERY_CATALOG_PREVIEW_DIR'];
+const yieldSpacingPreview = process.env['HORTINIS_YIELD_SPACING_CATALOG_PREVIEW_DIR'];
+const guidancePreview = process.env['HORTINIS_GUIDANCE_CATALOG_PREVIEW_DIR'];
+const reviewName = 'Yield, spacing, temperature and establishment review';
 test('imports a synthetic local preview and keeps facts on their own subjects', async ({
   page,
 }) => {
@@ -262,6 +265,213 @@ test('verifies and displays the 2026.11.26 discovery release and image pack offl
   ).toBeVisible();
   await expect(page.getByRole('img', { name: 'Green Oak Leaf' })).toBeVisible();
   expect(externalRequests).toEqual([]);
+});
+
+test('keeps the 2026.11.27 yield and spacing review with its internal snapshot', async ({
+  page,
+  context,
+}) => {
+  test.skip(
+    !yieldSpacingPreview || !discoveryPreview,
+    'The yield and spacing and discovery release directories are required.',
+  );
+  test.setTimeout(120_000);
+  await openPreview(page);
+
+  const imported = page.getByRole('status').getByText('Catalog preview imported.');
+  const review = page.getByRole('region', { name: reviewName });
+  const scope = review.getByLabel('Browse review scopes without a catalog subject');
+  const subject = page.getByLabel('Browse subjects');
+  const approvedYield = review.getByRole('article').filter({ hasText: '3.1–5 kg/m²' });
+  const pendingSpacing = review.getByRole('article').filter({ hasText: '150–200 cm' });
+
+  await importDirectory(page, resolve(yieldSpacingPreview!, 'catalog'));
+  await expect(imported).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Version 2026.11.27 · Schema 1.0.0 · 163 subjects')).toBeVisible();
+  await expect(review).toContainText(
+    '80 packet revisions across 79 plant reviews · 233 recommendations · 43 curator approved · 190 pending',
+  );
+  await subject.selectOption('c4-plant-concepts-e84088d8ceb6209f515658e8b0c08cf2');
+  await expect(approvedYield).toHaveCount(1);
+  await expect(approvedYield.getByText('Curator approved on 2026-11-27')).toBeVisible();
+  await expect(approvedYield.getByText(/3.1–5 kg\/m².*crop-cycle/)).toBeVisible();
+  await expect(review.getByText('Longum-type hot pepper', { exact: true })).toHaveCount(0);
+
+  await subject.selectOption('c4-plant-concepts-c8d70ffccea88253985aec3bb24fbbeb');
+  await expect(
+    pendingSpacing.getByText('Pending proposal · awaiting curator approval'),
+  ).toBeVisible();
+  await expect(
+    pendingSpacing.getByText(/within-row 150–200 cm × between-row 300–400 cm/),
+  ).toBeVisible();
+  await pendingSpacing.getByText('Applicability', { exact: true }).click();
+  await expect(
+    pendingSpacing.getByText('outdoor trellised commercial rows', { exact: true }),
+  ).toBeVisible();
+  await pendingSpacing.getByText('Source records and locators').click();
+  await expect(
+    pendingSpacing.getByRole('link', { name: 'Petits Fruits Bio Certifiés AB' }),
+  ).toBeVisible();
+  await expect(pendingSpacing.getByText(/Guide \/ Mûrier .*Espacement type/)).toBeVisible();
+  await expect(review.getByRole('article').filter({ hasText: 'Triple Crown' })).toHaveCount(0);
+
+  await scope.selectOption({ label: 'Fuji (Apple)' });
+  await expect(subject).toHaveValue('');
+  await expect(review.getByText(/6.34–7.24 kg\/m².*production-year/)).toBeVisible();
+  await expect(review.getByText('Curator approved on 2026-11-27')).toBeVisible();
+
+  await subject.selectOption('c4-plant-concepts-9db246485c8aa7afd8c780b162ee13f5');
+  await expect(scope).toHaveValue('');
+  await expect(review.getByText('Deferred · no recommendation')).toBeVisible();
+  await expect(review.getByRole('heading', { name: 'Final garden spacing' })).toBeVisible();
+
+  await page
+    .getByLabel('Catalog image-pack folder')
+    .setInputFiles(resolve(yieldSpacingPreview!, 'image-pack'));
+  await expect(page.getByText('Image pack installed for offline viewing.')).toBeVisible({
+    timeout: 30_000,
+  });
+  await waitForOfflineShell(page);
+  await context.setOffline(true);
+  const response = await page.reload();
+  expect(response?.fromServiceWorker()).toBe(true);
+  await subject.selectOption('c4-plant-concepts-e84088d8ceb6209f515658e8b0c08cf2');
+  await expect(approvedYield.getByText('Curator approved on 2026-11-27')).toBeVisible();
+
+  await review.getByLabel('Review topic').selectOption('harvest');
+  await importDirectory(page, resolve(discoveryPreview!, 'catalog'));
+  await expect(imported).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Version 2026.11.26 · Schema 1.0.0 · 163 subjects')).toBeVisible();
+  await expect(review).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Restore previous preview (2026.11.27)' }).click();
+  await expect(review).toBeVisible();
+  await expect(review.getByLabel('Review topic')).toHaveValue('');
+  await scope.selectOption({ label: 'Fuji (Apple)' });
+  await expect(review.getByText(/6.34–7.24 kg\/m².*production-year/)).toBeVisible();
+  await subject.selectOption('c4-plant-concepts-081fceed5689fbc6a024aac5226ec721');
+  await expectDecoded(page.getByRole('img', { name: 'Green Oak Leaf' }));
+  await page.getByRole('button', { name: 'Restore previous preview (2026.11.26)' }).click();
+  await expect(review).toHaveCount(0);
+});
+
+test('reads the 2026.11.28 growing guidance review beside the admitted catalog', async ({
+  page,
+  context,
+}) => {
+  test.skip(!guidancePreview, 'The 2026.11.28 internal preview directory is required.');
+  test.setTimeout(180_000);
+  await openPreview(page);
+
+  const review = page.getByRole('region', { name: reviewName });
+  const subject = page.getByLabel('Browse subjects');
+  const topic = review.getByLabel('Review topic');
+  const claim = (text: string) => review.getByRole('article').filter({ hasText: text });
+  const hotPepper = 'c4-plant-concepts-e84088d8ceb6209f515658e8b0c08cf2';
+  const approvedYield = claim('3.1–5 kg/m²');
+  const hardening = claim(
+    'Move hardening seedlings to shelter if night air is expected below 55 °F.',
+  );
+
+  await importDirectory(page, resolve(guidancePreview!, 'catalog'));
+  await expect(page.getByRole('status').getByText('Catalog preview imported.')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText('Version 2026.11.28 · Schema 1.0.0 · 163 subjects')).toBeVisible();
+  await expect(review).toContainText(
+    '207 packet revisions across 104 plant reviews · 674 recommendations · 43 curator approved · 631 pending',
+  );
+
+  // Earlier curator-approved yield and a pending temperature proposal on the same crop.
+  await subject.selectOption(hotPepper);
+  await expect(
+    review.getByText(
+      'Curator approval recorded for packet revision 3 on 2026-11-27 · 4 approved claims in this packet',
+    ),
+  ).toBeVisible();
+  await expect(
+    approvedYield.getByText('Curator approved on 2026-11-27 for packet revision 3'),
+  ).toBeVisible();
+  await expect(approvedYield.getByText(/3\.1–5 kg\/m².*timeBasis: crop-cycle/)).toBeVisible();
+  await expect(hardening.getByText('Pending proposal · awaiting curator approval')).toBeVisible();
+  await expect(
+    hardening.getByText(/move-to-shelter.*< 55°F.*medium: air.*timeBasis: nighttime/),
+  ).toBeVisible();
+  await expect(hardening.getByText('Hot pepper (generic)')).toBeVisible();
+  await hardening.getByText('Applicability', { exact: true }).click();
+  await expect(hardening.getByText('Minnesota, USA', { exact: true })).toBeVisible();
+  await expect(hardening.getByText(/temperature_guidance · planned/)).toBeVisible();
+  await hardening.getByText('Source records and locators').click();
+  await expect(
+    hardening.getByRole('link', { name: 'Growing peppers in home gardens' }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Facts and rule parameters' })).toBeVisible();
+
+  await topic.selectOption({ label: 'Temperature' });
+  await expect(approvedYield).toHaveCount(0);
+  await expect(claim('Transplants may be frost-damaged.').first()).toBeVisible();
+  await topic.selectOption('');
+
+  // Cultivar-specific establishment proposal on an admitted cultivar.
+  await subject.selectOption('c4-cultivars-8cb4d30c1cb460f137f8530d7a0d0d65');
+  const butternut = claim('Start seed 3–4 weeks before the last frost');
+  await expect(
+    butternut.getByText('Waltham Butternut (cultivar · within Butternut squash)'),
+  ).toBeVisible();
+  await expect(butternut.getByText('Pending proposal · awaiting curator approval')).toBeVisible();
+  await expect(butternut.getByText(/70–85°F/).first()).toBeVisible();
+
+  // Earlier approved spacing and a later pending sowing route for a named chilli.
+  await subject.selectOption('c4-cultivars-fd085c49163c9332265ac501e5b2a18e');
+  const spacing = claim('within-row 50 cm × between-row 50 cm');
+  await expect(
+    spacing.getByText('Curator approved on 2026-11-27 for packet revision 3'),
+  ).toBeVisible();
+  const sowing = claim('Sow in individual pots in February–March');
+  await expect(sowing.getByText('Pending proposal · awaiting curator approval')).toBeVisible();
+  await expect(sowing.getByText(/Feb, Mar/).first()).toBeVisible();
+
+  // Review-local cultivar scope without a catalog subject.
+  await review.getByLabel('Browse review scopes without a catalog subject').selectOption({
+    label: 'Triple Crown (Garden blackberry)',
+  });
+  const freeze = claim('Triple Crown internal floral temperature and freeze injury');
+  await expect(freeze.getByText('Triple Crown (cultivar · review-local scope)')).toBeVisible();
+  await expect(freeze.getByRole('listitem').first()).toContainText('allKilledBelow: 27°F, 27.5°F');
+
+  await page
+    .getByLabel('Catalog image-pack folder')
+    .setInputFiles(resolve(guidancePreview!, 'image-pack'));
+  await expect(page.getByText('Image pack installed for offline viewing.')).toBeVisible({
+    timeout: 30_000,
+  });
+  await waitForOfflineShell(page);
+  await context.setOffline(true);
+  const response = await page.reload();
+  expect(response?.fromServiceWorker()).toBe(true);
+  await page.getByLabel('Language').selectOption('fr');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+
+  const frenchReview = page.getByRole('region', {
+    name: 'Révision des rendements, espacements, températures et de l’implantation',
+  });
+  await expect(frenchReview).toContainText(
+    '207 révisions de dossiers pour 104 plantes révisées · 674 recommandations · 43 approuvées · 631 en attente',
+  );
+  await page.getByLabel('Parcourir les fiches').selectOption(hotPepper);
+  const frenchYield = frenchReview.getByRole('article').filter({ hasText: '3,1–5 kg/m²' });
+  await expect(
+    frenchYield.getByText('Approbation éditoriale du 2026-11-27 pour la révision 3 du dossier'),
+  ).toBeVisible();
+  const frenchHardening = frenchReview.getByRole('article').filter({
+    hasText: 'Move hardening seedlings to shelter',
+  });
+  await expect(frenchHardening.getByText('Proposition en attente d’approbation')).toBeVisible();
+  await expect(frenchHardening.getByText(/< 55\s°F/)).toBeVisible();
+  await page
+    .getByLabel('Parcourir les fiches')
+    .selectOption('c4-plant-concepts-081fceed5689fbc6a024aac5226ec721');
+  await expectDecoded(page.getByRole('img', { name: 'Green Oak Leaf' }));
 });
 
 async function expectDecoded(image: Locator): Promise<void> {

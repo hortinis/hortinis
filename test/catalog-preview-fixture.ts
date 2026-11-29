@@ -17,6 +17,7 @@ export interface FixtureOptions {
   schemaDrift?: boolean;
   badCount?: boolean;
   path?: string;
+  yieldSpacingReview?: unknown;
 }
 
 export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer> {
@@ -229,6 +230,17 @@ export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer
       mediaType: 'application/json',
     },
   ];
+  if (options.yieldSpacingReview !== undefined) {
+    metadata.push({
+      ...integrity(
+        'yield-and-spacing-review.json',
+        Buffer.from(JSON.stringify(options.yieldSpacingReview)),
+      ),
+      kind: 'json-document',
+      role: 'other',
+      mediaType: 'application/json',
+    });
+  }
   files.set(
     'manifest.json',
     Buffer.from(

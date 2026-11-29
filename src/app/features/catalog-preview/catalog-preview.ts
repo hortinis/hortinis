@@ -14,6 +14,11 @@ import { CatalogImportError } from './catalog-record';
 import { AppLanguage } from '../../localization/app-language';
 import type { MessageKey } from '../../localization/messages.en';
 import { catalogText } from './catalog-language';
+import {
+  reviewDomains,
+  reviewRevisions,
+  unboundReviewScopes,
+} from './catalog-yield-spacing-review';
 
 @Component({
   imports: [JsonPipe, MatButton, NgTemplateOutlet],
@@ -31,6 +36,8 @@ export class CatalogPreview implements OnDestroy {
   protected readonly failure = signal<MessageKey | CatalogImportError | undefined>(undefined);
   protected readonly selectedId = signal('');
   protected readonly categoryId = signal('');
+  protected readonly reviewScopeId = signal('');
+  protected readonly reviewDomain = signal('');
   protected readonly photoUrls = signal(new Map<string, string>());
   protected readonly catalog = resource({ loader: () => this.service.browse() });
   protected readonly snapshot = computed(() =>
@@ -46,6 +53,37 @@ export class CatalogPreview implements OnDestroy {
   protected readonly selected = computed(() =>
     this.subjects()?.find(({ id }) => id === this.selectedId()),
   );
+  protected readonly yieldSpacingReview = computed(
+    () => this.snapshot()?.active.yieldSpacingReview,
+  );
+  protected readonly reviewScopes = computed(() => unboundReviewScopes(this.yieldSpacingReview()));
+  protected readonly reviewDomains = computed(() => reviewDomains(this.yieldSpacingReview()));
+  protected readonly reviewRevisions = computed(() =>
+    reviewRevisions(
+      this.yieldSpacingReview(),
+      this.selectedId(),
+      this.reviewScopeId(),
+      this.reviewDomain(),
+      this.language.language(),
+    ),
+  );
+  protected readonly reviewSummary = computed(() => {
+    const reviews = this.yieldSpacingReview()?.reviews ?? [];
+    const recommendations = reviews
+      .flatMap(({ claims }) => claims)
+      .filter(({ recommendation }) => recommendation === 'select').length;
+    const approved = reviews.reduce(
+      (count, { approval }) => count + (approval?.approvedClaimIds.length ?? 0),
+      0,
+    );
+    return this.language.text('catalogReviewSummary', {
+      revisions: this.language.number(reviews.length),
+      plants: this.language.number(new Set(reviews.map(({ id }) => id)).size),
+      recommendations: this.language.number(recommendations),
+      approved: this.language.number(approved),
+      pending: this.language.number(recommendations - approved),
+    });
+  });
   protected readonly discovery = computed(() => this.snapshot()?.active.discovery);
   protected readonly browseOptions = computed(() => {
     const categoryId = this.categoryId();
@@ -151,6 +189,21 @@ export class CatalogPreview implements OnDestroy {
     }
   }
 
+  protected reviewDomainLabel(domain: string | undefined): string {
+    const keys: Record<string, MessageKey> = {
+      harvest: 'catalogReviewDomainHarvest',
+      planting: 'catalogReviewDomainPlanting',
+      temperature: 'catalogReviewDomainTemperature',
+      care: 'catalogReviewDomainCare',
+      water: 'catalogReviewDomainWater',
+      nutrition: 'catalogReviewDomainNutrition',
+      environment: 'catalogReviewDomainEnvironment',
+      identity: 'catalogReviewDomainIdentity',
+    };
+    const key = domain && Object.hasOwn(keys, domain) ? keys[domain] : undefined;
+    return key ? this.language.text(key) : (domain ?? '');
+  }
+
   protected failureText(error: MessageKey | CatalogImportError): string {
     return error instanceof CatalogImportError
       ? this.language.text(error.key, error.parameters)
@@ -163,13 +216,26 @@ export class CatalogPreview implements OnDestroy {
 
   protected selectCategory(id: string): void {
     this.categoryId.set(id);
-    this.selectedId.set('');
+    this.selectSubject('');
+  }
+
+  protected selectSubject(id: string): void {
+    this.selectedId.set(id);
+    this.reviewScopeId.set('');
+  }
+
+  protected selectReviewScope(id: string): void {
+    this.reviewScopeId.set(id);
+    if (id) {
+      this.selectedId.set('');
+    }
   }
 
   protected async import(input: HTMLInputElement): Promise<void> {
     await this.readSelection(input, async (files, signal) => {
       await this.service.import(files, signal);
       this.selectCategory('');
+      this.reviewDomain.set('');
       this.message.set('catalogImported');
     });
   }
@@ -194,6 +260,7 @@ export class CatalogPreview implements OnDestroy {
       await this.run(async () => {
         await this.service.rollback();
         this.selectCategory('');
+        this.reviewDomain.set('');
         this.message.set('catalogRestored');
       });
     }

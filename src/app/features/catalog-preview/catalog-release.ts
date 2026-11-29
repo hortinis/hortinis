@@ -15,6 +15,10 @@ import {
   object,
 } from './catalog-record';
 
+import { readYieldSpacingReview } from './catalog-yield-spacing-review';
+
+const reviewPath = 'yield-and-spacing-review.json';
+
 export interface CatalogFile {
   readonly name: string;
   readonly size: number;
@@ -139,11 +143,12 @@ export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: 
   );
   await verifySchemas(parseJson(schemaBytes, schema.path), signal);
   const discoveryFile = selected.find(({ artifact }) => artifact.path === 'discovery.json');
+  const reviewFile = selected.find(({ artifact }) => artifact.path === reviewPath);
   const index = manifest.optionalArtifacts.find(({ path }) => path === 'image-pack.json');
   if (manifest.requiredArtifacts.some(({ path }) => path === 'image-pack.json')) {
     throw new CatalogImportError('catalogMetadataUnsupported', { path: 'image-pack.json' });
   }
-  for (const artifact of [discoveryFile?.artifact, index]) {
+  for (const artifact of [discoveryFile?.artifact, reviewFile?.artifact, index]) {
     if (artifact && !isAuditDocument(artifact)) {
       throw new CatalogImportError('catalogMetadataUnsupported', { path: artifact.path });
     }
@@ -162,7 +167,13 @@ export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: 
     await verifyImageIndex(index, indexFile, manifest.catalogVersion, discovery, signal);
   }
   const imageIndex = index && discovery ? index : undefined;
-  return { manifest, selected, discovery, imageIndex };
+  const yieldSpacingReview = reviewFile
+    ? readYieldSpacingReview(
+        parseJson(await readVerifiedArtifact(reviewFile, signal), reviewPath),
+        manifest.catalogVersion,
+      )
+    : undefined;
+  return { manifest, selected, discovery, imageIndex, yieldSpacingReview };
 }
 
 export async function* catalogEntries(
@@ -173,7 +184,7 @@ export async function* catalogEntries(
   for (const selection of files) {
     signal.throwIfAborted();
     const { artifact } = selection;
-    if (['schemas.json', 'discovery.json', 'image-pack.json'].includes(artifact.path)) {
+    if (['schemas.json', 'discovery.json', 'image-pack.json', reviewPath].includes(artifact.path)) {
       continue;
     }
     const artifactBytes = await readVerifiedArtifact(selection, signal);
