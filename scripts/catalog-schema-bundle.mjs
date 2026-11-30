@@ -4,13 +4,13 @@ import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
 const variable = 'HORTINIS_CATALOG_SCHEMA_BUNDLE';
-const pinnedDigest = '54501e29de454ba1a5ad17e7bac42695cc42b334df3e54d2bec5b8fa4af8db4a';
+const pinnedDigest = '87983858afda59484f41b4f23d755ba38a9b8c8d1f9c9637dd47f1bd76b29799';
 
 export function readCatalogSchemaBundle() {
   const bundlePath = process.env[variable] ?? readLocalBundlePath();
   if (!bundlePath?.trim()) {
     throw new Error(
-      `Set ${variable} in .env.local or the environment to the path of the bilingual catalog's schemas.json.`,
+      `Set ${variable} in .env.local or the environment to the path of the current internal preview's schemas.json.`,
     );
   }
   const path = resolve(bundlePath);

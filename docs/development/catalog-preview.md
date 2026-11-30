@@ -13,6 +13,16 @@ applicability and provenance. Growing types, cultivar groups and cultivars keep
 their own identities and parent links. Source alternatives appear as individual
 records. Rule parameters are displayed without garden or weather evaluation.
 
+## Internal release 2026.11.30-internal-r2
+
+Use `../hortinis-plants/local-output/internal-preview-2026.11.30-r2/` from
+the Hortinis workspace. The manifest SHA-256 is
+`73623a186f1aaa78cbfa2d10200cb5d24272c467f9532c24ea39ae71645bd9ec`.
+Select the files in `catalog/` together, then install the sibling
+`image-pack/`. The catalog contains 163 subjects, 975 active plant facts and
+113 active cultivation rules. The locked contract supports the approved
+establishment durations for Cardoon, Common vervain and Garden daffodil.
+
 ## Growing guidance release 2026.11.28
 
 Use `../hortinis-plants/local-output/internal-preview-2026.11.28/` from the
@@ -102,17 +112,17 @@ staging, then rechecks each artifact it rereads and parses the checked bytes in
 memory. This keeps verification tied to the bytes used for import if a file
 changes on disk. The preview supports flat file sets and the
 `dev-validation` profile with schema version `1.0.0` and checks exact
-fingerprints for the pinned bilingual consumer schemas. Stable `minimumConsumerVersion` values are compared
+fingerprints for the pinned consumer schemas. Stable `minimumConsumerVersion` values are compared
 numerically with the Hortinis package version. Prerelease minimums and other
 schema versions need explicit consumer support.
 
 ### Build input
 
 Hortinis compiles standalone browser validators with Ajv from one pinned external
-schema bundle. Set `HORTINIS_CATALOG_SCHEMA_BUNDLE` to the `schemas.json`
-from the
-[curator-approved bilingual preview](https://github.com/hortinis/hortinis-plants/blob/bb08487/data/curation/french-localization/README.md)
-before starting, building, or testing Hortinis. For local development, add the
+schema bundle. Set `HORTINIS_CATALOG_SCHEMA_BUNDLE` to
+`catalog/schemas.json` from the 2026.11.30-internal-r2 preview before starting,
+building, or testing Hortinis. The preview builder generates the bundle from
+Hortinis Plants Tooling revision `f4678d0ae3f62bf08dcbb5c108d3a3b5b8eb16c3`. For local development, add the
 setting to the repository's ignored `.env.local` file. To keep a local copy of the
 bundle, place it in the ignored `.catalog/` directory and set the path to
 `.catalog/schemas.json`. An exported environment variable takes precedence over
@@ -126,7 +136,9 @@ the pin, including changes limited to authoring definitions.
 
 In the browser, the importer checks the selected bundle's hash against its manifest
 and compares the supported definitions structurally against the pinned contract.
-Previously imported snapshots can still be browsed and restored from local storage.
+The original bilingual schema bundle remains accepted by its exact SHA-256.
+The current compiled validators check the records of every import. Previously
+imported snapshots can still be browsed and restored from local storage.
 
 The importer requires `manifest.json`, the declared `schemas.json` audit
 bundle, the declared `source-manifests.json` array, and at least one plant
@@ -212,3 +224,8 @@ temperature proposal. It also checks a pending sowing proposal on an admitted
 cultivar, an approved spacing claim beside a later pending sowing route, a
 review-local cultivar freeze claim, and the topic filter. After an offline
 reload it checks French display and image decoding.
+
+Set `HORTINIS_NOVEMBER_30_CATALOG_PREVIEW_DIR` to the 2026.11.30-internal-r2
+release root to verify the corrected import and image pack in Chromium.
+The test checks the four active facts and their duration values and source
+settings, then decodes the installed photo placements after an offline reload.
