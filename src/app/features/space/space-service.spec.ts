@@ -63,6 +63,20 @@ describe('SpaceService', () => {
     });
   });
 
+  it('reports a blank or duplicate space name', async () => {
+    const garden = await gardens.createGarden({ name: 'Kitchen garden' });
+    await service.createSpace(garden.id, { name: 'North Bed' });
+
+    await expect(service.createSpace(garden.id, { name: '  ' })).resolves.toEqual({
+      ok: false,
+      failure: 'space-name-blank',
+    });
+    await expect(service.createSpace(garden.id, { name: 'north bed' })).resolves.toEqual({
+      ok: false,
+      failure: 'space-name-taken',
+    });
+  });
+
   it("reports a space that is not in the walk's garden", async () => {
     const kitchen = await gardens.createGarden({ name: 'Kitchen garden' });
     const orchard = await gardens.createGarden({ name: 'Orchard' });

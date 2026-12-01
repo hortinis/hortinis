@@ -1,7 +1,12 @@
 import 'fake-indexeddb/auto';
 import { TestBed } from '@angular/core/testing';
 import { GardenPersistence } from './garden-persistence';
-import { GardenUnavailable, SpacePersistence } from './space-persistence';
+import {
+  GardenUnavailable,
+  SpaceNameBlank,
+  SpaceNameTaken,
+  SpacePersistence,
+} from './space-persistence';
 import { HortinisDatabase } from '../hortinis-database';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 
@@ -74,5 +79,43 @@ describe('SpacePersistence', () => {
       service.createSpace('missing' as HortinisUuid, { name: 'Bed' }),
     ).rejects.toBeInstanceOf(GardenUnavailable);
     await expect(database.space.count()).resolves.toBe(0);
+  });
+
+  it('rejects a blank space name', async () => {
+    const garden = await gardens.createGarden({ name: 'Kitchen garden' });
+
+    await expect(service.createSpace(garden.id, { name: '   ' })).rejects.toBeInstanceOf(
+      SpaceNameBlank,
+    );
+    await expect(database.space.count()).resolves.toBe(0);
+  });
+
+  it('rejects a name already used in the garden, ignoring case and spacing', async () => {
+    const kitchen = await gardens.createGarden({ name: 'Kitchen garden' });
+    const orchard = await gardens.createGarden({ name: 'Orchard' });
+    await service.createSpace(kitchen.id, { name: 'North Bed' });
+
+    await expect(service.createSpace(kitchen.id, { name: ' north bed ' })).rejects.toBeInstanceOf(
+      SpaceNameTaken,
+    );
+    await expect(service.createSpace(orchard.id, { name: 'north bed' })).resolves.toMatchObject({
+      name: 'north bed',
+    });
+    await expect(service.listSpaces(kitchen.id)).resolves.toHaveLength(1);
+  });
+
+  it('lets only one of two concurrent submissions of the same name succeed', async () => {
+    const garden = await gardens.createGarden({ name: 'Kitchen garden' });
+
+    const results = await Promise.allSettled([
+      service.createSpace(garden.id, { name: 'North bed' }),
+      service.createSpace(garden.id, { name: 'NORTH BED' }),
+    ]);
+
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(results.find(({ status }) => status === 'rejected')).toMatchObject({
+      reason: expect.any(SpaceNameTaken),
+    });
+    await expect(database.space.count()).resolves.toBe(1);
   });
 });

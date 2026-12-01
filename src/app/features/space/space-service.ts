@@ -1,6 +1,8 @@
 import { inject, type ResourceRef, Service } from '@angular/core';
 import {
   GardenUnavailable,
+  SpaceNameBlank,
+  SpaceNameTaken,
   SpacePersistence,
   SpaceUnavailable,
 } from '../../persistence/features/space-persistence';
@@ -40,12 +42,18 @@ export class SpaceService {
   async createSpace(
     gardenId: HortinisUuid,
     input: CreateSpaceInput,
-  ): Promise<CommandResult<'garden-unavailable', Space>> {
+  ): Promise<CommandResult<'garden-unavailable' | 'space-name-blank' | 'space-name-taken', Space>> {
     try {
       return { ok: true, value: await this.spacePersistence.createSpace(gardenId, input) };
     } catch (error) {
       if (error instanceof GardenUnavailable) {
         return { ok: false, failure: 'garden-unavailable' };
+      }
+      if (error instanceof SpaceNameBlank) {
+        return { ok: false, failure: 'space-name-blank' };
+      }
+      if (error instanceof SpaceNameTaken) {
+        return { ok: false, failure: 'space-name-taken' };
       }
       throw error;
     }

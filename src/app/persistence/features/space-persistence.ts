@@ -10,6 +10,12 @@ export class GardenUnavailable extends Error {}
 /** The space is missing or belongs to another garden. */
 export class SpaceUnavailable extends Error {}
 
+/** The space name is empty once trimmed. */
+export class SpaceNameBlank extends Error {}
+
+/** Another space in the garden has the same name, ignoring case. */
+export class SpaceNameTaken extends Error {}
+
 function toSpace({ id, gardenId, name }: SpaceRecord): Space {
   return { id, gardenId, name };
 }
@@ -30,7 +36,20 @@ export class SpacePersistence {
       if (!garden?.enabled) {
         throw new GardenUnavailable('Garden unavailable.');
       }
-      const record: SpaceRecord = { id: generateUuidV7(), gardenId, name: input.name.trim() };
+      const name = input.name.trim();
+      if (!name) {
+        throw new SpaceNameBlank('Space name blank.');
+      }
+      const key = name.toLowerCase();
+      const taken = await this.database.space
+        .where('gardenId')
+        .equals(gardenId)
+        .filter((space) => space.name.toLowerCase() === key)
+        .count();
+      if (taken > 0) {
+        throw new SpaceNameTaken('Space name taken.');
+      }
+      const record: SpaceRecord = { id: generateUuidV7(), gardenId, name };
       await this.database.space.add(record);
       return toSpace(record);
     });
