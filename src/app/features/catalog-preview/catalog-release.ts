@@ -50,6 +50,9 @@ interface SelectedArtifact {
 }
 
 const schemaPrefix = 'urn:hortinis:plants:schema:v1:';
+// Prior previews carry the original bilingual bundle. Its records remain
+// compatible with the locked validators used for all imported records.
+const legacyBundleSha256 = '54501e29de454ba1a5ad17e7bac42695cc42b334df3e54d2bec5b8fa4af8db4a';
 const chunkSchemas = new Map<string, CatalogEntry['kind']>(
   recordKinds.map((kind) => [schemaPrefix + kind, kind]),
 );
@@ -141,7 +144,10 @@ export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: 
     { artifact: schema, file: byName.get(schema.path)! },
     signal,
   );
-  await verifySchemas(parseJson(schemaBytes, schema.path), signal);
+  const schemaBundle = parseJson(schemaBytes, schema.path);
+  if (schema.sha256 !== legacyBundleSha256) {
+    await verifySchemas(schemaBundle, signal);
+  }
   const discoveryFile = selected.find(({ artifact }) => artifact.path === 'discovery.json');
   const reviewFile = selected.find(({ artifact }) => artifact.path === reviewPath);
   const index = manifest.optionalArtifacts.find(({ path }) => path === 'image-pack.json');

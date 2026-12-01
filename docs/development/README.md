@@ -2,13 +2,13 @@
 
 The repository contains one Angular PWA at the repository root. Use Node.js 24.18.0 and
 pnpm 11.26.0, pinned by `.nvmrc` and the root package manifest. Supply the pinned
-[bilingual catalog schema bundle](catalog-preview.md#build-input) before starting the app or
+[internal catalog schema bundle](catalog-preview.md#build-input) before starting the app or
 running the builds and tests.
 
 Set the bundle path in the repository's ignored `.env.local` file.
 
 ```dotenv
-HORTINIS_CATALOG_SCHEMA_BUNDLE=/path/to/bilingual/schemas.json
+HORTINIS_CATALOG_SCHEMA_BUNDLE=/path/to/internal-preview/catalog/schemas.json
 ```
 
 ```shell
