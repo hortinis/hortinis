@@ -13,6 +13,28 @@ applicability and provenance. Growing types, cultivar groups and cultivars keep
 their own identities and parent links. Source alternatives appear as individual
 records. Rule parameters are displayed without garden or weather evaluation.
 
+## Internal release 2026.12.1-internal
+
+Use `../hortinis-plants/local-output/internal-preview-2026.12.1-internal/`
+from the Hortinis workspace. It was verified at Hortinis Plants commit
+`3093c01`, and its catalog manifest SHA-256 is
+`c21476c99760add400b4933fad9240d0f13da5baadfa6e9bb8ed01e623058d41`. Select
+the files in `catalog/` together with `image-pack/image-pack.json`, then
+install the sibling `image-pack/`. The catalog contains 179 subjects, 1009
+active plant facts and 113 active cultivation rules. Its `schemas.json` is
+byte-identical to the 2026.11.30-internal-r2 bundle, and the image pack keeps
+the same 163 placements and 136 files.
+
+The release adds 34 active plant facts and 16 subjects: the cultivars Black
+Mission, Calimyrna, Early Italian prune, Delicious, Elberta, Fireball,
+Strawberry Blonde, Bing and Bartlett, and the growing types Zonal bedding,
+Extra-sweet sweet corn, American-type aubergine, Japanese-type aubergine,
+Chinese-type aubergine, Tropical waterlilies and Hardy pond waterlilies.
+Twenty-five of the new facts belong to these subjects. The other nine extend
+existing subjects. The new subjects have no photos or browse categories. The
+release uses the `dev-validation` profile, is not publishable, and its
+commercial rights clearance is pending.
+
 ## Internal release 2026.11.30-internal-r2
 
 Use `../hortinis-plants/local-output/internal-preview-2026.11.30-r2/` from
@@ -229,3 +251,9 @@ Set `HORTINIS_NOVEMBER_30_CATALOG_PREVIEW_DIR` to the 2026.11.30-internal-r2
 release root to verify the corrected import and image pack in Chromium.
 The test checks the four active facts and their duration values and source
 settings, then decodes the installed photo placements after an offline reload.
+
+Set `HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR` to the 2026.12.1-internal release
+root to verify that import in Chromium. The test checks the summary, several
+added facts on new cultivars and growing types against their catalog records,
+and the four establishment facts from the r2 test, then decodes all 163 photo
+placements after an offline reload.

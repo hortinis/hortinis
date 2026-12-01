@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { previewFixture } from '../test/catalog-preview-fixture';
 
 const bilingualPreview = process.env['HORTINIS_BILINGUAL_CATALOG_PREVIEW_DIR'];
@@ -9,6 +10,7 @@ const discoveryPreview = process.env['HORTINIS_DISCOVERY_CATALOG_PREVIEW_DIR'];
 const yieldSpacingPreview = process.env['HORTINIS_YIELD_SPACING_CATALOG_PREVIEW_DIR'];
 const guidancePreview = process.env['HORTINIS_GUIDANCE_CATALOG_PREVIEW_DIR'];
 const november30Preview = process.env['HORTINIS_NOVEMBER_30_CATALOG_PREVIEW_DIR'];
+const december1Preview = process.env['HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR'];
 const reviewName = 'Yield, spacing, temperature and establishment review';
 test('imports a synthetic local preview and keeps facts on their own subjects', async ({
   page,
@@ -534,6 +536,152 @@ test('imports the November 30 facts and decodes the installed image pack offline
     },
   ];
   for (const { subjectId, id, sourceSetting, durations } of facts) {
+    await subject.selectOption(subjectId);
+    const fact = page.getByRole('article').filter({
+      has: page.getByRole('heading', { name: 'establishment_guidance', exact: true }),
+      hasText: id,
+    });
+    const value = JSON.parse(await fact.locator(':scope > pre').innerText()) as {
+      sourceSetting: string;
+      series: { steps: { duration?: unknown }[] }[];
+    };
+    expect(value.sourceSetting).toBe(sourceSetting);
+    expect(
+      value.series.flatMap(({ steps }) =>
+        steps.flatMap(({ duration }) => (duration ? [duration] : [])),
+      ),
+    ).toEqual(durations);
+  }
+
+  const { photoPlacements } = JSON.parse(
+    readFileSync(resolve(catalog, 'discovery.json'), 'utf8'),
+  ) as {
+    photoPlacements: { path: string; subject: { id: string } }[];
+  };
+  expect(photoPlacements).toHaveLength(163);
+  expect(new Set(photoPlacements.map(({ path }) => path)).size).toBe(136);
+  const photosBySubject = new Map<string, number>();
+  for (const {
+    subject: { id },
+  } of photoPlacements) {
+    photosBySubject.set(id, (photosBySubject.get(id) ?? 0) + 1);
+  }
+  const photos = page.getByRole('region', { name: 'Photos' });
+  for (const [id, count] of photosBySubject) {
+    await subject.selectOption(id);
+    const images = photos.getByRole('img');
+    await expect(images).toHaveCount(count);
+    for (const image of await images.all()) {
+      await expectDecoded(image);
+    }
+  }
+});
+
+test('imports the December 1 facts and decodes the installed image pack offline', async ({
+  page,
+  context,
+}) => {
+  test.skip(!december1Preview, 'The December 1 catalog preview directory is required.');
+  test.setTimeout(120_000);
+  const catalog = resolve(december1Preview!, 'catalog');
+  const pack = resolve(december1Preview!, 'image-pack');
+  await openPreview(page);
+  await importDirectory(page, catalog, [resolve(pack, 'image-pack.json')]);
+  await expect(page.getByRole('status')).toHaveText('Catalog preview imported.', {
+    timeout: 30_000,
+  });
+  await expect(
+    page.getByText('Version 2026.12.1-internal · Schema 1.0.0 · 179 subjects'),
+  ).toBeVisible();
+
+  await page.getByLabel('Catalog image-pack folder').setInputFiles(pack);
+  const installed = page.getByText('Image pack installed for offline viewing.');
+  await expect(installed).toBeVisible({ timeout: 30_000 });
+  await waitForOfflineShell(page);
+  await context.setOffline(true);
+  expect((await page.reload())?.fromServiceWorker()).toBe(true);
+  await expect(installed).toBeVisible();
+
+  const subject = page.getByLabel('Browse subjects');
+  const records = new Map(
+    gunzipSync(readFileSync(resolve(catalog, 'plant-fact-0000.jsonl.gz')))
+      .toString('utf8')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => {
+        const record = JSON.parse(line) as {
+          id: string;
+          predicate: string;
+          subject: { id: string };
+          value: { applicability?: string; applicabilityPath?: string[] };
+        };
+        return [record.id, record];
+      }),
+  );
+  const addedFacts = [
+    // Black Mission (cultivar)
+    'c4-assertions-f6f73e7fc1fffdfec86289d86c360df4',
+    // Zonal bedding (growing type)
+    'c4-assertions-59e9475cfc38453f9e885388da5b8efe',
+    // Japanese-type aubergine (growing type)
+    'c4-assertions-2ec29bd0f0da87b7d15171210b92eeaa',
+    // Hardy pond waterlilies (growing type)
+    'c4-assertions-b41a6e3e9370de8bd20538a83625d274',
+    // Bartlett (cultivar)
+    'c4-assertions-524899d85ee12cfb2afa6c700e3f9afb',
+  ];
+  for (const id of addedFacts) {
+    const record = records.get(id)!;
+    await subject.selectOption(record.subject.id);
+    const fact = page.getByRole('article').filter({
+      has: page.getByRole('heading', { name: record.predicate, exact: true }),
+      hasText: id,
+    });
+    await expect(fact.locator(':scope > p').first()).toContainText(`· active · ${id}`);
+    const shown = JSON.parse(await fact.locator(':scope > pre').innerText()) as typeof record.value;
+    expect(shown.applicabilityPath ?? shown.applicability).toEqual(
+      record.value.applicabilityPath ?? record.value.applicability,
+    );
+    const raw = await fact
+      .locator('details:has(> summary:text-is("Raw catalog data")) > pre')
+      .first()
+      .textContent();
+    expect(JSON.parse(raw!)).toEqual(record);
+  }
+
+  const establishmentFacts = [
+    {
+      subjectId: 'c4-plant-concepts-cdf4696b9ed7c40d84078de68bab96b5',
+      id: 'c4-assertions-5e6211aa5faae05978570242370e606b',
+      sourceSetting: 'commercial vegetable nursery, France',
+      durations: [
+        { minimum: 7, maximum: 10, unit: 'wk' },
+        { minimum: 10, maximum: 18, unit: 'd' },
+      ],
+    },
+    {
+      subjectId: 'c4-plant-concepts-34265e1376c7352d88fd60abad80462c',
+      id: 'c4-assertions-b3271f6abe35274207b1a4b4bc7562e2',
+      sourceSetting: 'nursery seedlings, Switzerland',
+      durations: [{ amount: 4, unit: 'wk' }],
+    },
+    {
+      subjectId: 'c4-plant-concepts-78c281bafcdc7daa9191747683f8f605',
+      id: 'c4-assertions-babb737717575c53947724c016130ae7',
+      sourceSetting: 'indoor forcing of potted bulbs, Wisconsin, USA',
+      durations: [{ minimum: 15, maximum: 17, unit: 'wk' }],
+    },
+    {
+      subjectId: 'c4-plant-concepts-78c281bafcdc7daa9191747683f8f605',
+      id: 'c4-assertions-e7d445eb4e7b5dcbbf5cd6d051393bbc',
+      sourceSetting: 'indoor forcing of potted bulbs, Wisconsin, USA',
+      durations: [
+        { minimum: 3, maximum: 5, unit: 'wk' },
+        { amount: 3, approximate: true, unit: 'wk' },
+      ],
+    },
+  ];
+  for (const { subjectId, id, sourceSetting, durations } of establishmentFacts) {
     await subject.selectOption(subjectId);
     const fact = page.getByRole('article').filter({
       has: page.getByRole('heading', { name: 'establishment_guidance', exact: true }),
