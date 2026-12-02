@@ -24,7 +24,6 @@ describe('HortinisDatabase', () => {
       'catalogImages',
       'catalogRecords',
       'catalogState',
-      'configuration',
       'garden',
       'space',
       'walkPreference',

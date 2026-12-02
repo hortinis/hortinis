@@ -4,7 +4,7 @@
 
 ## Decision
 
-Use the pinned `uuid` package to generate stable local garden and configuration
+Use the pinned `uuid` package to generate stable local garden and space
 identifiers through `src/app/utils/uuid-v7.ts`. UUID generation is a
 utility, independent of persistence and application workflows.
 

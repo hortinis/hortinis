@@ -61,7 +61,7 @@ Review changes for English language consistency and valid relative documentation
 
 ## Local data and build output
 
-Gardens, setup state, and catalog preview snapshots are stored locally in IndexedDB
+Gardens, spaces, walk preferences, and catalog preview snapshots are stored locally in IndexedDB
 through Dexie. Until the first release, schema changes are not migrated: delete the local
 `hortinis` IndexedDB database after a schema change. There is no backend or frontend/backend
 synchronization.

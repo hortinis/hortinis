@@ -91,13 +91,12 @@ edited in place, with no upgrade code and no tolerance for older rows. A schema 
 break existing installs, whose owner then deletes the local database. Update
 `hortinis-database.spec.ts` with the table list. Each domain has its own persistence class
 (`features/garden-persistence.ts`, `features/space-persistence.ts`,
-`features/walk-preference-persistence.ts`, `configuration/configuration-persistence.ts`,
-`catalog/catalog-persistence.ts`) that owns its tables and explicit `transaction('rw', ...)`
+`features/walk-preference-persistence.ts`, `catalog/catalog-persistence.ts`) that owns its tables and explicit `transaction('rw', ...)`
 boundaries. IDs are UUIDv7 (`utils/uuid-v7.ts`).
 
-**App flow:** `app.routes.ts` has two parts. `/configure` is first-run setup, guarded by
-`configuredCheckGuard`; it creates the setup marker and the first garden together. The rest
-are lazy children of `Layout`: `home`, `garden`, `schedule`, `diary` and `catalog-preview`.
+**App flow:** every route in `app.routes.ts` is a lazy child of `Layout`: `home`, `garden`,
+`schedule`, `diary` and `catalog-preview`. There is no first-run setup step; gardens are
+created from the Garden page.
 `Layout` plus `utils/routing.ts` and `utils/device.ts` switch between a phone toolbar and a
 rail. The breakpoint sits around 760 CSS px.
 

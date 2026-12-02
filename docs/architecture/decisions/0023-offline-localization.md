@@ -14,8 +14,8 @@ offline, including on their first use of that language.
 - Bundle typed English source messages and French translations into one Angular
   build. Choose the saved preference, the first supported browser language, or
   English, in that order. Persist the explicit preference under
-  `hortinis.language` in local storage. The preference is independent of the
-  IndexedDB setup marker and garden data.
+  `hortinis.language` in local storage. The preference is independent of
+  garden data in IndexedDB.
 - Apply the language immediately to templates, the document language, plural
   selection, number formatting and catalog sorting. Keep the routes and PWA
   installation scope shared across languages.

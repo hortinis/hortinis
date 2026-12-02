@@ -21,7 +21,7 @@ export class Garden {
   protected readonly deletionFailed = signal(false);
 
   protected async createGarden(): Promise<void> {
-    await this.createGardenHandler.createGarden(false);
+    await this.createGardenHandler.createGarden();
   }
 
   protected async deleteGarden(garden: GardenModel): Promise<void> {
