@@ -1,6 +1,5 @@
-import { computed, inject, Service, type Signal, signal } from '@angular/core';
+import { computed, inject, Service } from '@angular/core';
 import type { MessageKey } from '../localization/messages.en';
-import { isActive, Router } from '@angular/router';
 import { Device } from './device';
 
 export type MainRoute = {
@@ -19,16 +18,9 @@ export type MainRoute = {
 
 @Service()
 export class Routing {
-  private readonly router = inject(Router);
   private readonly device = inject(Device);
 
-  isActive = isActive('/settings', this.router, {
-    paths: 'subset',
-    queryParams: 'ignored',
-    fragment: 'ignored',
-    matrixParams: 'ignored',
-  });
-  private readonly mainRoutes: Signal<MainRoute[]> = signal([
+  private readonly mainRoutes: readonly MainRoute[] = [
     {
       icon: 'hortinis:home',
       label: 'home',
@@ -60,13 +52,10 @@ export class Routing {
       route: true,
       routerLink: 'diary',
     },
-  ]);
-  public readonly routes = computed(() => {
-    return this.mainRoutes()
-      .filter((r) => r.route || this.device.mobile())
-      .map((r) => ({
-        ...r,
-        active: r.route ? isActive('/' + r.routerLink, this.router)() : undefined,
-      }));
-  });
+  ];
+
+  /** The navigation entries for the current device. The layout marks the current page. */
+  public readonly routes = computed(() =>
+    this.mainRoutes.filter((r) => r.route || this.device.mobile()),
+  );
 }
