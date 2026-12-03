@@ -2,13 +2,15 @@
 
 Garden walk opens on a growing space. A gardener standing at the Patio container can see the basil, check its soil, or record watering without finding the planting in a separate list. Tasks is the short detour for deciding what needs attention across the garden. Returning to the walk brings the gardener back to the same space.
 
+This reference is a rough draft of the flow and interface, not a specification. Its navigation, labels, screens and examples can and should be challenged. Before implementation, each feature gets a design approved by the owner, designed for mobile first, with a desktop version that may be completely different. That design replaces this reference for the feature. The workflows and outcomes in the [implementation plan](../../development/garden-walk.md) still apply unless the owner changes them.
+
 ## Open the interactive maquette
 
 Open [Garden walk](garden-walk.html?layout=rounds) to start at a growing space, just like the private Site’s Garden walk link. To try the Site’s ordinary entry point, download [the standalone HTML file](garden-walk.html) and open it in a browser. A fresh visit without a layout parameter starts in **Focused**. Subsequent visits reopen the layout you chose. You can also select **Garden walk** in the Layout menu. In a local checkout, opening the [original maquette entry](../../../work/garden-and-planning-maquette.html) takes you straight to Garden walk.
 
 The file embeds the screens, styles, icons, photographs and credits. Resize the window to switch between the phone bar and desktop sidebar. Colors follow the browser’s light or dark appearance, as they do on the Site. Compare the two at the same width and with the same appearance setting. On a phone, choose **Next space → Tasks → Garden walk → Log crop work** to try the return to the Patio container. The hosted Site and the file each store demo edits in their own browser storage. To compare the same edited fictional garden, download its backup under **Records → Gardens and backups**, then preview and restore that file in the offline maquette. External evidence links can be followed when online.
 
-Use the maquette to review destinations, labels, context and the result of each action. The Angular team can redesign the inner views as long as a gardener can still complete these workflows. The screenshots below give stable comparison points even after the demo garden has been edited.
+Use the maquette to understand the intended workflows and as a starting point for each feature design. Its destinations, labels and screens are proposals, and a feature design can replace any of them when a gardener can complete the workflow more easily. The screenshots below give stable comparison points even after the demo garden has been edited.
 
 ## Design source
 
@@ -105,7 +107,7 @@ Both alerts can apply to one forecast. With no matching planting, the dialog giv
 
 ## Limits of the reference
 
-The captures use the saved version's local source. Browser checks covered the phone round trip, recording against a newly added planting with no variety, deferring and restoring a recommendation, dismissing it, accepting it and completing it. An entered forecast at exactly 0 °C and 32 °C showed both alerts. Reopening it the next day showed expiry and offered no new task. The secondary destination links were opened in the browser. Their detailed planning and restore behavior was traced in the pinned source. The pin remembers a stop while navigating. It gives no durable resume contract across a reload or a garden switch. Its hard-coded crop eligibility, sample yields, date offsets and household estimates illustrate the flow. Decisions about their use in the app are recorded in the [implementation plan](../../development/garden-walk.md).
+The captures use the saved version's local source. Browser checks covered the phone round trip, recording against a newly added planting with no variety, deferring and restoring a recommendation, dismissing it, accepting it and completing it. An entered forecast at exactly 0 °C and 32 °C showed both alerts. Reopening it the next day showed expiry and offered no new task. The secondary destination links were opened in the browser. Their detailed planning and restore behavior was traced in the pinned source. The pin remembers a stop while navigating. It gives no durable resume contract across a reload or a garden switch. Its hard-coded crop eligibility, sample yields, date offsets and household estimates illustrate the flow. Its screens show one phone and one desktop arrangement of the same design; the app's desktop version may differ completely. Decisions about their use in the app are recorded in the [implementation plan](../../development/garden-walk.md).
 
 The maquette displays resized WebP thumbnails. The radish photograph is by Steffen Bauer (saatpilot.de). [Original photograph](https://commons.wikimedia.org/wiki/File:Raphanus_sativus_Saxa_2_%28radish%29,_harvested_roots_%28SaatPilot%29.jpg) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 

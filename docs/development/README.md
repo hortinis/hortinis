@@ -21,9 +21,11 @@ The pnpm configuration allows install scripts for `@parcel/watcher`, `esbuild`, 
 
 ## Garden walk
 
-- [Interactive offline maquette](../design/garden-walk/garden-walk.html?layout=rounds)
+- [Interactive offline maquette](../design/garden-walk/garden-walk.html?layout=rounds), a rough draft to challenge
 - [Design reference and screenshots](../design/garden-walk/README.md)
 - [Angular implementation plan](garden-walk.md)
+
+Scope each feature with `/feature-session` in Claude Code. It challenges the functions and the maquette, gets an approved mobile and desktop design when needed, and writes implementation briefs. Each implementation session presents its plan before writing code. Integrate finished subsessions with `/merge-feature`.
 
 ## Validation
 

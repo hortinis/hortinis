@@ -7,6 +7,8 @@ persistence, `public` contains static assets, and `e2e` contains browser tests.
 
 ## Garden walk
 
+The offline maquette is a rough draft of the flow and interface, to be challenged. Each feature is built from its own approved design, mobile first with a separate desktop version.
+
 [Open the offline maquette](docs/design/garden-walk/garden-walk.html?layout=rounds) · [Design reference](docs/design/garden-walk/README.md) · [Angular implementation plan](docs/development/garden-walk.md)
 
 ## Development

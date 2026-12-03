@@ -127,7 +127,9 @@ offline use need to be in its prefetch list. Keep shell caching and IndexedDB da
 The next product slice is "Garden walk". It covers spaces, plantings, tasks, activity history
 and evidence-backed recommendations, and is delivered milestone by milestone in
 [docs/development/garden-walk.md](docs/development/garden-walk.md). The design reference and
-offline maquette are in `docs/design/garden-walk/`. The full site maquette is in
+offline maquette are in `docs/design/garden-walk/`. The maquette is a rough draft to challenge,
+not a specification. Each feature's owner-approved design replaces it: mobile first, with a
+desktop version that may be completely different. Scope features with `/feature-session`. The full site maquette is in
 `work/Hortinis-Garden-and-Planning.zip`. Git does not track it, but keep it. The current
 Schedule and Diary pages are placeholders that may be replaced. Start Garden walk
 implementation only when the owner asks for it.
