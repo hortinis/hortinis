@@ -1,6 +1,6 @@
 ---
 name: merge-feature
-description: Integrate finished Hortinis subsessions into their feature branch. Checks each subsession against its brief, merges it, validates the result, checks it against the design and the milestone, cleans up worktrees and points the owner to the next step.
+description: Integrate finished Hortinis subsessions into their feature branch. Reviews each subsession's code and checks it against its brief, merges it, validates the result, checks it against the design and the milestone, cleans up worktrees and points the owner to the next step.
 argument-hint: <feature branch or briefs to merge, e.g. feat/garden-walk-m2>
 disable-model-invocation: true
 ---
@@ -27,9 +27,12 @@ push and never rewrite history that has been pushed.
 - Report to the owner which subsessions are ready, which are unfinished, and which are
   missing. Merge only the ones the owner confirms.
 
-## 2. Review against the brief
+## 2. Review against the brief and the code
 
-For each subsession to merge, compare its diff with the feature branch:
+For each subsession to merge, run `/code-review high <subsession-branch>`. Never use a level
+above `high` (no `xhigh`, `max` or `ultra`), and do not pass `--fix`.
+
+Then compare the diff with the brief:
 
 - Files touched outside its "Files you own" list.
 - Tasks in the brief that are missing or only partly done.
@@ -38,7 +41,7 @@ For each subsession to merge, compare its diff with the feature branch:
 - Project rules visibly broken: `console`, a new dependency, `new Date()` outside `CLOCK`,
   records leaving `persistence/`, a user-facing string missing from one language.
 
-Present the findings and stop. The owner decides whether to fix them first, accept them or
+Present the code-review findings and the brief findings together, then stop. The owner decides whether to fix them first, accept them or
 merge anyway. Fixes go back to the subsession's worktree; you do not make them yourself
 unless the owner asks.
 
