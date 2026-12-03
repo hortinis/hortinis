@@ -3,7 +3,6 @@ import Dexie, { type Table } from 'dexie';
 import type { GardenRecord } from './features/garden-record';
 import type { SpaceRecord } from './features/space-record';
 import type { AppPreferenceRecord, WalkPreferenceRecord } from './features/walk-preference-record';
-import type { ConfigurationRecord } from './configuration/configuration-record';
 import type {
   CatalogImage,
   CatalogSnapshotState,
@@ -23,7 +22,6 @@ export class HortinisDatabase extends Dexie {
   readonly space!: Table<SpaceRecord, string>;
   readonly walkPreference!: Table<WalkPreferenceRecord, string>;
   readonly appPreference!: Table<AppPreferenceRecord, AppPreferenceRecord['id']>;
-  readonly configuration!: Table<ConfigurationRecord, string>;
   readonly catalogImages!: Table<CatalogImage, [string, string]>;
   readonly catalogRecords!: Table<StoredCatalogEntry, [string, string]>;
   readonly catalogState!: Table<CatalogSnapshotState, CatalogSnapshotState['id']>;
@@ -39,7 +37,6 @@ export class HortinisDatabase extends Dexie {
       space: 'id, gardenId',
       walkPreference: 'gardenId',
       appPreference: 'id',
-      configuration: 'id',
       catalogRecords: '[snapshotId+id], snapshotId, [snapshotId+kind], [snapshotId+subjectId]',
       catalogState: 'id',
       catalogImages: '[snapshotId+sha256], snapshotId',

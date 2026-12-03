@@ -7,7 +7,7 @@
 - Deliver a client-rendered Angular PWA using standalone components and strict TypeScript.
 - Use the Angular service worker for application-shell caching.
 - Store local working data in IndexedDB through Dexie.
-- Version schemas and use migrations that preserve gardens and setup state. Until the first
+- Version schemas and use migrations that preserve gardens. Until the first
   release this is suspended (2026-11-29): the schema stays at a single version that is edited
   in place, and existing development installs may need their local database deleted.
 - Keep business rules independent of Angular and persistence. Coordinating services

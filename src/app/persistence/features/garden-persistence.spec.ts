@@ -25,6 +25,12 @@ describe('GardenPersistence', () => {
     expect(Object.keys(garden).sort()).toEqual(['enabled', 'id', 'name']);
   });
 
+  it('trims the garden name', async () => {
+    const garden = await service.createGarden({ name: '  Kitchen garden ' });
+    expect(garden.name).toBe('Kitchen garden');
+    await expect(database.garden.get(garden.id)).resolves.toMatchObject({ name: 'Kitchen garden' });
+  });
+
   it('creates gardens locally and retains them after reopening', async () => {
     const first = await service.createGarden({ name: 'Kitchen garden' });
     const second = await service.createGarden({ name: 'Orchard' });

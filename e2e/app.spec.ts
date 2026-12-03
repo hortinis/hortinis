@@ -74,9 +74,9 @@ test.describe('French browser preference', () => {
   test.use({ locale: 'fr-FR' });
 
   test('uses French on first launch and remembers an explicit English choice', async ({ page }) => {
-    await page.goto('/configure');
+    await page.goto('/garden');
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-    await page.getByRole('button', { name: 'Nouveau jardin' }).click();
+    await page.getByRole('button', { name: 'Créer un nouveau jardin' }).click();
     const garden = page.getByRole('dialog');
     await expect(garden).toHaveAccessibleName('Créer un jardin');
     await expect(garden.getByRole('textbox')).toHaveValue('Mon jardin');
@@ -84,7 +84,7 @@ test.describe('French browser preference', () => {
     const language = page.getByLabel('Langue');
     await expect(language).toHaveValue('fr');
     await language.selectOption('en');
-    await expect(page.getByRole('heading', { name: 'Welcome to Hortinis' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Gardens' })).toBeVisible();
     await page.goto('/');
     await expect(page.getByRole('link', { name: 'Internal catalog preview' })).toBeVisible();
     await page.reload();

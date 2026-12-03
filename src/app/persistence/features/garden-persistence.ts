@@ -22,7 +22,7 @@ export class GardenPersistence {
   public async createGarden(input: CreateGardenInput): Promise<Garden> {
     const record: GardenRecord = {
       id: generateUuidV7(),
-      name: input.name,
+      name: input.name.trim(),
       enabled: true,
     };
     await this.database.garden.add(record);

@@ -1,6 +1,6 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { CreateGarden } from './create-garden';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MatDialogRef } from '@angular/material/dialog';
 
 describe('CreateGarden', () => {
   let component: CreateGarden;
@@ -9,10 +9,7 @@ describe('CreateGarden', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [CreateGarden],
-      providers: [
-        { provide: MatDialogRef, useValue: { close: vi.fn() } },
-        { provide: MAT_DIALOG_DATA, useValue: { initialConfiguration: false } },
-      ],
+      providers: [{ provide: MatDialogRef, useValue: { close: vi.fn() } }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(CreateGarden);
