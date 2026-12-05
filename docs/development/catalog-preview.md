@@ -1,0 +1,259 @@
+# Internal catalog preview
+
+From the configured Hortinis home page, open **Internal catalog preview** and
+choose **Import catalog preview**. Select all files in the generated bilingual
+preview directory together. The reviewed preview includes evidence with pending rights. The preview is
+intended for internal inspection and carries no publication or commercial
+clearance.
+
+Open Hortinis over HTTPS or localhost so the browser can verify SHA-256
+digests. The browser reads the selected files locally. After a successful import, use
+**Browse subjects** to inspect each subject's own facts, rule parameters,
+applicability and provenance. Growing types, cultivar groups and cultivars keep
+their own identities and parent links. Source alternatives appear as individual
+records. Rule parameters are displayed without garden or weather evaluation.
+
+## Internal release 2026.12.1-internal
+
+Use `../hortinis-plants/local-output/internal-preview-2026.12.1-internal/`
+from the Hortinis workspace. It was verified at Hortinis Plants commit
+`3093c01`, and its catalog manifest SHA-256 is
+`c21476c99760add400b4933fad9240d0f13da5baadfa6e9bb8ed01e623058d41`. Select
+the files in `catalog/` together with `image-pack/image-pack.json`, then
+install the sibling `image-pack/`. The catalog contains 179 subjects, 1009
+active plant facts and 113 active cultivation rules. Its `schemas.json` is
+byte-identical to the 2026.11.30-internal-r2 bundle, and the image pack keeps
+the same 163 placements and 136 files.
+
+The release adds 34 active plant facts and 16 subjects: the cultivars Black
+Mission, Calimyrna, Early Italian prune, Delicious, Elberta, Fireball,
+Strawberry Blonde, Bing and Bartlett, and the growing types Zonal bedding,
+Extra-sweet sweet corn, American-type aubergine, Japanese-type aubergine,
+Chinese-type aubergine, Tropical waterlilies and Hardy pond waterlilies.
+Twenty-five of the new facts belong to these subjects. The other nine extend
+existing subjects. The new subjects have no photos or browse categories. The
+release uses the `dev-validation` profile, is not publishable, and its
+commercial rights clearance is pending.
+
+## Internal release 2026.11.30-internal-r2
+
+Use `../hortinis-plants/local-output/internal-preview-2026.11.30-r2/` from
+the Hortinis workspace. The manifest SHA-256 is
+`73623a186f1aaa78cbfa2d10200cb5d24272c467f9532c24ea39ae71645bd9ec`.
+Select the files in `catalog/` together, then install the sibling
+`image-pack/`. The catalog contains 163 subjects, 975 active plant facts and
+113 active cultivation rules. The locked contract supports the approved
+establishment durations for Cardoon, Common vervain and Garden daffodil.
+
+## Growing guidance release 2026.11.28
+
+Use `../hortinis-plants/local-output/internal-preview-2026.11.28/` from the
+Hortinis workspace. It was frozen at Hortinis Plants commit `a273b65`, and its
+catalog manifest SHA-256 is
+`360797402d52ee9794f9ad71dcbc22ea205e952908f2873578bbbfcee74ce688`. Select
+the files in `catalog/` together, then install the sibling `image-pack/`. The
+admitted catalog has 163 subjects, 867 active plant facts and 113 active
+cultivation rules. Those admitted records are the only catalog data for garden
+planning.
+
+`yield-and-spacing-review.json` is review data. The **Yield, spacing,
+temperature and establishment review** section shows 207 packet revisions
+across 104 plant reviews, with 674 recommendations: 43 curator approved and 631
+pending. Revisions of the same packet are complementary. Revision 3 holds yield
+and spacing with the 2026-11-27 approvals. Later revisions add temperature,
+sowing, germination and transplanting proposals. All revisions are shown, newest
+first. Each revision states whether an approval is recorded for that exact
+revision and packet SHA-256. Each claim is marked approved, pending,
+alternative or deferred.
+
+Use **Review topic** to narrow the claims to one domain, such as
+**Temperature** or **Sowing, germination, transplanting and spacing**. Values
+are shown with their units, which are localized to °C, °F, cm, in, days and
+weeks. Comparisons, exposure, timing anchors, calendar months and source
+guidance text appear on the same line. Each claim names its scope (generic,
+growing type or cultivar), its parent scope and whether the scope is
+review-local. **Applicability** gives the conditions, source setting,
+interpretation and catalog-mapping status. **Source records and locators**
+links each source and shows the source's original value. Pending proposals are
+for review only. Nothing else in the app reads them.
+
+## Yield and spacing release 2026.11.27
+
+Use `../hortinis-plants/local-output/internal-preview-2026.11.27/` from the
+Hortinis workspace. Select the files in `catalog/` together, including
+`yield-and-spacing-review.json`. Install the sibling `image-pack/` using the
+same steps as for the discovery release below.
+
+The review section shows proposals, recorded curator
+approvals, deferred items and earlier packet revisions. Choose a subject in
+**Browse subjects** to see claims scoped to its exact catalog ID. Use
+**Browse review scopes without a catalog subject** for research tied to a
+review-local scope, such as the Fuji apple trial. Each claim gives its recorded
+conditions and source locators. Spacing distances are shown together for the
+same planting step. Yield includes the recorded time basis.
+
+The release includes 80 packet revisions and 233 recommendations, 43 with
+recorded curator approval. Hortinis verifies the review document against
+the manifest and stores it as optional snapshot metadata. It follows the
+active snapshot on offline reload and **Restore previous preview**. The
+records are for internal inspection only. Schema and admission work is still
+required before any of these proposals can enter active assertions, garden
+calculations or production catalogs. Earlier releases without the review
+artifact remain importable.
+
+## Local discovery release 2026.11.26
+
+Use the verified candidate at
+`../hortinis-plants/local-output/internal-discovery-2026.11.26/` from
+the Hortinis workspace. The release contains 163 subjects, 118 browse
+memberships and 78 photo placements backed by 77 distinct JPEGs.
+
+1. Start the app using [the development guide](README.md) and open **Internal
+   catalog preview**. Choose **Import catalog preview** and select the files
+   inside the candidate's `catalog/` directory together. The catalog works
+   with these files alone. To verify the optional index during import, make a
+   temporary copy of `catalog/`, copy `image-pack/image-pack.json` into it,
+   and select the files in that copy together.
+2. Use **Browse category** to narrow **Browse subjects** to approved members.
+   Each subject shows its own memberships and photo placement metadata.
+3. Choose **Install image pack** and select the entire `image-pack/` directory.
+   Keep `image-pack.json` at its root and the images in its `images/` directory.
+   Wait for the installation confirmation before reloading. The installed
+   photos are available offline once the application shell has been cached.
+
+Photo captions give the placement subject and the pictured subject or
+review-local label separately. Crop fallbacks carry an explicit label. Photo
+credit, licence, source page and original file links accompany each placement.
+
+## Supported contract
+
+[ADR-0014](../architecture/decisions/0014-plant-catalog-distribution.md) defines
+operator selection as the trust entry point. SHA-256 checks establish integrity
+relative to the selected manifest. The importer verifies the file set before
+staging, then rechecks each artifact it rereads and parses the checked bytes in
+memory. This keeps verification tied to the bytes used for import if a file
+changes on disk. The preview supports flat file sets and the
+`dev-validation` profile with schema version `1.0.0` and checks exact
+fingerprints for the pinned consumer schemas. Stable `minimumConsumerVersion` values are compared
+numerically with the Hortinis package version. Prerelease minimums and other
+schema versions need explicit consumer support.
+
+### Build input
+
+Hortinis compiles standalone browser validators with Ajv from one pinned external
+schema bundle. Set `HORTINIS_CATALOG_SCHEMA_BUNDLE` to
+`catalog/schemas.json` from the 2026.11.30-internal-r2 preview before starting,
+building, or testing Hortinis. The preview builder generates the bundle from
+Hortinis Plants Tooling revision `f4678d0ae3f62bf08dcbb5c108d3a3b5b8eb16c3`. For local development, add the
+setting to the repository's ignored `.env.local` file. To keep a local copy of the
+bundle, place it in the ignored `.catalog/` directory and set the path to
+`.catalog/schemas.json`. An exported environment variable takes precedence over
+the file and can be used in CI. Absolute paths and paths relative to the Hortinis
+repository root work.
+
+The build checks the pinned SHA-256 value before compiling the consumer schemas and
+their transitive dependencies. Review bundle changes against
+[the schema bundle loader](../../scripts/catalog-schema-bundle.mjs) before updating
+the pin, including changes limited to authoring definitions.
+
+In the browser, the importer checks the selected bundle's hash against its manifest
+and compares the supported definitions structurally against the pinned contract.
+The original bilingual schema bundle remains accepted by its exact SHA-256.
+The current compiled validators check the records of every import. Previously
+imported snapshots can still be browsed and restored from local storage.
+
+The importer requires `manifest.json`, the declared `schemas.json` audit
+bundle, the declared `source-manifests.json` array, and at least one plant
+concept. Supported chunk families are taxon, taxonomic name, plant concept,
+cultivar group, cultivar, localized name, cultivation context, geographic
+context, plant fact, cultivation rule, relationship, evidence reference, source,
+licence, review, and attribution. A selected optional artifact passes the same
+checks as a required one. Other tagged audit JSON documents such as
+`candidate-scope.json` are verified and parsed as metadata. Unreferenced
+selected files are ignored. Source manifests are validated and stored for
+provenance. Source record IDs refer to upstream data. Content admission and
+review history can include historical authoring identifiers outside the live
+consumer snapshot.
+
+The file set is limited to 256 descriptors, a 256 KiB manifest, 8 MiB per
+metadata file and 2 MiB per compressed chunk. Ingestion limits individual JSONL
+records to 16 MiB, inflated chunks to 64 MiB and all inflated chunks to
+128 MiB. Each record is schema-validated. Duplicate record IDs, mismatched
+counts, dangling or incorrectly typed live record references, mismatched
+source releases and invalid review-purpose references fail import. The
+snapshot retains exact assertion scope and raw validated payloads.
+
+## Activation and recovery
+
+Validation writes bounded batches to isolated Dexie records keyed by staged
+snapshot and catalog ID. Activation updates the active and previous pointers
+in one transaction after the whole stage passes. The transaction also removes
+the displaced older snapshot. Both the active snapshot and the previous
+validated snapshot survive reloads, including offline reloads. **Restore
+previous preview** swaps the two pointers. An invalid, cancelled or failed
+import leaves the validated snapshots usable. A newly verified import replaces
+any abandoned stage and fences out earlier writers. Catalog storage is separate
+from the service worker's application-shell cache and from user garden records.
+
+The explicit image install checks the index size and SHA-256 against the
+active snapshot's manifest descriptor, then checks the index against the
+discovery placements. Each placement declares its `mediaType`, and its
+`path` must be `images/<sha256>.<extension>` for that type: `image/jpeg` uses
+`jpg`, `image/png` uses `png` and `image/webp` uses `webp`. Placements that
+share a SHA-256 must declare the same size and media type. The browser verifies
+each distinct image's exact size, SHA-256 and file signature: `FF D8 FF` for
+JPEG, the 8-byte PNG signature, and `RIFF` followed by `WEBP` at byte 8 for
+WebP. The importer supports images up to 24 MiB each and packs up to 512 MiB
+of distinct files. A single IndexedDB transaction stores
+the verified bytes and marks the pack installed for that snapshot. A failed
+or cancelled installation preserves the active snapshot and its installed
+images. Restoring a previous snapshot also restores access to its images.
+The preview uses local Blob URLs for photos. The catalog and images stay out
+of Git and the application bundle.
+
+## Language
+
+The language control changes the interface, catalog labels and reviewed display text
+in the same snapshot. The preview shows cultivar denominations and unpaired prose
+in their recorded wording. The identity and raw data sections retain technical
+identifiers and the unprojected values for inspection.
+
+## Verification
+
+`pnpm validate` runs the application and browser tests. The browser suite always
+imports a synthetic fixture built with the pinned schema input. To exercise the
+approved bilingual preview, set `HORTINIS_BILINGUAL_CATALOG_PREVIEW_DIR` to the
+complete generated preview directory. Playwright checks the real import, switches
+a plant name and reviewed guidance offline, and restores the snapshot after a
+reload. Catalog payloads stay outside the application source and build.
+
+Set `HORTINIS_DISCOVERY_CATALOG_PREVIEW_DIR` to the candidate root (the directory
+containing `catalog/` and `image-pack/`) to run the discovery release browser
+test. It checks both import modes, image installation, cancellation, rejection
+of an altered JPEG, and decoding all 78 placements after an offline reload.
+
+Set `HORTINIS_YIELD_SPACING_CATALOG_PREVIEW_DIR` to the 2026.11.27 release root
+and `HORTINIS_DISCOVERY_CATALOG_PREVIEW_DIR` to the 2026.11.26 release root to
+run the review browser test. It covers approved yield, pending paired
+spacing, exact subject scope, review-local scopes, earlier revisions,
+offline reload, importing and restoring both releases, and decoding an
+installed image from the restored snapshot.
+
+Set `HORTINIS_GUIDANCE_CATALOG_PREVIEW_DIR` to the 2026.11.28 release root to run
+its browser test. It imports the catalog and image pack and covers several
+cases. On one crop, it checks an earlier curator-approved yield and a pending
+temperature proposal. It also checks a pending sowing proposal on an admitted
+cultivar, an approved spacing claim beside a later pending sowing route, a
+review-local cultivar freeze claim, and the topic filter. After an offline
+reload it checks French display and image decoding.
+
+Set `HORTINIS_NOVEMBER_30_CATALOG_PREVIEW_DIR` to the 2026.11.30-internal-r2
+release root to verify the corrected import and image pack in Chromium.
+The test checks the four active facts and their duration values and source
+settings, then decodes the installed photo placements after an offline reload.
+
+Set `HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR` to the 2026.12.1-internal release
+root to verify that import in Chromium. The test checks the summary, several
+added facts on new cultivars and growing types against their catalog records,
+and the four establishment facts from the r2 test, then decodes all 163 photo
+placements after an offline reload.

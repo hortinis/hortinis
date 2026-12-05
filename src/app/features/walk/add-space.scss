@@ -1,0 +1,21 @@
+.field {
+  width: 100%;
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mat-sys-error) 12%, var(--hortinis-dialog));
+  color: var(--mat-sys-on-surface);
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-error);
+  }
+}

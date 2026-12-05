@@ -1,0 +1,53 @@
+import { inject, Service } from '@angular/core';
+import { HortinisDatabase } from '../hortinis-database';
+import { type GardenRecord } from './garden-record';
+import { type CreateGardenInput, type Garden } from '../../features/garden';
+import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
+
+export class RecordNotFound extends Error {}
+
+function toGarden({ id, name, enabled }: GardenRecord): Garden {
+  return { id, name, enabled };
+}
+
+@Service()
+export class GardenPersistence {
+  private readonly database = inject(HortinisDatabase);
+
+  public async listEnabledGardens(): Promise<Garden[]> {
+    const records = await this.database.garden.filter((record) => record.enabled).toArray();
+    return records.map(toGarden);
+  }
+
+  public async createGarden(input: CreateGardenInput): Promise<Garden> {
+    const record: GardenRecord = {
+      id: generateUuidV7(),
+      name: input.name.trim(),
+      enabled: true,
+    };
+    await this.database.garden.add(record);
+    return toGarden(record);
+  }
+
+  /** Disables a garden and clears the walk preferences that point at it. */
+  public async disableGarden(id: HortinisUuid): Promise<void> {
+    await this.database.transaction(
+      'rw',
+      this.database.garden,
+      this.database.walkPreference,
+      this.database.appPreference,
+      async () => {
+        const record = await this.database.garden.get(id);
+        if (!record) {
+          throw new RecordNotFound('Garden not found.');
+        }
+        await this.database.garden.update(record.id, { enabled: false });
+        await this.database.walkPreference.delete(record.id);
+        const current = await this.database.appPreference.get('current-garden');
+        if (current?.gardenId === record.id) {
+          await this.database.appPreference.delete('current-garden');
+        }
+      },
+    );
+  }
+}

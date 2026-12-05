@@ -1,0 +1,525 @@
+<section class="preview" aria-labelledby="preview-title">
+  <h1 id="preview-title">{{ language.text('catalogPreview') }}</h1>
+  <p>{{ language.text('catalogPreviewNotice') }}</p>
+
+  <div class="actions">
+    <input
+      #files
+      type="file"
+      [attr.aria-label]="language.text('catalogFiles')"
+      [disabled]="busy()"
+      (change)="import(files)"
+      multiple
+      hidden />
+    <button matButton="filled" type="button" [disabled]="busy()" (click)="files.click()">
+      {{ language.text('importCatalog') }}
+    </button>
+    @if (cancellable()) {
+      <button matButton="outlined" type="button" (click)="cancel()">
+        {{ language.text('cancelCatalogOperation') }}
+      </button>
+    }
+    @if (snapshot()?.previous; as previous) {
+      <button matButton="outlined" type="button" [disabled]="busy()" (click)="rollback()">
+        {{ language.text('rollbackCatalog', { version: previous.catalogVersion }) }}
+      </button>
+    }
+  </div>
+  <p>{{ language.text('selectCatalogFiles') }}</p>
+
+  <div role="status" aria-live="polite">
+    @if (busy()) {
+      <p>{{ language.text('catalogWorking') }}</p>
+    } @else if (message(); as key) {
+      <p>{{ language.text(key) }}</p>
+    }
+  </div>
+  @if (failure(); as error) {
+    <p role="alert">{{ failureText(error) }}</p>
+  }
+
+  @if (catalog.error()) {
+    <p role="alert">{{ language.text('catalogReadFailed') }}</p>
+  } @else if (browseOptions(); as options) {
+    <h2>{{ language.text('activeCatalog') }}</h2>
+    <p>{{ summary() }}</p>
+    @if (discovery(); as metadata) {
+      <p>
+        {{
+          language.text('catalogDiscoverySummary', {
+            memberships: language.number(metadata.memberships.length),
+            photos: language.number(metadata.photoPlacements.length),
+          })
+        }}
+      </p>
+      @if (snapshot()?.active?.imageIndex) {
+        <div class="actions">
+          <input
+            #imageFolder
+            type="file"
+            webkitdirectory
+            [attr.aria-label]="language.text('catalogImageFolder')"
+            [disabled]="busy()"
+            (change)="installImages(imageFolder)"
+            hidden />
+          <button
+            matButton="outlined"
+            type="button"
+            [disabled]="busy()"
+            (click)="imageFolder.click()">
+            {{ language.text('installCatalogImages') }}
+          </button>
+        </div>
+        <p>
+          {{
+            language.text(
+              snapshot()?.active?.imagesInstalled
+                ? 'catalogImagesAvailable'
+                : 'selectCatalogImageFolder'
+            )
+          }}
+        </p>
+      }
+      @if (metadata.categories.length) {
+        <label for="catalog-category">{{ language.text('catalogBrowseCategory') }}</label>
+        <select id="catalog-category" #category (change)="selectCategory(category.value)">
+          <option value="" [selected]="!categoryId()">
+            {{ language.text('catalogAllCategories') }}
+          </option>
+          @for (item of metadata.categories; track item.id) {
+            <option [value]="item.id" [selected]="item.id === categoryId()">
+              {{ item.label[language.language()] }}
+            </option>
+          }
+        </select>
+      }
+    }
+    <label for="catalog-subject">{{ language.text('browseSubjects') }}</label>
+    <select id="catalog-subject" #subjectSelect (change)="selectSubject(subjectSelect.value)">
+      <option value="" [selected]="!selectedId()">{{ language.text('chooseSubject') }}</option>
+      @for (subject of options; track subject.id) {
+        <option [value]="subject.id" [selected]="subject.id === selectedId()">
+          {{ subject.label.text }} ({{ subjectKind(subject.kind) }}){{
+            subject.status === 'retired' ? ' · ' + language.text('statusRetired') : ''
+          }}
+        </option>
+      }
+    </select>
+  } @else if (!catalog.isLoading()) {
+    <p>{{ language.text('noCatalog') }}</p>
+  }
+
+  @if (selected(); as subject) {
+    <h2 [attr.lang]="subject.label.languageTag">{{ subject.label.text }}</h2>
+    <p>{{ subjectKind(subject.kind) }} · {{ subject.id }}</p>
+    @if (subject.parentId) {
+      <p>{{ language.text('parentConcept', { id: subject.parentId }) }}</p>
+    }
+  }
+
+  @if (yieldSpacingReview()) {
+    <section aria-labelledby="yield-spacing-review">
+      <h2 id="yield-spacing-review">{{ language.text('catalogYieldSpacingReview') }}</h2>
+      <p>{{ language.text('catalogReviewNotice') }}</p>
+      <p>{{ reviewSummary() }}</p>
+      @if (reviewScopes().length) {
+        <label for="catalog-review-scope">{{ language.text('catalogReviewBrowseScopes') }}</label>
+        <select
+          id="catalog-review-scope"
+          #reviewScope
+          (change)="selectReviewScope(reviewScope.value)">
+          <option value="" [selected]="!reviewScopeId()">
+            {{ language.text('catalogReviewChooseScope') }}
+          </option>
+          @for (option of reviewScopes(); track option[0]) {
+            <option [value]="option[0]" [selected]="option[0] === reviewScopeId()">
+              {{ option[1] }}
+            </option>
+          }
+        </select>
+      }
+      @if (reviewDomains().length) {
+        <label for="catalog-review-domain">{{ language.text('catalogReviewTopic') }}</label>
+        <select
+          id="catalog-review-domain"
+          #reviewDomainSelect
+          (change)="reviewDomain.set(reviewDomainSelect.value)">
+          <option value="" [selected]="!reviewDomain()">
+            {{ language.text('catalogReviewAllTopics') }}
+          </option>
+          @for (domain of reviewDomains(); track domain) {
+            <option [value]="domain" [selected]="domain === reviewDomain()">
+              {{ reviewDomainLabel(domain) }}
+            </option>
+          }
+        </select>
+      }
+      @for (review of reviewRevisions(); track review.key) {
+        <details class="claim" open>
+          <summary>
+            {{ review.label }} ·
+            {{
+              language.text(review.latest ? 'catalogReviewCurrent' : 'catalogReviewEarlier', {
+                revision: language.number(review.revision),
+              })
+            }}
+          </summary>
+          <p>{{ review.scopeNotes }}</p>
+          <p>
+            @if (review.approval; as approval) {
+              {{
+                language.text('catalogReviewPacketApproval', {
+                  revision: language.number(approval.revision),
+                  date: approval.approvedOn,
+                  count: language.number(approval.approvedClaimIds.length),
+                })
+              }}
+            } @else {
+              {{
+                language.text('catalogReviewPacketNoApproval', {
+                  revision: language.number(review.revision),
+                })
+              }}
+            }
+            · SHA-256
+            <code>{{ review.packetSha256 }}</code>
+          </p>
+          @if (review.approval?.notes; as notes) {
+            <p>{{ notes }}</p>
+          }
+          @for (claim of review.claims; track claim.id) {
+            <article class="claim">
+              <h3>{{ claim.topic }}</h3>
+              <p>
+                @if (claim.domain) {
+                  {{ reviewDomainLabel(claim.domain) }} ·
+                }
+                @for (scope of claim.scopes; track scope.id) {
+                  @if (!$first) {
+                    ·
+                  }
+                  <span>
+                    {{ scope.label }}
+                    @if (scope.kind) {
+                      ({{ subjectKind(scope.kind)
+                      }}{{
+                        scope.parentLabel
+                          ? ' · ' +
+                            language.text('catalogReviewWithin', { parent: scope.parentLabel })
+                          : ''
+                      }}{{
+                        scope.catalogSubjectId
+                          ? ''
+                          : ' · ' + language.text('catalogReviewLocalScope')
+                      }})
+                    }
+                  </span>
+                }
+              </p>
+              <p>
+                @if (claim.approvedOn; as date) {
+                  <strong>
+                    {{
+                      language.text('catalogReviewApproved', {
+                        date,
+                        revision: language.number(review.revision),
+                      })
+                    }}
+                  </strong>
+                } @else {
+                  <strong>
+                    {{
+                      language.text(
+                        claim.recommendation === 'defer'
+                          ? 'catalogReviewDeferred'
+                          : claim.recommendation === 'alternative'
+                            ? 'catalogReviewAlternative'
+                            : 'catalogReviewPending'
+                      )
+                    }}
+                  </strong>
+                }
+              </p>
+              @if (claim.lines.length) {
+                <ul>
+                  @for (line of claim.lines; track $index) {
+                    <li>{{ line }}</li>
+                  }
+                </ul>
+              }
+              <p>{{ claim.reason }}</p>
+              <details>
+                <summary>{{ language.text('catalogReviewApplicability') }}</summary>
+                <dl>
+                  @if (claim.conditions.geography; as geography) {
+                    <dt>{{ language.text('geographicScope') }}</dt>
+                    <dd>{{ geography }}</dd>
+                  }
+                  @if (claim.conditions.growingSystem; as system) {
+                    <dt>{{ language.text('catalogReviewGrowingSystem') }}</dt>
+                    <dd>{{ system }}</dd>
+                  }
+                  @if (claim.context.setting; as setting) {
+                    <dt>{{ language.text('catalogReviewSourceSetting') }}</dt>
+                    <dd>{{ setting }}</dd>
+                  }
+                  @for (path of claim.context.path; track $index) {
+                    <dt>{{ language.text('catalogReviewApplicabilityPath') }}</dt>
+                    <dd>{{ path }}</dd>
+                  }
+                  @if (claim.conditions.lifeStage; as stage) {
+                    <dt>{{ language.text('catalogReviewLifeStage') }}</dt>
+                    <dd>{{ stage }}</dd>
+                  }
+                  @if (claim.conditions.eventAnchor; as event) {
+                    <dt>{{ language.text('catalogReviewEventAnchor') }}</dt>
+                    <dd>{{ event }}</dd>
+                  }
+                  @if (claim.conditions.measurementMedium; as medium) {
+                    <dt>{{ language.text('catalogReviewMedium') }}</dt>
+                    <dd>{{ medium }}</dd>
+                  }
+                  @if (claim.interpretation; as interpretation) {
+                    <dt>{{ language.text('catalogReviewInterpretation') }}</dt>
+                    <dd>{{ interpretation.kind }} · {{ interpretation.notes }}</dd>
+                  }
+                  @if (claim.implementation; as implementation) {
+                    <dt>{{ language.text('catalogReviewCatalogMapping') }}</dt>
+                    <dd>
+                      {{ implementation.predicate ?? language.text('catalogReviewNoMapping') }} ·
+                      {{ implementation.status }} · {{ implementation.notes }}
+                    </dd>
+                  }
+                </dl>
+                @for (qualification of claim.conditions.qualifications; track $index) {
+                  @if (qualification !== claim.interpretation?.notes) {
+                    <p>{{ qualification }}</p>
+                  }
+                }
+                <details>
+                  <summary>{{ language.text('rawCatalogData') }}</summary>
+                  <pre>{{ claim.value | json }}</pre>
+                </details>
+              </details>
+              @if (claim.sources.length) {
+                <details>
+                  <summary>{{ language.text('catalogReviewSources') }}</summary>
+                  <ul>
+                    @for (source of claim.sources; track source.id) {
+                      <li>
+                        <a [href]="source.url" target="_blank" rel="noreferrer">
+                          {{ source.sourceRecord }}
+                        </a>
+                        · {{ source.release }} · {{ source.locator }}
+                        @if (source.original; as original) {
+                          <br />
+                          {{ language.text('catalogReviewOriginalValue', { value: original }) }}
+                        }
+                      </li>
+                    }
+                  </ul>
+                </details>
+              }
+            </article>
+          } @empty {
+            <p>{{ language.text('catalogReviewNoClaims') }}</p>
+          }
+        </details>
+      } @empty {
+        @if ((selectedId() || reviewScopeId()) && reviewDomain()) {
+          <p>{{ language.text('catalogReviewNoTopicRecords') }}</p>
+        } @else if (selectedId() || reviewScopeId()) {
+          <p>{{ language.text('catalogReviewNoSubjectRecords') }}</p>
+        } @else {
+          <p>{{ language.text('catalogReviewChooseSubjectOrScope') }}</p>
+        }
+      }
+    </section>
+  }
+
+  @if (selected(); as subject) {
+    @if (memberships().length) {
+      <section aria-labelledby="subject-browse-memberships">
+        <h3 id="subject-browse-memberships">{{ language.text('catalogMemberships') }}</h3>
+        <ul>
+          @for (category of memberships(); track category.id) {
+            <li>{{ category.label[language.language()] }}</li>
+          }
+        </ul>
+      </section>
+    }
+    @if (photos().length) {
+      <section aria-labelledby="subject-photos">
+        <h3 id="subject-photos">{{ language.text('catalogPhotos') }}</h3>
+        @if (imageReadError()) {
+          <p role="alert">{{ language.text('catalogImageReadFailed') }}</p>
+        }
+        @for (photo of photos(); track photo.id) {
+          @let pictured =
+            photo.picturedSubject ? subjectLabels().get(photo.picturedSubject.id) : undefined;
+          @let picturedLabel =
+            pictured?.text ?? photo.picturedScope?.label ?? photo.sourceSubjectLabel ?? photo.label;
+          <figure>
+            @if (photoUrls().get(photo.sha256); as url) {
+              <img [src]="url" [alt]="picturedLabel" [attr.lang]="pictured?.languageTag" />
+            }
+            <figcaption>
+              <p>{{ photo.label }}</p>
+              @if (photo.use === 'crop-fallback') {
+                <p>{{ language.text('catalogCropFallback') }}</p>
+              }
+              <dl>
+                <dt>{{ language.text('catalogPlacementSubject') }}</dt>
+                <dd [attr.lang]="subject.label.languageTag">{{ subject.label.text }}</dd>
+                <dt>
+                  {{
+                    language.text(
+                      photo.picturedScope ? 'catalogPicturedReviewLabel' : 'catalogPicturedSubject'
+                    )
+                  }}
+                </dt>
+                <dd [attr.lang]="pictured?.languageTag">{{ picturedLabel }}</dd>
+                <dt>{{ language.text('catalogPhotoCredit') }}</dt>
+                <dd>{{ photo.credit }}</dd>
+                <dt>{{ language.text('catalogPhotoLicence') }}</dt>
+                <dd>
+                  @if (photo.rightsUrl; as rightsUrl) {
+                    <a [href]="rightsUrl" target="_blank" rel="noreferrer">{{ photo.licence }}</a>
+                  } @else {
+                    {{ photo.licence }}
+                  }
+                </dd>
+              </dl>
+              <p>
+                <a [href]="photo.sourceUrl" target="_blank" rel="noreferrer">
+                  {{ language.text('catalogPhotoSource') }}
+                </a>
+                ·
+                <a [href]="photo.fileUrl" target="_blank" rel="noreferrer">
+                  {{ language.text('catalogPhotoOriginal') }}
+                </a>
+              </p>
+            </figcaption>
+          </figure>
+        }
+      </section>
+    }
+    @if (details.isLoading()) {
+      <p>{{ language.text('loadingSubject') }}</p>
+    } @else if (details.error()) {
+      <p role="alert">{{ language.text('subjectReadFailed') }}</p>
+    } @else if (details.value(); as detail) {
+      <details>
+        <summary>{{ language.text('identityNamesEvidence') }}</summary>
+        <pre>{{ detail.identity | json }}</pre>
+        @for (name of detail.names; track name.id) {
+          <p>
+            <span [attr.lang]="name['languageTag']">{{ name['value'] }}</span>
+            ({{ name['languageTag'] }})
+          </p>
+        }
+        @for (item of detail.evidence; track item.id) {
+          <ng-container *ngTemplateOutlet="evidence; context: { $implicit: item }" />
+        }
+      </details>
+
+      <h3>{{ language.text('factsAndRules') }}</h3>
+      @for (claim of localizedDetails(); track claim.id) {
+        <article class="claim">
+          <h4>{{ claim.title }}</h4>
+          <p>{{ claim.kind }} · {{ claim.raw['status'] }} · {{ claim.id }}</p>
+          @if (claim.displayValue !== undefined) {
+            <pre>{{ claim.displayValue | json }}</pre>
+          }
+          <p>
+            {{ language.text('geographicScope') }}
+            @for (area of claim.geography; track area?.id) {
+              <span>
+                {{ catalogText(area?.['name']) }}
+                @if (area?.['coverage']) {
+                  ({{ catalogText(area?.['coverage']) }})
+                }
+              </span>
+            } @empty {
+              <span>
+                {{
+                  claim.geographyType === 'unknown' || !claim.geographyType
+                    ? language.text('unknownScope')
+                    : claim.geographyType
+                }}
+              </span>
+            }
+          </p>
+          <details>
+            <summary>{{ language.text('scopeReviewEvidence') }}</summary>
+            <pre>{{ claim.displayContext | json }}</pre>
+            @for (area of claim.geography; track area?.id) {
+              <pre>{{ catalogText(area) | json }}</pre>
+            }
+            <p>
+              {{
+                language.text('contentReview', { id: claim.review.id, status: claim.review.status })
+              }}
+            </p>
+            @if (claim.review.confidence !== undefined) {
+              <p>
+                {{
+                  language.text('confidence', { value: language.number(claim.review.confidence) })
+                }}
+              </p>
+            }
+            @if (claim.displayNotes) {
+              <p>{{ claim.displayNotes }}</p>
+            }
+            @for (item of claim.provenance; track item.id) {
+              <ng-container *ngTemplateOutlet="evidence; context: { $implicit: item }" />
+            }
+            <details>
+              <summary>{{ language.text('rawCatalogData') }}</summary>
+              <pre>{{ claim.raw | json }}</pre>
+              <pre>{{ claim.context | json }}</pre>
+              @for (area of claim.geography; track area?.id) {
+                <pre>{{ area | json }}</pre>
+              }
+            </details>
+          </details>
+        </article>
+      } @empty {
+        <p>{{ language.text('noFactsOrRules') }}</p>
+      }
+    }
+  }
+
+  <ng-template #evidence let-item>
+    <div class="evidence">
+      <p>{{ item.source }} · {{ item.sourceReleaseId }}</p>
+      <p>{{ language.text('rights', { decision: item.decision, licence: item.licence }) }}</p>
+      <details>
+        <summary>{{ language.text('sourceAndRights') }}</summary>
+        <dl>
+          <dt>{{ language.text('sourceId') }}</dt>
+          <dd>{{ item.sourceId }}</dd>
+          <dt>{{ language.text('sourceManifest') }}</dt>
+          <dd>{{ item.sourceManifestId }}</dd>
+          <dt>{{ language.text('sourceRecord') }}</dt>
+          <dd>{{ item.sourceRecordId }}</dd>
+          <dt>{{ language.text('locator') }}</dt>
+          <dd>{{ item.locator }}</dd>
+          <dt>{{ language.text('rightsReview') }}</dt>
+          <dd>{{ item.reviewId }} · {{ item.reviewStatus }}</dd>
+          <dt>{{ language.text('rightsReason') }}</dt>
+          <dd>{{ catalogText(item.reason) }}</dd>
+          <dt>{{ language.text('licenceExpression') }}</dt>
+          <dd>{{ item.licenceExpression }}</dd>
+          @if (item.notice) {
+            <dt>{{ language.text('requiredNotice') }}</dt>
+            <dd>{{ item.notice }}</dd>
+          }
+        </dl>
+        @if (item.normalization) {
+          <pre>{{ item.normalization | json }}</pre>
+        }
+      </details>
+    </div>
+  </ng-template>
+</section>

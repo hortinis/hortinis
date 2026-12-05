@@ -1,0 +1,38 @@
+<h1 tabindex="-1" #heading>{{ language.text('gardens') }}</h1>
+
+@if (gardens.isLoading()) {
+  <p>{{ language.text('gardensLoading') }}</p>
+} @else if (gardens.error()) {
+  <p>{{ language.text('gardensFailed') }}</p>
+} @else {
+  <ul class="gardens">
+    @for (garden of gardens.value(); track garden.id) {
+      <li>
+        <span>{{ garden.name }}</span>
+        <button
+          matIconButton
+          [attr.aria-label]="language.text('deleteGardenNamed', { name: garden.name })"
+          (click)="deleteGarden(garden)">
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true">
+            <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7" />
+          </svg>
+        </button>
+      </li>
+    }
+  </ul>
+}
+@if (deletionFailed()) {
+  <p role="alert">{{ language.text('gardenDeletionFailed') }}</p>
+}
+
+<button matButton="outlined" type="button" (click)="createGarden()">
+  <mat-icon svgIcon="hortinis:plus" />
+  {{ language.text('createGarden') }}
+</button>

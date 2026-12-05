@@ -1,0 +1,140 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+@AGENTS.md
+
+## What this is
+
+Hortinis is an offline-first garden-management PWA (Angular, strict TypeScript, Dexie/IndexedDB,
+English and French). It helps a gardener plan and manage garden plants. There is no backend:
+all data lives on the device. Plant knowledge comes from the sibling repository
+`../hortinis-plants`, which holds catalog data, evidence and curation. Its schemas and release
+builder live in `../hortinis-plants-tooling`. Hortinis only consumes immutable catalog release
+artifacts that an operator imports through the UI
+([ADR-0014](docs/architecture/decisions/0014-plant-catalog-distribution.md)).
+
+## Keep it simple
+
+Hortinis is a personal app for now. Keep all code simple: write the most direct solution that
+meets the need, and don't add abstractions, layers, options or generality for hypothetical
+future use. Add structure only when real duplication or a concrete requirement calls for it.
+
+## Prerequisites
+
+- Node.js 24.18.0 and pnpm 11.26.0, pinned in `.nvmrc` and `package.json`.
+- `HORTINIS_CATALOG_SCHEMA_BUNDLE` must point to the pinned bilingual `schemas.json`, set in the
+  ignored `.env.local`. A local copy normally lives at `.catalog/schemas.json`. Without it,
+  `start`, `build`, `test`, `typecheck` and `ng` fail. Every one of these scripts first runs
+  `pnpm catalog:validators`. That step checks the bundle's pinned SHA-256 in
+  `scripts/catalog-schema-bundle.mjs` and compiles the Ajv standalone validators into
+  `src/app/features/catalog-preview/catalog-validators.mjs`. The output is generated and
+  git-ignored, so never edit it by hand.
+
+## Commands
+
+```shell
+pnpm install --frozen-lockfile
+pnpm start                      # dev server at http://localhost:4200
+pnpm test                       # Vitest via the Angular unit-test builder (jsdom, fake-indexeddb)
+pnpm ng test --watch=false --include src/app/persistence/hortinis-database.spec.ts   # single spec
+pnpm test:e2e                   # Playwright: builds production, serves via e2e/production-server.mjs
+pnpm exec playwright test e2e/catalog-preview.spec.ts   # single e2e file (still rebuilds)
+pnpm lint / pnpm lint:fix
+pnpm architecture:check         # boundary lint rules plus import-cycle detection over src/app
+pnpm test:architecture          # node:test suite for the architecture checker itself
+pnpm typecheck                  # app, spec and e2e tsconfigs
+pnpm fix                        # lint:fix then prettier --write
+pnpm validate                   # full gate (scripts/validate.sh); run before declaring work done
+```
+
+Install Chromium once for e2e with `pnpm exec playwright install chromium`. A production build
+writes to `dist/web/browser`.
+
+## Architecture
+
+**Layers, enforced by `scripts/eslint-plugin-architecture.cjs` and `eslint.config.js`:**
+
+- Components (`*.ts` with templates) must not import from `persistence/`
+  (`architecture/no-component-persistence-import`). Components call feature services, and
+  services call persistence classes.
+- Pure business rules go in `*.rule.ts` files. These files may not import Angular, Dexie,
+  RxJS, persistence, providers or Node modules, and may not use browser globals (`window`,
+  `indexedDB`, `fetch`, ...). Put framework-independent rule evaluation and date, geometry and
+  quantity math there.
+- Import cycles inside `src/app` fail `architecture:check`. Fixtures for each rule are in
+  `scripts/architecture-fixtures/`.
+- Component and directive selectors use the `hortinis` prefix.
+
+**Angular conventions ([ADR-0024](docs/architecture/decisions/0024-angular-application-conventions.md)):**
+
+- Zoneless with default OnPush. State lives in signals. RxJS only at framework edges,
+  converted at once. `effect()` only for syncing with things outside Angular.
+- Garden-owned data shown in a view is read with `liveResource` (`persistence/live-resource.ts`,
+  the only place that imports Dexie `liveQuery`). Never `reload()` after a write. Immutable
+  catalog content uses `resource()` keyed on the snapshot ID. Commands, guards and exports use
+  plain async reads.
+- Commands are async service methods. Expected failures return `CommandResult`
+  (`utils/command-result.ts`); thrown errors are bugs.
+- Storage records stay inside `persistence/`; persistence maps them to feature domain types.
+  Child components use `input()`/`model()`/`output()` only and do not inject feature services.
+- Signal Forms only. No `@angular/animations`, `FormsModule`, `ReactiveFormsModule` or subjects
+  as stores. No `console`. No new runtime dependency without an ADR.
+- The current time comes from `CLOCK` (`utils/clock.ts`). Calendar days are `LocalDate`
+  strings from `utils/local-date.rule.ts`. Tests use `fixedClock()`.
+- `noUncheckedIndexedAccess` is on, and ESLint uses type information (`no-floating-promises`).
+
+**Persistence (`src/app/persistence/`):** a single Dexie database, `HortinisDatabase`, whose
+name is injected via `HORTINIS_DATABASE_NAME`. Until the first release the app is in
+development and local data is not migrated: the schema is a single `this.version(1)` that is
+edited in place, with no upgrade code and no tolerance for older rows. A schema change may
+break existing installs, whose owner then deletes the local database. Update
+`hortinis-database.spec.ts` with the table list. Each domain has its own persistence class
+(`features/garden-persistence.ts`, `features/space-persistence.ts`,
+`features/walk-preference-persistence.ts`, `catalog/catalog-persistence.ts`) that owns its tables and explicit `transaction('rw', ...)`
+boundaries. IDs are UUIDv7 (`utils/uuid-v7.ts`).
+
+**App flow:** every route in `app.routes.ts` is a lazy child of `Layout`: `walk` (the start
+page; `''` and unknown paths redirect to it), `gardens` and `catalog-preview`. Walk URLs name
+the garden and space shown (`/walk/:gardenId/:spaceId`, `/walk/:gardenId` for a garden without
+spaces, `/walk` with no garden). `walkGuard` in `features/walk/walk-navigation.ts` stores a valid
+requested garden and space as the current garden and its last space, and redirects anything
+else to the remembered or first one. There is no first-run setup step; gardens are created from
+the walk, the garden switcher or the Gardens page. `Layout` builds both shells from the
+`destinations` list in `utils/routing.ts`. Below 760 CSS px (`Device.wide` in `utils/device.ts`)
+it shows a bottom bar with Menu and Garden walk and a left drawer; from 760 px a permanent
+sidebar. After each route change focus moves to the page's `h1`.
+
+**Catalog preview (`features/catalog-preview/`):** this is the most complex area. The user
+selects a release file set locally. The importer verifies SHA-256 digests against the manifest,
+validates every JSONL record with the compiled Ajv validators, checks references and limits,
+then stages and activates a snapshot. Previous snapshots can be restored, and image packs are
+stored as blobs in `catalogImages`. `catalog-language.ts` projects localized display text.
+The optional yield/spacing review artifact is snapshot metadata only. The current releases
+are internal previews and are not cleared for commercial use. By the owner's decision,
+development features may still read and use the current catalog without waiting for that
+clearance. Keep the source, review state and release of each catalog-derived value traceable,
+so the app can switch to a production-eligible release later. The contract and limits are in
+[docs/development/catalog-preview.md](docs/development/catalog-preview.md). A synthetic catalog
+for tests is in `test/catalog-preview-fixture.ts`. Real releases are produced under
+`../hortinis-plants/local-output/`.
+
+**Localization:** messages are bundled TypeScript dictionaries (`localization/messages.en.ts`,
+`messages.fr.ts`) and switching happens at runtime offline
+([ADR-0023](docs/architecture/decisions/0023-offline-localization.md)). Add every user-facing
+string to both files.
+
+**Offline shell:** `ngsw-config.json` caches the app shell. Icons that must work on first
+offline use need to be in its prefetch list. Keep shell caching and IndexedDB data separate.
+
+## Direction of work
+
+The next product slice is "Garden walk". It covers spaces, plantings, tasks, activity history
+and evidence-backed recommendations, and is delivered milestone by milestone in
+[docs/development/garden-walk.md](docs/development/garden-walk.md). The design reference and
+offline maquette are in `docs/design/garden-walk/`. The maquette is a rough draft to challenge,
+not a specification. Each feature's owner-approved design replaces it: mobile first, with a
+desktop version that may be completely different. Scope features with `/feature-session`. The full site maquette is in
+`work/Hortinis-Garden-and-Planning.zip`. Git does not track it, but keep it. Milestone 1
+(spaces, the walk screen and the navigation shell) is in place; Tasks and Activity history
+arrive with milestone 2. Start each later milestone only when the owner asks for it.

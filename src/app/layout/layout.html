@@ -1,0 +1,76 @@
+<mat-sidenav-container class="shell" [hasBackdrop]="!device.wide()">
+  <mat-sidenav
+    class="side"
+    [mode]="device.wide() ? 'side' : 'over'"
+    [disableClose]="device.wide()"
+    [opened]="device.wide() || drawerOpen()"
+    (openedChange)="drawerOpen.set($event)"
+    [attr.role]="device.wide() ? null : 'dialog'"
+    [attr.aria-label]="device.wide() ? null : language.text('menu')">
+    <div class="brand">
+      <img ngSrc="icons/icon-192x192.png" width="32" height="32" alt="" />
+      <span class="brand__name">Hortinis</span>
+      @if (!device.wide()) {
+        <button matButton class="close" type="button" (click)="closeDrawer()">
+          <mat-icon svgIcon="hortinis:close" />
+          {{ language.text('close') }}
+        </button>
+      }
+    </div>
+    <!-- After a failed read the switcher is hidden rather than claiming there is no garden. -->
+    @if (!currentGarden.failed()) {
+      <hortinis-garden-switcher
+        [gardens]="currentGarden.list() ?? []"
+        [current]="shownGarden()"
+        (selectGarden)="selectGarden($event)"
+        (createGarden)="createGarden()"
+        (manageGardens)="manageGardens()" />
+    }
+    <nav [attr.aria-label]="language.text('mainNavigation')">
+      <mat-nav-list class="destinations">
+        @for (destination of destinations; track destination.path) {
+          <a
+            mat-list-item
+            [routerLink]="destination.path"
+            routerLinkActive
+            #active="routerLinkActive"
+            [activated]="active.isActive"
+            (click)="closeDrawer()">
+            <mat-icon matListItemIcon [svgIcon]="destination.icon" />
+            <span matListItemTitle>{{ language.text(destination.label) }}</span>
+          </a>
+        }
+      </mat-nav-list>
+    </nav>
+    <div class="separator"></div>
+    <hortinis-language-select />
+  </mat-sidenav>
+
+  <mat-sidenav-content class="content">
+    <main class="page">
+      <router-outlet />
+    </main>
+    @if (!device.wide()) {
+      <nav class="bar" [attr.aria-label]="language.text('shortcuts')">
+        <button
+          #menuButton
+          class="bar__item"
+          type="button"
+          aria-haspopup="dialog"
+          [attr.aria-expanded]="drawerOpen()"
+          (click)="drawerOpen.set(true)">
+          <span class="bar__pill"><mat-icon svgIcon="hortinis:menu" /></span>
+          {{ language.text('menu') }}
+        </button>
+        <a
+          class="bar__item"
+          routerLink="/walk"
+          routerLinkActive="bar__item--active"
+          ariaCurrentWhenActive="page">
+          <span class="bar__pill"><mat-icon svgIcon="hortinis:walk" /></span>
+          {{ language.text('gardenWalk') }}
+        </a>
+      </nav>
+    }
+  </mat-sidenav-content>
+</mat-sidenav-container>

@@ -1,0 +1,243 @@
+// Include theming for Angular Material with `mat.theme()`.
+// This Sass mixin will define CSS variables that are used for styling Angular Material
+// components according to the Material 3 design spec.
+// Learn more about theming and how to use it for your application's
+// custom components at https://material.angular.dev/guide/theming
+@use 'sass:map';
+
+@use '@angular/material' as mat;
+// @use './theme-colors2' as colors;
+@use './theme-colors' as colors;
+
+html[data-theme='light'] {
+  color-scheme: light;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+body {
+  // Angular Material's system-level CSS variables. Learn more about these
+  // variables at https://material.angular.dev/guide/system-variables
+
+  font: var(--mat-sys-body-medium);
+
+  // Reset the user agent margin.
+  margin: 0;
+  height: 100%;
+}
+
+// // /* You can add global styles to this file, and also import other style files */
+
+html {
+  height: 100%;
+  color-scheme: light dark;
+  // Notch areas outside the shell show the page background.
+  background: var(--hortinis-background);
+
+  // Hortinis global background roles
+  --hortinis-background: light-dark(#fffef9, #1e2c24);
+  --hortinis-navigation: light-dark(#f4f3ec, #252e28);
+  --hortinis-card: light-dark(#faf9f4, #2d3730);
+  --hortinis-dialog: light-dark(#fffefb, #364039);
+  --hortinis-field: light-dark(#f0f1e9, #29332c);
+  --hortinis-selection: light-dark(#e5ebdd, #4b4337);
+  --hortinis-focus: light-dark(#1d4ed8, #9ecbff);
+
+  @include mat.theme(
+    (
+      color: (
+        primary: colors.$primary-palette,
+        tertiary: colors.$tertiary-palette,
+        theme-type: color-scheme,
+      ),
+      typography: system-ui,
+      density: 0,
+    )
+  );
+
+  @include mat.theme-overrides(
+    (
+      // Global application background
+      background: var(--hortinis-background),
+      on-background: light-dark(#28382f, #e6e9df),
+      // Default Material surface
+      surface: var(--hortinis-background),
+      on-surface: light-dark(#28382f, #e6e9df),
+      // Material surface hierarchy
+      surface-container-lowest: light-dark(#fffefb, #18231c),
+      surface-container-low: var(--hortinis-card),
+      surface-container: var(--hortinis-navigation),
+      surface-container-high: var(--hortinis-dialog),
+      surface-container-highest: light-dark(#e8eadf, #3e4941),
+      // Filled fields
+      surface-variant: var(--hortinis-field),
+      // Green light theme, clay dark theme
+      primary: light-dark(#536c52, #cfb094),
+      on-primary: light-dark(#fffef9, #35271d),
+      // Selected navigation and soft emphasis
+      primary-container: var(--hortinis-selection),
+      on-primary-container: light-dark(#314330, #eedfce),
+      // Secondary text and icons
+      on-surface-variant: light-dark(#59665b, #c1bfb1),
+      // Borders
+      outline: light-dark(#747e70, #979d8e),
+      outline-variant: light-dark(#dedfd4, #4c554a),
+      surface-tint: light-dark(#536c52, #cfb094),
+      inverse-surface: light-dark(#303a32, #e6e9df),
+      inverse-on-surface: light-dark(#f6f1e8, #28382f),
+      inverse-primary: light-dark(#b4c5a5, #886149),
+    )
+  );
+}
+html {
+  @include mat.toolbar-overrides(
+    (
+      container-background-color: var(--hortinis-navigation),
+      container-text-color: var(--mat-sys-on-surface),
+    )
+  );
+
+  @include mat.card-overrides(
+    (
+      elevated-container-color: var(--hortinis-card),
+      filled-container-color: var(--hortinis-card),
+      outlined-container-color: var(--hortinis-card),
+      outlined-outline-color: var(--mat-sys-outline-variant),
+    )
+  );
+
+  @include mat.dialog-overrides(
+    (
+      container-color: var(--hortinis-dialog),
+      subhead-color: var(--mat-sys-on-surface),
+      supporting-text-color: var(--mat-sys-on-surface-variant),
+    )
+  );
+  @include mat.dialog-overrides(
+    (
+      container-shape: 28px,
+      container-max-width: calc(100vw - 32px),
+      headline-padding: 24px 24px 8px,
+      content-padding: 0 24px,
+      with-actions-content-padding: 0 24px,
+      actions-padding: 20px 24px 24px,
+      actions-alignment: flex-end,
+    )
+  );
+
+  @include mat.form-field-overrides(
+    (
+      filled-container-color: var(--hortinis-field),
+      filled-active-indicator-color: var(--mat-sys-outline),
+      filled-focus-active-indicator-color: var(--mat-sys-primary),
+      filled-focus-label-text-color: var(--mat-sys-primary),
+    )
+  );
+
+  @media (prefers-color-scheme: dark) {
+    @include mat.form-field-overrides(
+      (
+        hover-state-layer-opacity: 0.2,
+      )
+    );
+  }
+
+  @include mat.bottom-sheet-overrides(
+    (
+      container-background-color: var(--hortinis-dialog),
+      container-shape: 28px,
+    )
+  );
+
+  // Buttons keep a 48 px touch height and a fully rounded shape.
+  @include mat.button-overrides(
+    (
+      filled-container-height: 48px,
+      outlined-container-height: 48px,
+      protected-container-height: 48px,
+      text-container-height: 48px,
+      tonal-container-height: 48px,
+      filled-horizontal-padding: 20px,
+      outlined-horizontal-padding: 20px,
+      tonal-horizontal-padding: 20px,
+      text-horizontal-padding: 12px,
+      tonal-container-color: var(--hortinis-selection),
+      tonal-label-text-color: var(--mat-sys-on-primary-container),
+    )
+  );
+
+  // Keyboard focus is a visible ring on every control.
+  @include mat.strong-focus-indicators(
+    (
+      border-color: var(--hortinis-focus),
+      border-width: 3px,
+    )
+  );
+}
+
+:focus-visible {
+  outline: 3px solid var(--hortinis-focus);
+  outline-offset: 2px;
+}
+
+[tabindex='-1']:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.hortinis-dialog {
+  @include mat.dialog-overrides(
+    (
+      container-min-width: calc(100% - 32px),
+    )
+  );
+
+  @media (min-width: 760px) {
+    @include mat.dialog-overrides(
+      (
+        container-min-width: 480px,
+      )
+    );
+  }
+}
+
+.hortinis-dialog .mat-mdc-dialog-title::before {
+  display: none;
+}
+
+// The garden switcher menu, opened from the drawer, the sidebar and the walk page.
+.hortinis-garden-menu {
+  @include mat.menu-overrides(
+    (
+      container-color: var(--hortinis-dialog),
+      container-shape: 8px,
+      item-leading-spacing: 16px,
+      item-trailing-spacing: 16px,
+      item-with-icon-leading-spacing: 16px,
+      item-with-icon-trailing-spacing: 16px,
+      item-label-text-size: 0.9375rem,
+      item-label-text-line-height: 1.25rem,
+      item-label-text-weight: 400,
+      item-icon-color: var(--mat-sys-on-surface-variant),
+    )
+  );
+
+  &.mat-mdc-menu-panel {
+    width: 300px;
+    max-width: calc(100vw - 32px);
+  }
+
+  .mat-mdc-menu-item {
+    padding-block: 4px;
+  }
+}
+
+.cdk-overlay-dark-backdrop {
+  background-color: light-dark(rgba(23, 40, 31, 0.22), rgba(10, 17, 13, 0.48));
+}
+
+.content-panel {
+  background-color: var(--hortinis-card);
+  color: var(--mat-sys-on-surface);
+}
