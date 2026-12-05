@@ -11,13 +11,25 @@ import { AppLanguage } from './app-language';
     <div class="label" id="language-label">
       <mat-icon svgIcon="hortinis:globe" />{{ language.text('language') }}
     </div>
+    <!-- The check mark is an 18 px icon beside the label, as in the design. -->
     <mat-button-toggle-group
       aria-labelledby="language-label"
+      hideSingleSelectionIndicator
       [value]="language.language()"
       (change)="language.select($event.value)"
     >
-      <mat-button-toggle value="en" lang="en">English</mat-button-toggle>
-      <mat-button-toggle value="fr" lang="fr">Français</mat-button-toggle>
+      <mat-button-toggle value="en" lang="en">
+        @if (language.language() === 'en') {
+          <mat-icon class="check" svgIcon="hortinis:check" />
+        }
+        English
+      </mat-button-toggle>
+      <mat-button-toggle value="fr" lang="fr">
+        @if (language.language() === 'fr') {
+          <mat-icon class="check" svgIcon="hortinis:check" />
+        }
+        Français
+      </mat-button-toggle>
     </mat-button-toggle-group>
   `,
   styles: `
@@ -44,6 +56,12 @@ import { AppLanguage } from './app-language';
       display: grid;
       grid-template-columns: 1fr 1fr;
       margin: 0 4px;
+    }
+
+    .check {
+      width: 18px;
+      height: 18px;
+      margin-right: 6px;
     }
   `,
 })

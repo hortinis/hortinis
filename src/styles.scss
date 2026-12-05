@@ -33,6 +33,8 @@ body {
 html {
   height: 100%;
   color-scheme: light dark;
+  // Notch areas outside the shell show the page background.
+  background: var(--hortinis-background);
 
   // Hortinis global background roles
   --hortinis-background: light-dark(#fffef9, #1e2c24);
@@ -202,6 +204,33 @@ html {
 
 .hortinis-dialog .mat-mdc-dialog-title::before {
   display: none;
+}
+
+// The garden switcher menu, opened from the drawer, the sidebar and the walk page.
+.hortinis-garden-menu {
+  @include mat.menu-overrides(
+    (
+      container-color: var(--hortinis-dialog),
+      container-shape: 8px,
+      item-leading-spacing: 16px,
+      item-trailing-spacing: 16px,
+      item-with-icon-leading-spacing: 16px,
+      item-with-icon-trailing-spacing: 16px,
+      item-label-text-size: 0.9375rem,
+      item-label-text-line-height: 1.25rem,
+      item-label-text-weight: 400,
+      item-icon-color: var(--mat-sys-on-surface-variant),
+    )
+  );
+
+  &.mat-mdc-menu-panel {
+    width: 300px;
+    max-width: calc(100vw - 32px);
+  }
+
+  .mat-mdc-menu-item {
+    padding-block: 4px;
+  }
 }
 
 .cdk-overlay-dark-backdrop {

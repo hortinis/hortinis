@@ -200,6 +200,38 @@ test('switches between the phone bar and the sidebar at 760 px', async ({ page }
   await expect(sidenav.getByRole('button', { name: 'Close' })).toBeHidden();
 });
 
+test('keeps whole words and a reachable sidebar on a short, narrow desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 852, height: 393 });
+  await page.goto('/');
+  await createGarden(
+    page,
+    page.getByRole('button', { name: 'Create a garden' }).last(),
+    'Allotment',
+  );
+  await addSpace(page, 'Greenhouse');
+  await addSpace(page, 'Raised bed by the shed');
+  await page.getByRole('option', { name: /Greenhouse/ }).click();
+  await expect(spaceName(page)).toHaveText('Greenhouse');
+
+  // Each name is a single line of text: one distinct line top across its text boxes.
+  for (const name of [spaceName(page), page.locator('.option__name', { hasText: 'Greenhouse' })]) {
+    const lines = await name.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size;
+    });
+    expect(lines, `${await name.textContent()} should stay on one line`).toBe(1);
+  }
+
+  const sidebar = page.locator('mat-sidenav');
+  const french = sidebar.getByRole('radio', { name: 'Français' });
+  await french.scrollIntoViewIfNeeded();
+  await expect(french).toBeInViewport();
+  await french.click();
+  await expect(french).toBeChecked();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tour du jardin' })).toBeVisible();
+});
+
 test('leaves a usable shell after a resize with the drawer open', async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 700 });
   await page.goto('/');

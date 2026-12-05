@@ -1,11 +1,10 @@
 @use '@angular/material' as mat;
 
+// With viewport-fit=cover the shell fills the screen, notch areas included. The sidebar, drawer,
+// page and bar paint their own background under the insets and keep their content inside them.
 :host {
   display: block;
-  box-sizing: border-box;
   height: 100dvh;
-  // With viewport-fit=cover the shell keeps clear of notches; the bar and sidenav handle the bottom.
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 
 .shell {
@@ -15,25 +14,33 @@
 
 .side {
   display: flex;
-  width: min(320px, calc(100% - 56px));
+  width: min(calc(320px + env(safe-area-inset-left)), calc(100% - 56px));
   border-radius: 0 16px 16px 0;
   background: var(--hortinis-navigation);
 
+  // The content scrolls on its own when the screen is too short; the language block stays at
+  // the bottom when there is room.
   ::ng-deep > .mat-drawer-inner-container {
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 4px 12px calc(env(safe-area-inset-bottom) + 12px);
+    overflow-y: auto;
+    padding: calc(env(safe-area-inset-top) + 4px) 12px calc(env(safe-area-inset-bottom) + 12px)
+      calc(env(safe-area-inset-left) + 12px);
+
+    > * {
+      flex: none;
+    }
   }
 
   &.mat-drawer-side {
-    width: 288px;
+    width: calc(288px + env(safe-area-inset-left));
     border-right: 1px solid var(--mat-sys-outline-variant);
     border-radius: 0;
 
     @media (max-width: 1099px) {
-      width: 240px;
+      width: calc(240px + env(safe-area-inset-left));
     }
   }
 }
@@ -115,18 +122,23 @@ hortinis-language-select {
 }
 
 .content {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding-top: env(safe-area-inset-top);
 }
 
 .page {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
 
+  // The sidebar already covers the left inset.
   @media (min-width: 760px) {
     padding-bottom: env(safe-area-inset-bottom);
+    padding-left: 0;
   }
 }
 
@@ -135,7 +147,7 @@ hortinis-language-select {
   flex: none;
   grid-template-columns: 1fr 1fr;
   min-height: 80px;
-  padding-bottom: env(safe-area-inset-bottom);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   border-top: 1px solid var(--mat-sys-outline-variant);
   background: var(--hortinis-navigation);
 

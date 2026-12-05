@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 // Sizes follow the approved Garden walk design (work/designs/garden-walk-m1).
 $wide: '(min-width: 760px)';
 
@@ -84,7 +86,8 @@ h1 {
 .space__name {
   margin: 4px 0 20px;
   font: 400 1.875rem/2.375rem system-ui;
-  overflow-wrap: anywhere;
+  // A word breaks only when it alone is wider than the column.
+  overflow-wrap: break-word;
   hyphens: auto;
 
   @media #{$wide} {
@@ -125,11 +128,18 @@ h1 {
 
   mat-selection-list {
     padding: 0;
+
+    @include mat.list-overrides(
+      (
+        list-item-label-text-tracking: normal,
+      )
+    );
   }
 
   mat-list-option {
     height: auto;
     min-height: 48px;
+    padding: 0 12px;
     border-radius: 24px;
   }
 
@@ -167,14 +177,29 @@ h1 {
   &__name {
     flex: 1;
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 }
 
 .mdc-list-item--selected {
   background: var(--hortinis-selection);
   color: var(--mat-sys-on-primary-container);
-  font-weight: 600;
+
+  // The selected row keeps the selection colour: no grey state layer once it is focused or
+  // hovered. Keyboard focus still shows the focus ring.
+  @include mat.list-overrides(
+    (
+      list-item-label-text-color: var(--mat-sys-on-primary-container),
+      list-item-hover-label-text-color: var(--mat-sys-on-primary-container),
+      list-item-focus-label-text-color: var(--mat-sys-on-primary-container),
+      list-item-hover-state-layer-opacity: 0,
+      list-item-focus-state-layer-opacity: 0,
+    )
+  );
+
+  .option__name {
+    font-weight: 600;
+  }
 
   .option__number {
     border-color: transparent;
