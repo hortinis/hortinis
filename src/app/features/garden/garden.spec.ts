@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
+import { MatIconTestingModule } from '@angular/material/icon/testing';
 import { Garden } from './garden';
 import { GardenService } from './garden-service';
 import { generateUuidV7 } from '../../utils/uuid-v7';
@@ -30,7 +31,7 @@ describe('Garden', () => {
   beforeEach(async () => {
     database = new HortinisDatabase(`hortinis-garden-page-${crypto.randomUUID()}`);
     await TestBed.configureTestingModule({
-      imports: [Garden],
+      imports: [Garden, MatIconTestingModule],
       providers: [{ provide: HortinisDatabase, useValue: database }],
     }).compileComponents();
     gardens = TestBed.inject(GardenService);
@@ -56,6 +57,15 @@ describe('Garden', () => {
 
     await expect(gardens.deleteGarden(kitchen.id)).resolves.toEqual({ ok: true });
     await rendered(['Orchard']);
+  });
+
+  it('offers "Create a garden" under a focusable page heading', async () => {
+    await rendered([]);
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('h1')?.textContent).toBe('Gardens');
+    expect(element.querySelector('h1')?.tabIndex).toBe(-1);
+    expect(element.querySelector('button[matButton]')?.textContent?.trim()).toBe('Create a garden');
   });
 
   it('reports a missing garden as an expected failure', async () => {

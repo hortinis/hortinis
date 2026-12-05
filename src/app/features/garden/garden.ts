@@ -1,12 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
-import { MatIconButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
 import { AppLanguage } from '../../localization/app-language';
 import { type Garden as GardenModel } from '../garden';
 import { CreateGardenHandler } from './create-garden/create-garden-handler';
 import { GardenService } from './garden-service';
 
 @Component({
-  imports: [MatIconButton],
+  imports: [MatButton, MatIcon, MatIconButton],
   selector: 'hortinis-garden',
   styleUrl: './garden.scss',
   templateUrl: './garden.html',

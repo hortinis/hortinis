@@ -1,0 +1,46 @@
+<h2 mat-dialog-title>{{ language.text('addSpace') }}</h2>
+<form [formRoot]="spaceForm">
+  <mat-dialog-content>
+    <mat-form-field class="field">
+      <mat-label>{{ language.text('spaceName') }}</mat-label>
+      <input matInput #nameInput [formField]="spaceForm.name" />
+      @for (error of spaceForm.name().errors(); track error.kind) {
+        <mat-error>
+          {{
+            language.text(error.kind === 'space-name-taken' ? 'spaceNameTaken' : 'spaceNameBlank')
+          }}
+        </mat-error>
+      }
+      <mat-hint>{{ language.text('spaceNameHint') }}</mat-hint>
+    </mat-form-field>
+    @if (gardenGone()) {
+      <p class="alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('gardenUnavailable') }}
+      </p>
+    } @else if (failed()) {
+      <p class="alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('spaceCreationFailed') }}
+      </p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions>
+    @if (gardenGone()) {
+      <button matButton="filled" type="button" [matDialogClose]="undefined">
+        {{ language.text('close') }}
+      </button>
+    } @else {
+      <button
+        matButton
+        type="button"
+        [matDialogClose]="undefined"
+        [disabled]="spaceForm().submitting()">
+        {{ language.text('cancel') }}
+      </button>
+      <button matButton="filled" type="submit" [disabled]="spaceForm().submitting()">
+        {{ language.text(spaceForm().submitting() ? 'adding' : 'add') }}
+      </button>
+    }
+  </mat-dialog-actions>
+</form>

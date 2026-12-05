@@ -1,38 +1,19 @@
 import { expect, test } from '@playwright/test';
 
-test('loads the application shell', async ({ page }) => {
+test('opens Garden walk as the start page', async ({ page }) => {
   const response = await page.goto('/');
 
   expect(response?.status()).toBe(200);
   await expect(page).toHaveTitle('Hortinis');
-  await expect(page.getByRole('heading', { level: 1, name: /Hortinis/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/walk$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Garden walk' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Create your first garden' })).toBeVisible();
 });
 
-test('keeps navigation labels inside their buttons on narrow screens', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto('/');
+test('sends unknown paths to Garden walk', async ({ page }) => {
+  await page.goto('/schedule');
 
-  async function expectLabelsToFit(labels: string[]): Promise<void> {
-    const toolbar = page.locator('mat-toolbar');
-    for (const label of labels) {
-      const button = toolbar.getByRole('button', { name: label, exact: true });
-      const text = button.getByText(label, { exact: true });
-      await expect(text).toBeVisible();
-      const fits = await text.evaluate((element) => {
-        const bounds = element.closest('button')!.getBoundingClientRect();
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        return [...range.getClientRects()].every(
-          (line) => line.left >= bounds.left && line.right <= bounds.right,
-        );
-      });
-      expect(fits, `${label} should fit within its button`).toBe(true);
-    }
-  }
-
-  await expectLabelsToFit(['Home', 'Garden', 'Add a note', 'Schedule', 'Diary']);
-  await page.getByLabel('Language').selectOption('fr');
-  await expectLabelsToFit(['Accueil', 'Jardin', 'Noter', 'Planifier', 'Journal']);
+  await expect(page).toHaveURL(/\/walk$/);
 });
 
 test('reloads the application shell offline after the service worker caches it', async ({
@@ -55,7 +36,11 @@ test('reloads the application shell offline after the service worker caches it',
 
     const appCache = await caches.open(appCacheName);
     const cachedPaths = (await appCache.keys()).map((request) => new URL(request.url).pathname);
-    return cachedPaths.includes('/index.html') && cachedPaths.some((path) => path.endsWith('.js'));
+    return (
+      cachedPaths.includes('/index.html') &&
+      cachedPaths.some((path) => path.endsWith('.js')) &&
+      cachedPaths.includes('/icons/navigation/walk.svg')
+    );
   });
 
   await context.setOffline(true);
@@ -64,7 +49,7 @@ test('reloads the application shell offline after the service worker caches it',
 
     expect(response?.status()).toBe(200);
     expect(response?.fromServiceWorker()).toBe(true);
-    await expect(page.getByRole('heading', { level: 1, name: /Hortinis/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Garden walk' })).toBeVisible();
   } finally {
     await context.setOffline(false);
   }
@@ -74,21 +59,21 @@ test.describe('French browser preference', () => {
   test.use({ locale: 'fr-FR' });
 
   test('uses French on first launch and remembers an explicit English choice', async ({ page }) => {
-    await page.goto('/garden');
+    await page.goto('/gardens');
     await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-    await page.getByRole('button', { name: 'Créer un nouveau jardin' }).click();
+    await page.getByRole('button', { name: 'Créer un jardin' }).click();
     const garden = page.getByRole('dialog');
     await expect(garden).toHaveAccessibleName('Créer un jardin');
     await expect(garden.getByRole('textbox')).toHaveValue('Mon jardin');
     await garden.getByRole('button', { name: 'Annuler' }).click();
-    const language = page.getByLabel('Langue');
-    await expect(language).toHaveValue('fr');
-    await language.selectOption('en');
+    await expect(page.getByRole('radiogroup', { name: 'Langue' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Français' })).toBeChecked();
+    await page.getByRole('radio', { name: 'English' }).click();
     await expect(page.getByRole('heading', { name: 'Gardens' })).toBeVisible();
     await page.goto('/');
     await expect(page.getByRole('link', { name: 'Internal catalog preview' })).toBeVisible();
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page.getByLabel('Language')).toHaveValue('en');
+    await expect(page.getByRole('radio', { name: 'English' })).toBeChecked();
   });
 });

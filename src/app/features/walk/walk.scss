@@ -1,0 +1,352 @@
+// Sizes follow the approved Garden walk design (work/designs/garden-walk-m1).
+$wide: '(min-width: 760px)';
+
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.walk {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 12px 16px 0;
+
+  @media #{$wide} {
+    max-width: 1040px;
+    padding: 40px 56px;
+  }
+
+  @media #{$wide} and (max-width: 1099px) {
+    padding: 32px 24px;
+  }
+}
+
+h1 {
+  margin: -4px 0 16px;
+  font: 400 1.375rem/1.75rem system-ui;
+
+  @media #{$wide} {
+    margin: 4px 0 24px;
+    font-size: 2rem;
+    line-height: 2.5rem;
+  }
+}
+
+.card {
+  padding: 20px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--hortinis-card);
+
+  @media #{$wide} {
+    padding: 32px;
+  }
+}
+
+.split {
+  margin-bottom: 24px;
+
+  @media #{$wide} {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  @media #{$wide} and (max-width: 1099px) {
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+.space__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0 24px;
+}
+
+.space__title {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.space__position {
+  margin: 0;
+  color: var(--mat-sys-primary);
+  font: 500 0.8125rem/1.125rem system-ui;
+  letter-spacing: 0.2px;
+}
+
+.space__name {
+  margin: 4px 0 20px;
+  font: 400 1.875rem/2.375rem system-ui;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+
+  @media #{$wide} {
+    margin: 6px 0 28px;
+    font-size: 2.5rem;
+    line-height: 3rem;
+  }
+}
+
+.space__empty {
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+.list {
+  @media #{$wide} {
+    padding: 8px;
+  }
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 12px 12px 8px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.8125rem;
+
+    h2 {
+      margin: 0;
+      color: var(--mat-sys-on-surface);
+      font: 500 1rem/1.5rem system-ui;
+    }
+  }
+
+  mat-selection-list {
+    padding: 0;
+  }
+
+  mat-list-option {
+    height: auto;
+    min-height: 48px;
+    border-radius: 24px;
+  }
+
+  mat-divider {
+    margin: 8px 12px;
+  }
+
+  &__add {
+    justify-content: flex-start;
+    width: 100%;
+    padding: 0 16px;
+  }
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 0;
+  font-size: 0.9375rem;
+  white-space: normal;
+
+  &__number {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--mat-sys-outline);
+    border-radius: 14px;
+    color: var(--mat-sys-on-surface-variant);
+    font: 500 0.8125rem/1 system-ui;
+  }
+
+  &__name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.mdc-list-item--selected {
+  background: var(--hortinis-selection);
+  color: var(--mat-sys-on-primary-container);
+  font-weight: 600;
+
+  .option__number {
+    border-color: transparent;
+    background: var(--mat-sys-primary);
+    color: var(--mat-sys-on-primary);
+  }
+}
+
+.next,
+.add-next,
+.spaces-button,
+.actions__block {
+  height: auto;
+  min-height: 56px;
+  border-radius: 28px;
+}
+
+.next {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 6px 14px 6px 20px;
+  text-align: left;
+
+  @media #{$wide} {
+    flex: 0 0 auto;
+    min-width: 220px;
+    margin-bottom: 20px;
+  }
+
+  ::ng-deep .mdc-button__label {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__label {
+    font: 600 0.9375rem/1.25rem system-ui;
+  }
+
+  &__name {
+    overflow: hidden;
+    font: 400 0.8125rem/1.125rem system-ui;
+    opacity: 0.9;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.add-next {
+  flex: 1 1 150px;
+
+  @media #{$wide} {
+    flex: 0 0 auto;
+    padding: 0 24px;
+  }
+}
+
+.spaces-button {
+  flex: 0 1 auto;
+  padding: 0 18px 0 16px;
+}
+
+.actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: auto -16px 0;
+  padding: 16px 16px 12px;
+  background: linear-gradient(to bottom, transparent, var(--mat-sys-background) 14px);
+
+  &__block {
+    width: 100%;
+  }
+
+  @media (max-height: 479px) {
+    position: static;
+  }
+}
+
+.empty {
+  margin-bottom: 24px;
+  padding: 0 8px;
+  text-align: center;
+
+  &.card {
+    padding: 56px 32px 48px;
+  }
+
+  &__art {
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    background: var(--hortinis-selection);
+    color: var(--mat-sys-on-primary-container);
+
+    mat-icon {
+      width: 36px;
+      height: 36px;
+    }
+
+    @media #{$wide} {
+      width: 96px;
+      height: 96px;
+      margin: 8px auto 20px;
+
+      mat-icon {
+        width: 48px;
+        height: 48px;
+      }
+    }
+
+    &--error {
+      background: color-mix(in srgb, var(--mat-sys-error) 14%, var(--mat-sys-background));
+      color: var(--mat-sys-error);
+    }
+  }
+
+  h2 {
+    margin: 0 0 8px;
+    font: 400 1.375rem/1.75rem system-ui;
+
+    @media #{$wide} {
+      font-size: 1.5rem;
+      line-height: 2rem;
+    }
+  }
+
+  p {
+    max-width: 420px;
+    margin: 0 auto 8px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+
+  &__examples {
+    font-size: 0.875rem;
+  }
+
+  button {
+    min-width: 200px;
+    min-height: 56px;
+    margin-top: 16px;
+    border-radius: 28px;
+  }
+}
+
+.skeleton {
+  height: 20px;
+  margin: 14px 12px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--mat-sys-surface-container-highest),
+    var(--hortinis-field)
+  );
+
+  &--position {
+    width: 96px;
+    height: 16px;
+    margin: 0;
+  }
+
+  &--name {
+    width: 60%;
+    height: 32px;
+    margin: 12px 0 24px;
+  }
+}

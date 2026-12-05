@@ -1,15 +1,24 @@
 import { type Routes } from '@angular/router';
+import { walkGuard, walkMatcher } from './features/walk/walk-navigation';
 import { Layout } from './layout/layout';
+
+const walk = async () => import('./features/walk/walk').then(({ Walk }) => Walk);
 
 export const routes: Routes = [
   {
     path: '',
     component: Layout,
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'home' },
+      { path: '', pathMatch: 'full', redirectTo: 'walk' },
       {
-        path: 'home',
-        loadComponent: async () => import('./features/home/home').then(({ Home }) => Home),
+        matcher: walkMatcher,
+        canActivate: [walkGuard],
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+        loadComponent: walk,
+      },
+      {
+        path: 'gardens',
+        loadComponent: async () => import('./features/garden/garden').then(({ Garden }) => Garden),
       },
       {
         path: 'catalog-preview',
@@ -18,19 +27,7 @@ export const routes: Routes = [
             ({ CatalogPreview }) => CatalogPreview,
           ),
       },
-      {
-        path: 'garden',
-        loadComponent: async () => import('./features/garden/garden').then(({ Garden }) => Garden),
-      },
-      {
-        path: 'schedule',
-        loadComponent: async () =>
-          import('./features/schedule/schedule').then(({ Schedule }) => Schedule),
-      },
-      {
-        path: 'diary',
-        loadComponent: async () => import('./features/diary/diary').then(({ Diary }) => Diary),
-      },
     ],
   },
+  { path: '**', redirectTo: 'walk' },
 ];

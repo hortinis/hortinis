@@ -1,0 +1,197 @@
+@let wide = device.wide();
+<div class="walk">
+  <hortinis-garden-switcher
+    look="inline"
+    [gardens]="gardens() ?? []"
+    [current]="garden()"
+    (selectGarden)="selectGarden($event)"
+    (createGarden)="createGarden()"
+    (manageGardens)="manageGardens()" />
+  <h1>{{ language.text('gardenWalk') }}</h1>
+
+  @switch (state()) {
+    @case ('error') {
+      <div class="empty" [class.card]="wide" role="alert">
+        <div class="empty__art empty__art--error"><mat-icon svgIcon="hortinis:error" /></div>
+        <h2>
+          {{
+            language.text(
+              correctionFailed() ? 'walkFailed' : gardensFailed() ? 'gardensFailed' : 'spacesFailed'
+            )
+          }}
+        </h2>
+        @if (wide) {
+          <button matButton="outlined" type="button" (click)="retry()">
+            <mat-icon svgIcon="hortinis:retry" />
+            {{ language.text('tryAgain') }}
+          </button>
+        }
+      </div>
+    }
+    @case ('no-garden') {
+      <div class="empty" [class.card]="wide">
+        <div class="empty__art"><mat-icon svgIcon="hortinis:walk" /></div>
+        <h2>{{ language.text('createFirstGarden') }}</h2>
+        <p>{{ language.text('createFirstGardenText') }}</p>
+        @if (wide) {
+          <button matButton="filled" type="button" (click)="createGarden()">
+            <mat-icon svgIcon="hortinis:plus" />
+            {{ language.text('createGarden') }}
+          </button>
+        }
+      </div>
+    }
+    @case ('no-spaces') {
+      <div class="empty" [class.card]="wide">
+        <div class="empty__art"><mat-icon svgIcon="hortinis:bed" /></div>
+        <h2>{{ language.text('setUpSpace') }}</h2>
+        <p>{{ language.text('setUpSpaceText') }}</p>
+        <p class="empty__examples">{{ language.text('spaceNameExamples') }}</p>
+        @if (wide) {
+          <button matButton="filled" type="button" (click)="addSpace()">
+            <mat-icon svgIcon="hortinis:plus" />
+            {{ language.text('addSpace') }}
+          </button>
+        }
+      </div>
+    }
+    @case ('loading') {
+      <div class="split">
+        @if (wide) {
+          <div class="card list" aria-hidden="true">
+            <div class="skeleton"></div>
+            <div class="skeleton"></div>
+            <div class="skeleton"></div>
+          </div>
+        }
+        <div class="card space" aria-busy="true">
+          <div class="skeleton skeleton--position"></div>
+          <div class="skeleton skeleton--name"></div>
+          <p class="space__empty">{{ language.text('spacesLoading') }}</p>
+        </div>
+      </div>
+    }
+    @case ('space') {
+      @let spaceList = spaces() ?? [];
+      @let space = selected();
+      <div class="split">
+        @if (wide) {
+          <section class="card list" aria-labelledby="spaces-heading">
+            <div class="list__head">
+              <h2 id="spaces-heading">{{ language.text('spaces') }}</h2>
+              <span>{{ language.number(spaceList.length) }}</span>
+            </div>
+            <mat-selection-list
+              [multiple]="false"
+              hideSingleSelectionIndicator
+              aria-labelledby="spaces-heading"
+              (selectionChange)="chooseFromList($event)">
+              @for (option of spaceList; track option.id; let index = $index) {
+                <mat-list-option [value]="option" [selected]="option.id === space?.id">
+                  <span class="option">
+                    <span class="option__number">{{ language.number(index + 1) }}</span>
+                    <span class="option__name">{{ option.name }}</span>
+                    @if (option.id === space?.id) {
+                      <mat-icon svgIcon="hortinis:check" />
+                    }
+                  </span>
+                </mat-list-option>
+              }
+            </mat-selection-list>
+            <mat-divider />
+            <button matButton class="list__add" type="button" (click)="addSpace()">
+              <mat-icon svgIcon="hortinis:plus" />
+              {{ language.text('addSpace') }}
+            </button>
+          </section>
+        }
+        <article class="card space" aria-labelledby="space-name">
+          <div class="space__head">
+            <div class="space__title">
+              <p class="space__position">
+                {{
+                  language.text('spacePosition', {
+                    n: language.number(position()),
+                    total: language.number(spaceList.length),
+                  })
+                }}
+              </p>
+              <h2 class="space__name" id="space-name" tabindex="-1" #spaceName>
+                {{ space?.name }}
+              </h2>
+            </div>
+            @if (wide) {
+              <ng-container *ngTemplateOutlet="nextOrAdd" />
+            }
+          </div>
+          <p class="space__empty">{{ language.text('noPlantings') }}</p>
+        </article>
+      </div>
+    }
+  }
+
+  @if (!wide) {
+    <div class="actions">
+      @switch (state()) {
+        @case ('error') {
+          <button matButton="outlined" class="actions__block" type="button" (click)="retry()">
+            <mat-icon svgIcon="hortinis:retry" />
+            {{ language.text('tryAgain') }}
+          </button>
+        }
+        @case ('no-garden') {
+          <button matButton="filled" class="actions__block" type="button" (click)="createGarden()">
+            <mat-icon svgIcon="hortinis:plus" />
+            {{ language.text('createGarden') }}
+          </button>
+        }
+        @case ('no-spaces') {
+          <button matButton="filled" class="actions__block" type="button" (click)="addSpace()">
+            <mat-icon svgIcon="hortinis:plus" />
+            {{ language.text('addSpace') }}
+          </button>
+        }
+        @default {
+          <button
+            matButton="outlined"
+            class="spaces-button"
+            type="button"
+            aria-haspopup="dialog"
+            [disabled]="state() !== 'space'"
+            (click)="openChooser()">
+            <mat-icon svgIcon="hortinis:list" />
+            {{ language.text('spaces') }}
+          </button>
+          @if (state() === 'space') {
+            <ng-container *ngTemplateOutlet="nextOrAdd" />
+          } @else {
+            <button matButton="filled" class="next" type="button" disabled>
+              <span class="next__label">{{ language.text('nextSpace') }}</span>
+              <mat-icon svgIcon="hortinis:next" iconPositionEnd />
+            </button>
+          }
+        }
+      }
+    </div>
+  }
+</div>
+
+<ng-template #nextOrAdd>
+  @if (next(); as next) {
+    <button
+      matButton="filled"
+      class="next"
+      type="button"
+      [attr.aria-label]="language.text('nextSpaceNamed', { name: next.name })"
+      (click)="choose(next)">
+      <span class="next__label">{{ language.text('nextSpace') }}</span>
+      <span class="next__name">{{ next.name }}</span>
+      <mat-icon svgIcon="hortinis:next" iconPositionEnd />
+    </button>
+  } @else {
+    <button matButton="tonal" class="add-next" type="button" (click)="addSpace()">
+      <mat-icon svgIcon="hortinis:plus" />
+      {{ language.text('addSpace') }}
+    </button>
+  }
+</ng-template>
