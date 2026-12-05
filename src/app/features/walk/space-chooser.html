@@ -1,0 +1,32 @@
+<div class="handle" aria-hidden="true"></div>
+<h2 class="title">{{ language.text('chooseSpace') }}</h2>
+<p class="subtitle">
+  {{
+    language.text(
+      language.plural(data.spaces.length, 'gardenSpaceCountOne', 'gardenSpaceCountOther'),
+      { garden: data.gardenName, count: language.number(data.spaces.length) }
+    )
+  }}
+</p>
+<ul class="spaces">
+  @for (space of data.spaces; track space.id; let index = $index) {
+    <li>
+      <button
+        class="option"
+        type="button"
+        [attr.aria-current]="space.id === data.currentId ? 'true' : null"
+        (click)="choose(space)">
+        <span class="number">{{ language.number(index + 1) }}</span>
+        <span class="name">{{ space.name }}</span>
+        @if (space.id === data.currentId) {
+          <mat-icon svgIcon="hortinis:check" />
+        }
+      </button>
+    </li>
+  }
+</ul>
+<mat-divider />
+<button matButton class="add" type="button" (click)="choose('add')">
+  <mat-icon svgIcon="hortinis:plus" />
+  {{ language.text('addSpace') }}
+</button>

@@ -41,6 +41,7 @@ html {
   --hortinis-dialog: light-dark(#fffefb, #364039);
   --hortinis-field: light-dark(#f0f1e9, #29332c);
   --hortinis-selection: light-dark(#e5ebdd, #4b4337);
+  --hortinis-focus: light-dark(#1d4ed8, #9ecbff);
 
   @include mat.theme(
     (
@@ -114,11 +115,13 @@ html {
   );
   @include mat.dialog-overrides(
     (
-      content-padding: 10px,
-      with-actions-content-padding: 5px 15px 0,
-      headline-padding: 10px 15px,
-      container-shape: 10px,
-      container-max-width: 100%,
+      container-shape: 28px,
+      container-max-width: calc(100vw - 32px),
+      headline-padding: 24px 24px 8px,
+      content-padding: 0 24px,
+      with-actions-content-padding: 0 24px,
+      actions-padding: 20px 24px 24px,
+      actions-alignment: flex-end,
     )
   );
 
@@ -139,69 +142,72 @@ html {
     );
   }
 
-  @include mat.form-field-overrides(
+  @include mat.bottom-sheet-overrides(
     (
-      container-height: auto,
-      container-vertical-padding: 10px,
+      container-background-color: var(--hortinis-dialog),
+      container-shape: 28px,
     )
   );
-  &:has(.layout:not(.moble)) {
-    font-size: 18px;
-  }
+
+  // Buttons keep a 48 px touch height and a fully rounded shape.
+  @include mat.button-overrides(
+    (
+      filled-container-height: 48px,
+      outlined-container-height: 48px,
+      protected-container-height: 48px,
+      text-container-height: 48px,
+      tonal-container-height: 48px,
+      filled-horizontal-padding: 20px,
+      outlined-horizontal-padding: 20px,
+      tonal-horizontal-padding: 20px,
+      text-horizontal-padding: 12px,
+      tonal-container-color: var(--hortinis-selection),
+      tonal-label-text-color: var(--mat-sys-on-primary-container),
+    )
+  );
+
+  // Keyboard focus is a visible ring on every control.
+  @include mat.strong-focus-indicators(
+    (
+      border-color: var(--hortinis-focus),
+      border-width: 3px,
+    )
+  );
 }
 
-.layout {
-  &.handset {
-    .hortinis-dialog {
-      @include mat.dialog-overrides(
-        (
-          container-min-width: 100%,
-        )
-      );
-    }
-  }
-  &:not(.handset) {
-    .hortinis-dialog {
-      @include mat.dialog-overrides(
-        (
-          container-min-width: 500px,
-        )
-      );
-    }
-  }
+:focus-visible {
+  outline: 3px solid var(--hortinis-focus);
+  outline-offset: 2px;
+}
+
+[tabindex='-1']:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .hortinis-dialog {
-  .mat-mdc-dialog-actions {
-    padding: 0 15px 10px;
-  }
+  @include mat.dialog-overrides(
+    (
+      container-min-width: calc(100% - 32px),
+    )
+  );
 
-  .mat-mdc-dialog-title::before {
-    height: initial;
+  @media (min-width: 760px) {
+    @include mat.dialog-overrides(
+      (
+        container-min-width: 480px,
+      )
+    );
   }
+}
+
+.hortinis-dialog .mat-mdc-dialog-title::before {
+  display: none;
 }
 
 .cdk-overlay-dark-backdrop {
   background-color: light-dark(rgba(23, 40, 31, 0.22), rgba(10, 17, 13, 0.48));
 }
 
-.nav__button--active {
-  background: var(--mat-sys-primary-container);
-  color: var(--mat-sys-on-primary-container);
-}
-.nav {
-  background: var(--hortinis-navigation);
-}
-
-.nav {
-  background-color: var(--hortinis-navigation);
-  color: var(--mat-sys-on-surface);
-}
-
-.nav__button--active {
-  background-color: var(--hortinis-selection);
-  color: var(--mat-sys-on-primary-container);
-}
 .content-panel {
   background-color: var(--hortinis-card);
   color: var(--mat-sys-on-surface);

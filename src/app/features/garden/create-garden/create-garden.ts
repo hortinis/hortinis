@@ -1,4 +1,4 @@
-import { Component, inject, signal, ViewEncapsulation } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { AppLanguage } from '../../../localization/app-language';
 import { MatButton } from '@angular/material/button';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -27,7 +27,6 @@ export interface CreateGardenResult {
   selector: 'hortinis-create-garden',
   styleUrl: './create-garden.scss',
   templateUrl: './create-garden.html',
-  encapsulation: ViewEncapsulation.None,
 })
 export class CreateGarden {
   protected readonly language = inject(AppLanguage);

@@ -1,0 +1,297 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+
+const phone = { width: 360, height: 760 };
+
+const english = {
+  createGarden: 'Create a garden',
+  create: 'Create',
+  addSpace: 'Add a space',
+  spaceName: 'Space name',
+  add: 'Add',
+  spaces: 'Spaces',
+  nextSpace: 'Next space',
+  nextSpaceTo: 'Next space: ',
+  menu: 'Menu',
+  walk: 'Garden walk',
+};
+type Words = typeof english;
+const french: Words = {
+  createGarden: 'Créer un jardin',
+  create: 'Créer',
+  addSpace: 'Ajouter un espace',
+  spaceName: 'Nom de l’espace',
+  add: 'Ajouter',
+  spaces: 'Espaces',
+  nextSpace: 'Espace suivant',
+  nextSpaceTo: 'Espace suivant : ',
+  menu: 'Menu',
+  walk: 'Tour du jardin',
+};
+
+async function createGarden(
+  page: Page,
+  trigger: Locator,
+  name: string,
+  words: Words = english,
+): Promise<void> {
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: words.createGarden });
+  await dialog.getByRole('textbox').fill(name);
+  await dialog.getByRole('button', { name: words.create, exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+async function addSpace(page: Page, name: string, words: Words = english): Promise<void> {
+  await page.getByRole('button', { name: words.addSpace }).last().click();
+  const dialog = page.getByRole('dialog', { name: words.addSpace });
+  await dialog.getByRole('textbox', { name: words.spaceName }).fill(name);
+  await dialog.getByRole('button', { name: words.add, exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(spaceName(page)).toHaveText(name);
+}
+
+function spaceName(page: Page): Locator {
+  return page.locator('.space__name');
+}
+
+/** Opens the phone drawer, or uses the sidebar on desktop. */
+async function navigation(page: Page): Promise<Locator> {
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const menu = page.getByRole('button', { name: 'Menu' });
+  if (await menu.isVisible()) {
+    await menu.click();
+  }
+  return page.locator('mat-sidenav');
+}
+
+async function waitForServiceWorker(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await page.waitForFunction(async () => {
+    const name = (await caches.keys()).find((key) => key.includes(':assets:app:cache'));
+    if (!name) {
+      return false;
+    }
+    const paths = (await (await caches.open(name)).keys()).map(
+      (request) => new URL(request.url).pathname,
+    );
+    return paths.includes('/index.html') && paths.includes('/icons/navigation/walk.svg');
+  });
+}
+
+/** Checks that each label's text lines stay inside its button or link. */
+async function expectLabelsToFit(labels: Locator[]): Promise<void> {
+  for (const label of labels) {
+    await expect(label).toBeVisible();
+    const fits = await label.evaluate((element) => {
+      const bounds = element.closest('button, a')!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return [...range.getClientRects()].every(
+        (line) => line.left >= bounds.left - 0.5 && line.right <= bounds.right + 0.5,
+      );
+    });
+    expect(fits, `${await label.textContent()} should fit within its control`).toBe(true);
+  }
+}
+
+async function expectNoHorizontalScroll(page: Page): Promise<void> {
+  const overflow = await page.evaluate(() =>
+    [document.documentElement, ...document.querySelectorAll('main, .page')].some(
+      (element) => element.scrollWidth > element.clientWidth + 1,
+    ),
+  );
+  expect(overflow, 'no horizontal scroll').toBe(false);
+}
+
+test('walks two spaces in two gardens on a phone and resumes them offline', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize(phone);
+  await page.goto('/');
+
+  await expect(page.getByRole('heading', { name: 'Create your first garden' })).toBeVisible();
+  await createGarden(page, page.getByRole('button', { name: 'Create a garden' }), 'Kitchen garden');
+  await expect(page.getByRole('heading', { name: 'Set up a space' })).toBeVisible();
+  await addSpace(page, 'Greenhouse');
+  await expect(page.getByText('Space 1 of 1')).toBeVisible();
+  await addSpace(page, 'Raised bed');
+  await expect(page.getByText('Space 2 of 2')).toBeVisible();
+
+  // Visit a space by name.
+  await page.getByRole('button', { name: 'Spaces' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Choose a space' });
+  await expect(sheet.getByText('Kitchen garden · 2 spaces')).toBeVisible();
+  await sheet.getByRole('button', { name: /Greenhouse/ }).click();
+  await expect(spaceName(page)).toHaveText('Greenhouse');
+  await expect(spaceName(page)).toBeFocused();
+
+  // Visit the other one with Next space; Back returns to the previous space.
+  await page.getByRole('button', { name: 'Next space: Raised bed' }).click();
+  await expect(spaceName(page)).toHaveText('Raised bed');
+  await expect(spaceName(page)).toBeFocused();
+  await page.goBack();
+  await expect(spaceName(page)).toHaveText('Greenhouse');
+  await page.goForward();
+  await expect(spaceName(page)).toHaveText('Raised bed');
+
+  // A second garden from the garden name above the heading becomes current.
+  await page.getByRole('button', { name: 'Garden: Kitchen garden' }).click();
+  await createGarden(page, page.getByRole('menuitem', { name: 'Create a garden' }), 'Allotment');
+  await expect(page.getByRole('heading', { name: 'Set up a space' })).toBeVisible();
+  await addSpace(page, 'Herb spiral');
+
+  // Switch back from the drawer and land on the remembered space.
+  const drawer = await navigation(page);
+  await drawer.getByRole('button', { name: /Allotment/ }).click();
+  await page.getByRole('menuitem', { name: 'Kitchen garden' }).click();
+  await expect(spaceName(page)).toHaveText('Raised bed');
+  await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
+
+  await waitForServiceWorker(page);
+  await context.setOffline(true);
+  try {
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Garden: Kitchen garden' })).toBeVisible();
+    await expect(spaceName(page)).toHaveText('Raised bed');
+
+    await page.getByRole('button', { name: 'Garden: Kitchen garden' }).click();
+    await page.getByRole('menuitem', { name: 'Allotment' }).click();
+    await expect(spaceName(page)).toHaveText('Herb spiral');
+
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Garden: Allotment' })).toBeVisible();
+    await expect(spaceName(page)).toHaveText('Herb spiral');
+  } finally {
+    await context.setOffline(false);
+  }
+});
+
+test('switches between the phone bar and the sidebar at 760 px', async ({ page }) => {
+  await page.setViewportSize({ width: 759, height: 700 });
+  await page.goto('/');
+  const sidenav = page.locator('mat-sidenav');
+
+  await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
+  await expect(sidenav.getByRole('link', { name: 'Gardens' })).toBeHidden();
+
+  await page.setViewportSize({ width: 760, height: 700 });
+  await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
+  await expect(sidenav.getByRole('link', { name: 'Gardens' })).toBeVisible();
+  await expect(sidenav.getByRole('button', { name: 'Close' })).toBeHidden();
+});
+
+test('leaves a usable shell after a resize with the drawer open', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 700 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
+
+  await page.setViewportSize({ width: 1000, height: 700 });
+  const sidenav = page.locator('mat-sidenav');
+  await expect(page.locator('.mat-drawer-backdrop.mat-drawer-shown')).toHaveCount(0);
+  await expect(sidenav.getByRole('link', { name: 'Garden walk' })).toBeFocused();
+  await sidenav.getByRole('link', { name: 'Gardens' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Gardens' })).toBeFocused();
+
+  await page.setViewportSize({ width: 600, height: 700 });
+  await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
+  await expect(sidenav.getByRole('link', { name: 'Gardens' })).toBeHidden();
+  await expect(page.locator('.mat-drawer-backdrop.mat-drawer-shown')).toHaveCount(0);
+});
+
+test('dismisses the drawer with Escape and focuses route headings', async ({ page }) => {
+  await page.setViewportSize(phone);
+  await page.goto('/');
+  const menu = page.getByRole('button', { name: 'Menu' });
+
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu).toBeFocused();
+
+  await menu.click();
+  const drawer = page.locator('mat-sidenav');
+  await expect(drawer.getByRole('link', { name: 'Garden walk' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await drawer.getByRole('link', { name: 'Gardens' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Gardens' })).toBeFocused();
+  await expect(drawer.getByRole('link', { name: 'Gardens' })).toBeHidden();
+
+  await page.getByRole('link', { name: 'Garden walk' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Garden walk' })).toBeFocused();
+});
+
+for (const viewport of [phone, { width: 1366, height: 900 }]) {
+  test(`creates a garden and opens the catalog preview from the navigation at ${viewport.width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+
+    let nav = await navigation(page);
+    await nav.getByRole('button', { name: /No garden yet/ }).click();
+    await createGarden(page, page.getByRole('menuitem', { name: 'Create a garden' }), 'Orchard');
+    await expect(page.getByRole('heading', { name: 'Set up a space' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Garden: Orchard' })).toBeVisible();
+
+    nav = await navigation(page);
+    await nav.getByRole('link', { name: 'Internal catalog preview' }).click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Internal catalog preview' }),
+    ).toBeFocused();
+
+    nav = await navigation(page);
+    await nav.getByRole('button', { name: /Orchard/ }).click();
+    await page.getByRole('menuitem', { name: 'Manage gardens' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Gardens' })).toBeVisible();
+    await expect(page.getByRole('listitem').getByText('Orchard')).toBeVisible();
+  });
+}
+
+for (const [language, words] of [
+  ['English', english],
+  ['Français', french],
+] as const) {
+  test(`fits labels at 320 px without horizontal scroll in ${language}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    if (language === 'Français') {
+      await (await navigation(page)).getByRole('radio', { name: 'Français' }).click();
+      await page.keyboard.press('Escape');
+    }
+    await createGarden(
+      page,
+      page.getByRole('button', { name: words.createGarden }),
+      'Potager des Quatre-Saisons',
+      words,
+    );
+    await addSpace(page, 'Serre', words);
+    await addSpace(page, 'Bac à fraises sous le grand cerisier du fond', words);
+    await page.getByRole('button', { name: new RegExp(words.nextSpace) }).click();
+    await expect(spaceName(page)).toHaveText('Serre');
+
+    const bar = page.locator('.bar');
+    await expectLabelsToFit([
+      bar.getByText(words.menu, { exact: true }),
+      bar.getByText(words.walk, { exact: true }),
+      page.locator('.spaces-button .mdc-button__label'),
+      page.locator('.next__label'),
+    ]);
+    await expect(page.locator('.next')).toHaveAccessibleName(
+      `${words.nextSpaceTo}Bac à fraises sous le grand cerisier du fond`,
+    );
+    await expectNoHorizontalScroll(page);
+
+    const drawer = await navigation(page);
+    await expectLabelsToFit(await drawer.locator('.destinations a [matListItemTitle]').all());
+    await expectNoHorizontalScroll(page);
+  });
+}

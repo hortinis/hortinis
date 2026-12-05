@@ -1,192 +1,178 @@
 @use '@angular/material' as mat;
 
-:root {
-  .layout {
-    &.landscape {
-      :host {
-        flex-direction: row;
+:host {
+  display: block;
+  box-sizing: border-box;
+  height: 100dvh;
+  // With viewport-fit=cover the shell keeps clear of notches; the bar and sidenav handle the bottom.
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
 
-        .nav {
-          height: 100%;
-          flex-direction: column;
-          &:not(.nav--web) {
-            padding: 0;
-          }
-        }
-      }
-      &.mobile {
-        :host {
-          .nav {
-            min-width: 90px;
+.shell {
+  height: 100%;
+  background: var(--mat-sys-background);
+}
 
-            .nav__button {
-              width: 100%;
-              min-width: 0;
-            }
-          }
-        }
-      }
-    }
+.side {
+  display: flex;
+  width: min(320px, calc(100% - 56px));
+  border-radius: 0 16px 16px 0;
+  background: var(--hortinis-navigation);
 
-    &:not(.landscape) {
-      :host {
-        flex-direction: column-reverse;
+  ::ng-deep > .mat-drawer-inner-container {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px 12px calc(env(safe-area-inset-bottom) + 12px);
+  }
 
-        .nav {
-          height: auto;
-          padding: 5px;
-        }
-      }
-    }
-    &.mobile {
-      &:not(.landscape) {
-        :host {
-          .nav {
-            display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
-            gap: 5px;
-            padding: 5px;
-          }
-        }
-      }
-      :host {
-        .nav {
-          justify-content: space-around;
-          align-items: stretch;
-          width: initial;
-          .nav__button {
-            border-color: transparent;
-            height: 100%;
-            flex: 1 1 0;
-            padding: 5px 2px;
-            &--active {
-              font-weight: bold;
-            }
-          }
-        }
-        .nav {
-          .nav__button {
-            min-width: 0;
-            flex: 1 1 0;
+  &.mat-drawer-side {
+    width: 288px;
+    border-right: 1px solid var(--mat-sys-outline-variant);
+    border-radius: 0;
 
-            &--active {
-              font-weight: bold;
-            }
-          }
-        }
-      }
-    }
-    &:not(.mobile) {
-      :host {
-        .nav {
-          gap: 10px;
-          padding: 10px;
-          align-items: start;
-          width: 150px;
-          align-items: stretch;
-          .nav__button {
-            justify-content: start;
-            gap: 5px;
-            padding: 5px;
-          }
-        }
-      }
+    @media (max-width: 1099px) {
+      width: 240px;
     }
   }
 }
-:host {
+
+.brand {
   display: flex;
-  height: 100%;
-  width: 100%;
-  justify-content: stretch;
-  align-items: stretch;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 4px 0 12px;
+  font-size: 1.25rem;
+  font-weight: 500;
 
-  .container {
+  img {
+    border-radius: 8px;
+  }
+
+  &__name {
     flex: 1;
-    min-width: 0;
+  }
+}
+
+hortinis-garden-switcher {
+  display: block;
+  margin: 4px 0 12px;
+}
+
+.destinations {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+
+  @include mat.list-overrides(
+    (
+      list-item-container-shape: 28px,
+      list-item-one-line-container-height: 56px,
+      list-item-label-text-color: var(--mat-sys-on-surface-variant),
+      list-item-leading-icon-color: var(--mat-sys-on-surface-variant),
+      list-item-label-text-weight: 500,
+      list-item-label-text-size: 0.875rem,
+    )
+  );
+
+  .mdc-list-item--activated {
+    background: var(--hortinis-selection);
+
+    @include mat.list-overrides(
+      (
+        list-item-label-text-color: var(--mat-sys-on-primary-container),
+        list-item-leading-icon-color: var(--mat-sys-on-primary-container),
+        list-item-label-text-weight: 700,
+      )
+    );
   }
 
-  .language-control {
+  [matListItemTitle] {
+    white-space: normal;
+  }
+}
+
+hortinis-language-select {
+  @include mat.button-toggle-overrides(
+    (
+      height: 48px,
+      shape: 24px,
+      selected-state-background-color: var(--hortinis-selection),
+      selected-state-text-color: var(--mat-sys-on-primary-container),
+      divider-color: var(--mat-sys-outline),
+    )
+  );
+}
+
+.separator {
+  flex: none;
+  height: 1px;
+  margin: auto 16px 12px;
+  background: var(--mat-sys-outline-variant);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+
+  @media (min-width: 760px) {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+.bar {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  min-height: 80px;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  background: var(--hortinis-navigation);
+
+  &__item {
     display: flex;
-    justify-content: flex-end;
-    padding: 0.5rem 1rem;
-  }
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--mat-sys-on-surface-variant);
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1rem;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
 
-  .nav {
-    &__brand {
-      &__icon {
-        object-fit: contain;
-        position: relative !important;
-      }
-      position: relative;
-      display: grid;
-      grid-template-columns: auto auto;
-      grid-template-rows: 50px;
-      align-items: center;
-    }
-    &__button {
-      display: flex;
-      &--mobile {
-        flex-direction: column;
-        align-items: stretch;
-        font-size: 0.75rem;
-        line-height: 1.25;
-        text-align: center;
-        white-space: normal;
-        overflow-wrap: anywhere;
+    &--active {
+      color: var(--mat-sys-on-surface);
+      font-weight: 700;
 
-        .nav__button__icon {
-          align-self: center;
-        }
-      }
-      &:not(.nav__button--active) {
-        border-color: transparent;
-      }
-      @include mat.button-overrides(
-        (
-          text-container-shape: 5px,
-          outlined-container-shape: 5px,
-        )
-      );
-
-      &__icon {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 24px;
-        height: 24px;
-        min-height: 0;
-        line-height: 1;
-        margin: 0;
-      }
-      &--active {
-        border: 1px solid;
-        @include mat.toolbar-overrides(
-          (
-            container-text-color: var(--mat-sys-on-surface-variant, purple),
-          )
-        );
+      .bar__pill {
+        background: var(--hortinis-selection);
+        color: var(--mat-sys-on-primary-container);
       }
     }
   }
 
-  .nav__button {
-    @include mat.button-overrides(
-      (
-        outlined-label-text-color: var(--mat-sys-on-surface-variant),
-        outlined-outline-color: transparent,
-      )
-    );
-  }
-
-  .nav__button--active {
-    background: var(--mat-sys-primary-container);
-
-    @include mat.button-overrides(
-      (
-        outlined-label-text-color: var(--mat-sys-on-primary-container),
-        outlined-outline-color: transparent,
-      )
-    );
+  &__pill {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 32px;
+    border-radius: 16px;
   }
 }

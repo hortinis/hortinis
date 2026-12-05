@@ -12,7 +12,9 @@
           "/index.html",
           "/manifest.webmanifest",
           "/*.css",
-          "/*.js"
+          "/*.js",
+          "/icons/icon-192x192.png",
+          "/icons/navigation/*.svg"
         ]
       }
     },

@@ -41,8 +41,7 @@ test('switches the interface and a selected catalog subject offline', async ({ p
   await expect(display).toBeVisible();
   await waitForOfflineShell(page);
   await context.setOffline(true);
-  const language = page.getByLabel('Language');
-  await language.selectOption('fr');
+  await page.getByRole('radio', { name: 'Français' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
   await expect(page.getByRole('heading', { name: 'Aperçu interne du catalogue' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'French fixture plant' })).toBeVisible();
@@ -55,11 +54,11 @@ test('switches the interface and a selected catalog subject offline', async ({ p
     'en',
   );
   await page.reload();
-  await expect(page.getByLabel('Langue')).toHaveValue('fr');
+  await expect(page.getByRole('radio', { name: 'Français' })).toBeChecked();
   await expect(page.getByRole('heading', { name: 'Aperçu interne du catalogue' })).toBeVisible();
   await subject.selectOption('plant');
   await expect(display).toContainText('French display text');
-  await page.getByLabel('Langue').selectOption('en');
+  await page.getByRole('radio', { name: 'English' }).click();
   await expect(subject).toHaveValue('plant');
   await expect(display).toContainText('English display text');
 });
@@ -94,11 +93,11 @@ test('displays the curator-approved bilingual catalog in both languages offline'
   const selected = await subject.inputValue();
   await waitForOfflineShell(page);
   await context.setOffline(true);
-  await page.getByLabel('Language').selectOption('fr');
+  await page.getByRole('radio', { name: 'Français' }).click();
   await expect(subject).toHaveValue(selected);
   await expect(page.getByRole('heading', { name: 'Fraisier cultivé' })).toBeVisible();
   await expect(displayedValues.filter({ hasText: 'Gel de courte durée' }).first()).toBeVisible();
-  await page.getByLabel('Langue').selectOption('en');
+  await page.getByRole('radio', { name: 'English' }).click();
 
   await importFixture(page, '2.0.0');
   const response = await page.reload();
@@ -262,7 +261,7 @@ test('verifies and displays the 2026.11.26 discovery release and image pack offl
     }
   }
   await subject.selectOption(lettuce);
-  await page.getByLabel('Language').selectOption('fr');
+  await page.getByRole('radio', { name: 'Français' }).click();
   await expect(
     page.getByText('Sujet photographié (libellé propre à la révision)').first(),
   ).toBeVisible();
@@ -452,7 +451,7 @@ test('reads the 2026.11.28 growing guidance review beside the admitted catalog',
   await context.setOffline(true);
   const response = await page.reload();
   expect(response?.fromServiceWorker()).toBe(true);
-  await page.getByLabel('Language').selectOption('fr');
+  await page.getByRole('radio', { name: 'Français' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
 
   const frenchReview = page.getByRole('region', {

@@ -1,11 +1,11 @@
-<h1>{{ language.text('gardens') }}</h1>
+<h1 tabindex="-1">{{ language.text('gardens') }}</h1>
 
 @if (gardens.isLoading()) {
   <p>{{ language.text('gardensLoading') }}</p>
 } @else if (gardens.error()) {
   <p>{{ language.text('gardensFailed') }}</p>
 } @else {
-  <ul>
+  <ul class="gardens">
     @for (garden of gardens.value(); track garden.id) {
       <li>
         <span>{{ garden.name }}</span>
@@ -32,4 +32,7 @@
   <p role="alert">{{ language.text('gardenDeletionFailed') }}</p>
 }
 
-<button (click)="createGarden()">{{ language.text('createNewGarden') }}</button>
+<button matButton="outlined" type="button" (click)="createGarden()">
+  <mat-icon svgIcon="hortinis:plus" />
+  {{ language.text('createGarden') }}
+</button>

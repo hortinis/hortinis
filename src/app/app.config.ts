@@ -6,7 +6,7 @@ import {
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { AppLanguage } from './localization/app-language';
 import { routes } from './app.routes';
 import { provideServiceWorker } from '@angular/service-worker';
@@ -15,11 +15,30 @@ import { AppOverlayContainer } from './overlay/app-overlay-container';
 import { MatIconRegistry } from '@angular/material/icon';
 import { DomSanitizer } from '@angular/platform-browser';
 
+/** Local icons in `public/icons/navigation/`, prefetched by the service worker for offline use. */
+const navigationIcons = [
+  'bed',
+  'book',
+  'check',
+  'chevron',
+  'close',
+  'error',
+  'gardens',
+  'globe',
+  'list',
+  'menu',
+  'next',
+  'plus',
+  'retry',
+  'tune',
+  'walk',
+];
+
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(),
-    provideRouter(routes),
+    provideRouter(routes, withComponentInputBinding()),
     { provide: OverlayContainer, useClass: AppOverlayContainer },
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
@@ -30,7 +49,7 @@ export const appConfig: ApplicationConfig = {
       const registry = inject(MatIconRegistry);
       const sanitizer = inject(DomSanitizer);
 
-      for (const name of ['home', 'garden', 'schedule', 'diary', 'note']) {
+      for (const name of navigationIcons) {
         registry.addSvgIconInNamespace(
           'hortinis',
           name,

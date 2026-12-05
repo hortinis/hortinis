@@ -1,0 +1,51 @@
+@if (look() === 'card') {
+  <button
+    class="card"
+    type="button"
+    [matMenuTriggerFor]="menu"
+    #cardTrigger="matMenuTrigger"
+    [class.open]="cardTrigger.menuOpen">
+    <mat-icon svgIcon="hortinis:walk" />
+    <span class="text">
+      <span class="label">{{ language.text('garden') }}</span>
+      @if (current(); as garden) {
+        <span class="name">{{ garden.name }}</span>
+      } @else {
+        <span class="name none">{{ language.text('noGardenYet') }}</span>
+      }
+    </span>
+    <mat-icon class="chevron" svgIcon="hortinis:chevron" />
+  </button>
+} @else if (current(); as garden) {
+  <button
+    class="inline"
+    type="button"
+    [matMenuTriggerFor]="menu"
+    #inlineTrigger="matMenuTrigger"
+    [class.open]="inlineTrigger.menuOpen"
+    [attr.aria-label]="language.text('gardenNamed', { name: garden.name })">
+    <span class="name">{{ garden.name }}</span>
+    <mat-icon class="chevron" svgIcon="hortinis:chevron" />
+  </button>
+}
+
+<mat-menu #menu="matMenu" class="hortinis-garden-menu">
+  @if (others().length) {
+    <div class="heading" aria-hidden="true">{{ language.text('switchTo') }}</div>
+    @for (garden of others(); track garden.id) {
+      <button mat-menu-item type="button" (click)="selectGarden.emit(garden)">
+        <mat-icon svgIcon="hortinis:walk" />
+        <span>{{ garden.name }}</span>
+      </button>
+    }
+    <mat-divider />
+  }
+  <button mat-menu-item type="button" (click)="createGarden.emit()">
+    <mat-icon svgIcon="hortinis:plus" />
+    <span>{{ language.text('createGarden') }}</span>
+  </button>
+  <button mat-menu-item type="button" (click)="manageGardens.emit()">
+    <mat-icon svgIcon="hortinis:tune" />
+    <span>{{ language.text('manageGardens') }}</span>
+  </button>
+</mat-menu>

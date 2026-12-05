@@ -1,24 +1,153 @@
-import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { Layout } from './layout';
-import { provideRouter } from '@angular/router';
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { CurrentGarden } from '../features/garden/current-garden';
+import { Device } from '../utils/device';
+import { Layout } from './layout';
+
+@Component({ template: '<h1>Page</h1>' })
+class Page {}
 
 describe('Layout', () => {
-  let component: Layout;
-  let fixture: ComponentFixture<Layout>;
+  let harness: RouterTestingHarness;
+  const wide = signal(false);
+
+  const root = () => harness.routeNativeElement!.ownerDocument.body;
+  const query = <T extends Element = HTMLElement>(selector: string) =>
+    root().querySelector<T & Element>(selector);
+  const queryAll = (selector: string) => Array.from(root().querySelectorAll<HTMLElement>(selector));
+  const text = (element: Element | null | undefined) => element?.textContent?.trim() ?? '';
+  const sidenav = () => query('mat-sidenav')!;
+  const menuButton = () => query<HTMLButtonElement>('.bar button')!;
+
+  async function stable(): Promise<void> {
+    for (let index = 0; index < 3; index++) {
+      await harness.fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+  }
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [Layout, MatIconTestingModule],
-      providers: [provideRouter([])],
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(Layout);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
+    wide.set(false);
+    TestBed.configureTestingModule({
+      imports: [MatIconTestingModule],
+      providers: [
+        {
+          provide: CurrentGarden,
+          useValue: { gardens: { value: () => [] }, current: () => null },
+        },
+        { provide: Device, useValue: { wide } },
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+        provideRouter([
+          {
+            path: '',
+            component: Layout,
+            children: [
+              { path: 'walk', component: Page },
+              { path: 'walk/:gardenId', component: Page },
+              { path: 'gardens', component: Page },
+              { path: 'catalog-preview', component: Page },
+            ],
+          },
+        ]),
+      ],
+    });
+    harness = await RouterTestingHarness.create('/walk');
+    await stable();
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  afterEach(() => {
+    harness.fixture.destroy();
+  });
+
+  it('shows the same destinations in the drawer and the sidebar and marks the current page', async () => {
+    const labels = () => queryAll('.destinations a').map(text);
+    const current = () => queryAll('[aria-current="page"]').map(text);
+
+    expect(labels()).toEqual(['Garden walk', 'Gardens', 'Internal catalog preview']);
+    expect(queryAll('.bar > *').map(text)).toEqual(['Menu', 'Garden walk']);
+    expect(current()).toEqual(['Garden walk', 'Garden walk']);
+
+    wide.set(true);
+    await harness.navigateByUrl('/gardens');
+    await stable();
+
+    expect(labels()).toEqual(['Garden walk', 'Gardens', 'Internal catalog preview']);
+    expect(query('.bar')).toBeNull();
+    expect(query('.close')).toBeNull();
+    expect(current()).toEqual(['Gardens']);
+  });
+
+  it('keeps Garden walk current on walk URLs with a garden', async () => {
+    await harness.navigateByUrl('/walk/some-garden');
+    await stable();
+
+    expect(query('.bar a')?.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('opens the drawer from Menu and returns focus to Menu on Escape', async () => {
+    menuButton().focus();
+    menuButton().click();
+    await stable();
+
+    expect(sidenav().classList).toContain('mat-drawer-opened');
+    expect(menuButton().getAttribute('aria-expanded')).toBe('true');
+    expect(sidenav().getAttribute('role')).toBe('dialog');
+
+    sidenav().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+    );
+    await stable();
+
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+    expect(menuButton().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(menuButton());
+  });
+
+  it('closes the drawer with Close', async () => {
+    menuButton().focus();
+    menuButton().click();
+    await stable();
+    query<HTMLButtonElement>('.close')!.click();
+    await stable();
+
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+    expect(document.activeElement).toBe(menuButton());
+  });
+
+  it('closes the drawer on a destination and focuses the page heading', async () => {
+    menuButton().focus();
+    menuButton().click();
+    await stable();
+    queryAll('.destinations a')[1]!.click();
+    await stable();
+
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+    expect(document.activeElement).toBe(query('main h1'));
+    expect(query('main h1')?.tabIndex).toBe(-1);
+  });
+
+  it('leaves a usable sidebar when widened with the drawer open', async () => {
+    menuButton().focus();
+    menuButton().click();
+    await stable();
+    query<HTMLButtonElement>('.close')!.focus();
+
+    wide.set(true);
+    await stable();
+
+    expect(sidenav().classList).toContain('mat-drawer-side');
+    expect(sidenav().getAttribute('role')).toBeNull();
+    expect(query('.mat-drawer-backdrop.mat-drawer-shown')).toBeNull();
+    expect(document.activeElement).toBe(query('.destinations [aria-current="page"]'));
+
+    wide.set(false);
+    await stable();
+
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+    expect(document.activeElement).toBe(menuButton());
   });
 });

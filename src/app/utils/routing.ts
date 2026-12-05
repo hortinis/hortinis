@@ -1,61 +1,25 @@
-import { computed, inject, Service } from '@angular/core';
+import { type Router } from '@angular/router';
 import type { MessageKey } from '../localization/messages.en';
-import { Device } from './device';
 
-export type MainRoute = {
-  label: MessageKey;
-  icon: string;
-  badge?: {
-    value: string;
-  };
-} & (
-  | {
-      route: false;
-      click: () => void;
-    }
-  | { route: true; routerLink: string }
-);
+/** A page reachable from the phone drawer and the desktop sidebar. */
+export interface Destination {
+  readonly path: string;
+  readonly label: MessageKey;
+  readonly icon: string;
+}
 
-@Service()
-export class Routing {
-  private readonly device = inject(Device);
+/** The single destination list that feeds both shells, in display order. */
+export const destinations: readonly Destination[] = [
+  { path: '/walk', label: 'gardenWalk', icon: 'hortinis:walk' },
+  { path: '/gardens', label: 'gardens', icon: 'hortinis:gardens' },
+  { path: '/catalog-preview', label: 'catalogPreview', icon: 'hortinis:book' },
+];
 
-  private readonly mainRoutes: readonly MainRoute[] = [
-    {
-      icon: 'hortinis:home',
-      label: 'home',
-      route: true,
-      routerLink: 'home',
-    },
-    {
-      icon: 'hortinis:garden',
-      label: 'garden',
-      route: true,
-      routerLink: 'garden',
-    },
-    {
-      icon: 'hortinis:note',
-      label: 'recordNote',
-      route: false,
-      // Recording a note arrives with Garden walk activity history.
-      click: () => undefined,
-    },
-    {
-      icon: 'hortinis:schedule',
-      label: 'schedule',
-      route: true,
-      routerLink: 'schedule',
-    },
-    {
-      icon: 'hortinis:diary',
-      label: 'diary',
-      route: true,
-      routerLink: 'diary',
-    },
-  ];
+/** Navigation `info` for a route change that moves focus itself instead of to the page heading. */
+export const keepFocusInfo = { keepFocus: true } as const;
 
-  /** The navigation entries for the current device. The layout marks the current page. */
-  public readonly routes = computed(() =>
-    this.mainRoutes.filter((r) => r.route || this.device.mobile()),
-  );
+/** Whether the navigation in progress was started with `keepFocusInfo`. */
+export function keepsFocus(router: Router): boolean {
+  const info = router.currentNavigation()?.extras.info;
+  return typeof info === 'object' && info !== null && 'keepFocus' in info;
 }

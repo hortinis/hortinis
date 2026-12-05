@@ -1,20 +1,20 @@
-import { BreakpointObserver, Breakpoints, type BreakpointState } from '@angular/cdk/layout';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { inject, Service } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { map, type OperatorFunction } from 'rxjs';
+import { map } from 'rxjs';
+
+/** The width from which the desktop shell replaces the phone shell. */
+export const wideQuery = '(min-width: 760px)';
 
 @Service()
 export class Device {
-  private readonly bp = inject(BreakpointObserver);
-  private matches: OperatorFunction<BreakpointState, boolean> = map((state) => state.matches);
+  private readonly breakpoints = inject(BreakpointObserver);
 
-  public readonly mobile = toSignal(
-    this.bp.observe([Breakpoints.Handset, Breakpoints.Tablet]).pipe(this.matches),
-  );
-  public readonly handset = toSignal(this.bp.observe([Breakpoints.Handset]).pipe(this.matches));
-  public readonly landscape = toSignal(
-    this.bp
-      .observe([Breakpoints.Web, Breakpoints.HandsetLandscape, Breakpoints.TabletLandscape])
-      .pipe(this.matches),
+  /** Whether the viewport is at least 760 CSS px wide: the desktop shell applies. */
+  readonly wide = toSignal(
+    this.breakpoints.observe(wideQuery).pipe(map(({ matches }) => matches)),
+    {
+      initialValue: this.breakpoints.isMatched(wideQuery),
+    },
   );
 }
