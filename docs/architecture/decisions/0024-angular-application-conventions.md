@@ -26,6 +26,9 @@ grows.
   events, and is converted at once with `firstValueFrom` or `toSignal`. Subjects are not used
   as stores.
 - `effect()` only synchronizes with something outside Angular, such as the document language.
+  One exception: an effect may navigate the router to correct a URL that live data has made
+  stale, as the Garden walk does when another tab adds a space or deletes the garden it shows.
+  Reacting to live-list changes needs an effect, and the alternatives only hide one.
   Derived values use `computed` or `linkedSignal`.
 
 ### Reads and writes

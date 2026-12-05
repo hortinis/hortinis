@@ -11,6 +11,7 @@ import { SpacePersistence } from '../../persistence/features/space-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { CLOCK, fixedClock } from '../../utils/clock';
 import { Device } from '../../utils/device';
+import { keepFocusInfo } from '../../utils/routing';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type Garden } from '../garden';
 import { CreateGardenHandler } from '../garden/create-garden/create-garden-handler';
@@ -314,6 +315,77 @@ describe('Walk', () => {
     expect(url()).toBe('/walk');
   });
 
+  it('stays in the URL garden when another tab switched the current garden', async () => {
+    const orchard = await gardens.createGarden({ name: 'Orchard' });
+    const balcony = await gardens.createGarden({ name: 'Balcony pots' });
+    await open(`/walk/${orchard.id}`);
+    await until(() => text('.empty h2') === 'Set up a space', 'no-spaces state');
+
+    // Another tab adds a space here, then switches to the other garden.
+    await spaces.setCurrentGarden(balcony.id);
+    const row = await space(orchard, 'Apple row');
+
+    await until(() => text('.space__name') === 'Apple row', 'added space opened');
+    expect(url()).toBe(`/walk/${orchard.id}/${row.id}`);
+  });
+
+  it('drops query parameters added to the current walk URL', async () => {
+    const garden = await gardens.createGarden({ name: 'Orchard' });
+    await open(`/walk/${garden.id}`);
+    await until(() => text('.empty h2') === 'Set up a space', 'no-spaces state');
+
+    await open(`/walk/${garden.id}?spaceId=abc`);
+
+    await until(() => url() === `/walk/${garden.id}`, 'query parameters dropped');
+    expect(text('.empty h2')).toBe('Set up a space');
+  });
+
+  it('drops matrix parameters that look like walk IDs', async () => {
+    const garden = await gardens.createGarden({ name: 'Riverside allotment' });
+    const greenhouse = await space(garden, 'Greenhouse');
+    const bed = await space(garden, 'Raised bed 2');
+    await open(`/walk/${garden.id}/${greenhouse.id};spaceId=${bed.id}`);
+
+    await until(() => text('.space__name') === 'Greenhouse', 'URL space shown');
+    expect(url()).toBe(`/walk/${garden.id}/${greenhouse.id}`);
+  });
+
+  it('moves focus to a chosen space only after navigating to it', async () => {
+    const garden = await gardens.createGarden({ name: 'Riverside allotment' });
+    const greenhouse = await space(garden, 'Greenhouse');
+    const bed = await space(garden, 'Raised bed 2');
+    const spiral = await space(garden, 'Herb spiral');
+    await open(`/walk/${garden.id}/${greenhouse.id}`);
+    await until(() => text('.space__name') === 'Greenhouse', 'first space');
+    const name = () => body().querySelector('.space__name');
+
+    // Choosing the space already shown focuses it at once and leaves nothing pending.
+    button('Spaces')!.click();
+    await until(() => body().querySelector('hortinis-space-chooser') !== null, 'sheet open');
+    body().querySelector<HTMLButtonElement>('hortinis-space-chooser [aria-current]')!.click();
+    await until(() => document.activeElement === name(), 'current space focused');
+
+    // A navigation that does not happen leaves nothing pending either.
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValueOnce(false);
+    body().querySelector<HTMLButtonElement>('.next')!.click();
+    await harness.fixture.whenStable();
+    (document.activeElement as HTMLElement | null)?.blur();
+
+    // Later navigations that keep focus, such as the stale-URL correction, must not pick it up.
+    const keepFocus = async (spaceId: string) =>
+      TestBed.inject(Router).navigate(['/walk', garden.id, spaceId], { info: keepFocusInfo });
+    await keepFocus(spiral.id);
+    await until(() => text('.space__name') === 'Herb spiral', 'third space');
+    await keepFocus(bed.id);
+    await until(() => text('.space__name') === 'Raised bed 2', 'second space');
+    await harness.fixture.whenStable();
+    expect(document.activeElement).not.toBe(name());
+    await keepFocus(greenhouse.id);
+    await until(() => text('.space__name') === 'Greenhouse', 'first space again');
+    await harness.fixture.whenStable();
+    expect(document.activeElement).not.toBe(name());
+  });
+
   it('ignores query parameters that look like walk IDs', async () => {
     const garden = await gardens.createGarden({ name: 'Orchard' });
     await open(`/walk/${garden.id}?spaceId=abc&gardenId=xyz`);
@@ -337,9 +409,9 @@ describe('Walk', () => {
     });
     await open('/walk');
 
-    await until(() => text('.empty h2') === 'Could not load the spaces.', 'error state');
+    await until(() => text('.empty h2') === 'Could not load gardens.', 'error state');
     expect(url()).toBe('/walk');
-    expect(text('mat-sidenav hortinis-garden-switcher .name')).toBe('No garden yet');
+    expect(body().querySelector('mat-sidenav hortinis-garden-switcher')).toBeNull();
 
     failing = false;
     button('Try again')!.click();

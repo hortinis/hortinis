@@ -86,15 +86,19 @@ describe('AddSpace', () => {
     expect(await spaceNames()).toEqual(['Raised bed 2']);
   });
 
-  it('shows an alert when the garden is no longer available', async () => {
+  it('tells the gardener the garden is gone and offers only Close', async () => {
     await TestBed.inject(GardenService).deleteGarden(garden.id);
     await type('Cold frame');
     submit().click();
     await stable();
 
-    expect(alert()).toBe('Could not add the space. Try again.');
-    expect(input().value).toBe('Cold frame');
-    expect(submit().disabled).toBe(false);
+    expect(alert()).toBe('This garden is no longer available.');
+    expect(pane().querySelector('button[type="submit"]')).toBeNull();
+    const buttons = Array.from(pane().querySelectorAll('mat-dialog-actions button'));
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Close']);
+
+    (buttons[0] as HTMLButtonElement).click();
+    await expect(closed).resolves.toBeUndefined();
   });
 
   it('shows an alert when saving fails unexpectedly', async () => {

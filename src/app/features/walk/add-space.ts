@@ -41,6 +41,8 @@ export class AddSpace {
   private readonly nameInput = viewChild.required<ElementRef<HTMLInputElement>>('nameInput');
 
   protected readonly failed = signal(false);
+  /** The garden was deleted or disabled: adding cannot succeed, so only Close remains. */
+  protected readonly gardenGone = signal(false);
 
   private readonly model = signal({ name: '' });
   protected readonly spaceForm = form(this.model, {
@@ -56,7 +58,7 @@ export class AddSpace {
             return undefined;
           }
           if (result.failure === 'garden-unavailable') {
-            this.failed.set(true);
+            this.gardenGone.set(true);
             return undefined;
           }
           this.nameInput().nativeElement.focus();

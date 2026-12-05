@@ -4,7 +4,9 @@ import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { type Garden } from '../features/garden';
 import { CurrentGarden } from '../features/garden/current-garden';
+import { type HortinisUuid } from '../utils/uuid-v7';
 import { Device } from '../utils/device';
 import { Layout } from './layout';
 
@@ -14,6 +16,7 @@ class Page {}
 describe('Layout', () => {
   let harness: RouterTestingHarness;
   const wide = signal(false);
+  let gardenList: Garden[] = [];
 
   const root = () => harness.routeNativeElement!.ownerDocument.body;
   const query = <T extends Element = HTMLElement>(selector: string) =>
@@ -32,12 +35,17 @@ describe('Layout', () => {
 
   beforeEach(async () => {
     wide.set(false);
+    gardenList = [];
     TestBed.configureTestingModule({
       imports: [MatIconTestingModule],
       providers: [
         {
           provide: CurrentGarden,
-          useValue: { list: () => [], current: () => null },
+          useValue: {
+            list: () => gardenList,
+            current: () => gardenList[1] ?? null,
+            failed: () => false,
+          },
         },
         { provide: Device, useValue: { wide } },
         { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
@@ -79,6 +87,22 @@ describe('Layout', () => {
     expect(query('.bar')).toBeNull();
     expect(query('.close')).toBeNull();
     expect(current()).toEqual(['Gardens']);
+  });
+
+  it('names the walk URL garden in the switcher and the stored garden elsewhere', async () => {
+    gardenList = [
+      { id: 'g1' as HortinisUuid, name: 'Riverside allotment', enabled: true },
+      { id: 'g2' as HortinisUuid, name: 'Balcony pots', enabled: true },
+    ];
+    const shown = () => text(query('mat-sidenav hortinis-garden-switcher .name'));
+
+    await harness.navigateByUrl('/walk/g1');
+    await stable();
+    expect(shown()).toBe('Riverside allotment');
+
+    await harness.navigateByUrl('/gardens');
+    await stable();
+    expect(shown()).toBe('Balcony pots');
   });
 
   it('keeps Garden walk current on walk URLs with a garden', async () => {

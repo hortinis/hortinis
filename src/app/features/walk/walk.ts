@@ -88,9 +88,8 @@ export class Walk {
   );
   protected readonly next = computed(() => nextStop(this.spaces() ?? [], this.spaceId() ?? null));
 
-  private readonly failed = computed(
-    () => !!this.currentGarden.gardens.error() || !!this.spacesResource.error(),
-  );
+  protected readonly gardensFailed = this.currentGarden.failed;
+  private readonly failed = computed(() => this.gardensFailed() || !!this.spacesResource.error());
   private readonly loaded = computed(
     () =>
       !this.failed() &&
@@ -144,7 +143,7 @@ export class Walk {
   private focusPending: HortinisUuid | null = null;
 
   constructor() {
-    // Syncs the router with live data that changed under the current URL.
+    // Syncs the router with live data that changed under the current URL (ADR-0024 exception).
     effect(() => {
       if (this.urlIsStale()) {
         void this.correctUrl();
@@ -161,10 +160,16 @@ export class Walk {
     });
   }
 
-  /** Replaces a stale URL with the one the stored choices and fallbacks give now. */
+  /**
+   * Replaces a stale URL. The walk stays in the URL's garden while it is enabled, and falls back
+   * to the stored current garden only once that garden is gone.
+   */
   private async correctUrl(): Promise<void> {
+    const gardenId = this.gardenId();
+    const keptGarden =
+      gardenId && this.gardens()?.some(({ id }) => id === gardenId) ? gardenId : null;
     try {
-      const target = await this.walkNavigation.resolve(null, null);
+      const target = await this.walkNavigation.resolve(keptGarden, null);
       await this.router.navigate(target, { replaceUrl: true, info: keepFocusInfo });
     } catch {
       // The live reads show a storage failure with Try again.
@@ -178,7 +183,13 @@ export class Walk {
       return;
     }
     this.focusPending = space.id;
-    await this.router.navigate(['/walk', space.gardenId, space.id], { info: keepFocusInfo });
+    const navigated = await this.router.navigate(['/walk', space.gardenId, space.id], {
+      info: keepFocusInfo,
+    });
+    // A cancelled, superseded or redirected navigation must not move focus later on.
+    if (!navigated || this.spaceId() !== space.id) {
+      this.focusPending = null;
+    }
   }
 
   protected async chooseFromList(change: MatSelectionListChange): Promise<void> {

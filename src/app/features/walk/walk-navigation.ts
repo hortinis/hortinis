@@ -45,22 +45,25 @@ export class WalkNavigation {
 
 /**
  * Lets a walk URL through when it is the resolved one, otherwise redirects to that URL. Query
- * parameters are dropped, so they cannot reach the walk's `gardenId` and `spaceId` inputs. If
- * IndexedDB fails, the walk still opens and its live reads show the error with Try again.
+ * and matrix parameters are dropped, so they cannot reach the walk's `gardenId` and `spaceId`
+ * inputs; the walk route re-runs this guard when only query parameters change. If IndexedDB
+ * fails, the walk still opens and its live reads show the error with Try again.
  */
 export const walkGuard: CanActivateFn = async (route) => {
   const router = inject(Router);
-  const gardenId = route.paramMap.get('gardenId');
-  const spaceId = route.paramMap.get('spaceId');
+  // IDs come from the path segments only; matrix parameters could override route params.
+  const [, gardenId = null, spaceId = null] = route.url.map(({ path }) => path);
   let resolved: string[];
   try {
     resolved = await inject(WalkNavigation).resolve(gardenId, spaceId);
   } catch {
     return true;
   }
-  const requested = ['/walk', gardenId, spaceId].filter((part) => part !== null);
-  const matches =
-    resolved.join('/') === requested.join('/') && route.queryParamMap.keys.length === 0;
+  const requested = '/' + route.url.map(({ path }) => path).join('/');
+  const extraParameters =
+    route.queryParamMap.keys.length > 0 ||
+    route.url.some(({ parameters }) => Object.keys(parameters).length > 0);
+  const matches = resolved.join('/') === requested && !extraParameters;
   return matches ? true : router.createUrlTree(resolved);
 };
 

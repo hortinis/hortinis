@@ -1,6 +1,7 @@
 import {
   afterRenderEffect,
   Component,
+  computed,
   DOCUMENT,
   ElementRef,
   inject,
@@ -74,9 +75,27 @@ export class Layout {
   private readonly navigationEnd = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
-      map((event, index) => ({ first: index === 0, keepFocus: keepsFocus(this.router) })),
+      map((event, index) => ({
+        first: index === 0,
+        keepFocus: keepsFocus(this.router),
+        url: event.urlAfterRedirects,
+      })),
     ),
   );
+
+  /**
+   * The garden the switcher shows. On a walk page it is the garden in the URL, like the walk
+   * beside it; elsewhere it is the stored current garden, which every tab shares.
+   */
+  protected readonly shownGarden = computed(() => {
+    const url = this.navigationEnd()?.url ?? this.router.url;
+    const [walk, gardenId] = this.router.parseUrl(url).root.children['primary']?.segments ?? [];
+    const walkGarden =
+      walk?.path === 'walk'
+        ? this.currentGarden.list()?.find(({ id }) => id === gardenId?.path)
+        : undefined;
+    return walkGarden ?? this.currentGarden.current();
+  });
 
   constructor() {
     // Move focus to the page heading after each route change except the first load.

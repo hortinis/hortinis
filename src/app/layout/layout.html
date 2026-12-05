@@ -17,12 +17,15 @@
         </button>
       }
     </div>
-    <hortinis-garden-switcher
-      [gardens]="currentGarden.list() ?? []"
-      [current]="currentGarden.current()"
-      (selectGarden)="selectGarden($event)"
-      (createGarden)="createGarden()"
-      (manageGardens)="manageGardens()" />
+    <!-- After a failed read the switcher is hidden rather than claiming there is no garden. -->
+    @if (!currentGarden.failed()) {
+      <hortinis-garden-switcher
+        [gardens]="currentGarden.list() ?? []"
+        [current]="shownGarden()"
+        (selectGarden)="selectGarden($event)"
+        (createGarden)="createGarden()"
+        (manageGardens)="manageGardens()" />
+    }
     <nav [attr.aria-label]="language.text('mainNavigation')">
       <mat-nav-list class="destinations">
         @for (destination of destinations; track destination.path) {

@@ -10,7 +10,12 @@ export const routes: Routes = [
     component: Layout,
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'walk' },
-      { matcher: walkMatcher, canActivate: [walkGuard], loadComponent: walk },
+      {
+        matcher: walkMatcher,
+        canActivate: [walkGuard],
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+        loadComponent: walk,
+      },
       {
         path: 'gardens',
         loadComponent: async () => import('./features/garden/garden').then(({ Garden }) => Garden),

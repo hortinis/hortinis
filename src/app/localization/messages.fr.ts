@@ -25,6 +25,7 @@ export const french: Record<MessageKey, string> = {
   spaceNameBlank: 'Saisissez un nom pour l’espace.',
   spaceNameTaken: 'Un espace porte déjà ce nom.',
   spaceCreationFailed: 'Impossible d’ajouter l’espace. Réessayez.',
+  gardenUnavailable: 'Ce jardin n’est plus disponible.',
   add: 'Ajouter',
   adding: 'Ajout…',
   setUpSpace: 'Créez votre premier espace',

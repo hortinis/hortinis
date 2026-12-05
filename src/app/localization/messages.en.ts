@@ -23,6 +23,7 @@ export const english = {
   spaceNameBlank: 'Enter a space name.',
   spaceNameTaken: 'A space with this name already exists.',
   spaceCreationFailed: 'Could not add the space. Try again.',
+  gardenUnavailable: 'This garden is no longer available.',
   add: 'Add',
   adding: 'Adding…',
   setUpSpace: 'Set up a space',
