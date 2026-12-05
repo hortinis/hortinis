@@ -36,6 +36,7 @@ export const english = {
     'A garden holds your growing spaces. Everything stays on this device and works offline.',
   spacesLoading: 'Loading spaces…',
   spacesFailed: 'Could not load the spaces.',
+  walkFailed: 'Could not open this garden walk.',
   tryAgain: 'Try again',
   gardens: 'Gardens',
   gardensLoading: 'Loading gardens…',

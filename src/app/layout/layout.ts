@@ -1,10 +1,12 @@
 import {
+  afterNextRender,
   afterRenderEffect,
   Component,
   computed,
   DOCUMENT,
   ElementRef,
   inject,
+  Injector,
   linkedSignal,
   untracked,
   viewChild,
@@ -61,6 +63,7 @@ export class Layout {
   private readonly createGardenHandler = inject(CreateGardenHandler);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
 
   /** Whether the phone drawer is open; crossing 760 px closes it. The sidebar is always open. */
   protected readonly drawerOpen = linkedSignal({
@@ -104,11 +107,7 @@ export class Layout {
       if (!navigation || navigation.first || navigation.keepFocus) {
         return;
       }
-      const heading = this.document.querySelector<HTMLElement>('main h1');
-      if (heading) {
-        heading.tabIndex = -1;
-        heading.focus();
-      }
+      this.focusHeading();
     });
 
     // Crossing 760 px removes the controls of the other shell. Focus left on one of them moves
@@ -142,13 +141,30 @@ export class Layout {
     await this.router.navigate(['/walk', garden.id]);
   }
 
-  /** Creates a garden and opens its walk, which makes it the current garden. */
+  /**
+   * Creates a garden and opens its walk, which makes it the current garden. On "Create your first
+   * garden" (`/walk`) the walk's own stale-URL correction opens the new garden and replaces the
+   * entry, so the layout only moves focus to the page heading once the drawer has closed.
+   */
   protected async createGarden(): Promise<void> {
+    const fromEmptyWalk = this.router.url === '/walk';
     const garden = await this.createGardenHandler.createGarden();
-    if (garden) {
-      this.closeDrawer();
-      // Leaving "Create your first garden" replaces its entry, since that URL is then stale.
-      await this.router.navigate(['/walk', garden.id], { replaceUrl: this.router.url === '/walk' });
+    if (!garden) {
+      return;
+    }
+    this.closeDrawer();
+    if (fromEmptyWalk) {
+      afterNextRender(() => this.focusHeading(), { injector: this.injector });
+    } else {
+      await this.router.navigate(['/walk', garden.id]);
+    }
+  }
+
+  private focusHeading(): void {
+    const heading = this.document.querySelector<HTMLElement>('main h1');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus();
     }
   }
 

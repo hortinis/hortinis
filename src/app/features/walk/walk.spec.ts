@@ -484,13 +484,66 @@ describe('Walk', () => {
     });
     await open('/walk');
 
-    await until(() => body().querySelector('.empty[role="alert"]') !== null, 'error state');
+    await until(() => text('.empty h2') === 'Could not open this garden walk.', 'error state');
     expect(button('Try again')).toBeDefined();
 
     failing = false;
     button('Try again')!.click();
     await until(() => text('.space__name') === 'Greenhouse', 'corrected');
     expect(url()).toBe(`/walk/${garden.id}/${greenhouse.id}`);
+  });
+
+  it('clears a failed correction when the gardener opens another walk URL', async () => {
+    const garden = await gardens.createGarden({ name: 'Riverside allotment' });
+    await space(garden, 'Greenhouse');
+    const navigation = TestBed.inject(WalkNavigation);
+    const resolve = navigation.resolve.bind(navigation);
+    let failing = true;
+    vi.spyOn(navigation, 'resolve').mockImplementation(async (...ids) => {
+      if (failing) throw new Error('Storing the preference failed.');
+      return resolve(...ids);
+    });
+    await open('/walk');
+    await until(() => text('.empty h2') === 'Could not open this garden walk.', 'error state');
+
+    failing = false;
+    await open(`/walk/${garden.id}`);
+
+    await until(() => text('.space__name') === 'Greenhouse', 'walk opened without Try again');
+  });
+
+  it('opens the first garden created from the drawer and leaves with one Back', async () => {
+    let created: Garden | undefined;
+    vi.spyOn(TestBed.inject(CreateGardenHandler), 'createGarden').mockImplementation(async () => {
+      created = await gardens.createGarden({ name: 'Kitchen garden' });
+      return created;
+    });
+    await open('/gardens');
+    await open('/walk');
+    await until(() => text('.empty h2') === 'Create your first garden', 'no-garden state');
+
+    body().querySelector<HTMLButtonElement>('.bar button')!.click();
+    await until(
+      () => body().querySelector('mat-sidenav.mat-drawer-opened') !== null,
+      'drawer open',
+    );
+    body().querySelector<HTMLButtonElement>('mat-sidenav hortinis-garden-switcher button')!.click();
+    const createItem = () =>
+      Array.from(body().querySelectorAll<HTMLButtonElement>('.mat-mdc-menu-item')).find((item) =>
+        item.textContent?.includes('Create a garden'),
+      );
+    await until(() => createItem() !== undefined, 'switcher menu open');
+    createItem()!.click();
+
+    await until(() => text('.empty h2') === 'Set up a space', 'new garden opened');
+    expect(url()).toBe(`/walk/${created!.id}`);
+    await until(
+      () => document.activeElement === body().querySelector('main h1'),
+      'focus on the page heading',
+    );
+    const location = TestBed.inject(Location);
+    location.back();
+    await until(() => location.path() === '/gardens', 'walk left in one Back');
   });
 
   it('shows a load error and loads again on Try again', async () => {

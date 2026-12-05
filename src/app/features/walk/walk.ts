@@ -6,6 +6,7 @@ import {
   type ElementRef,
   inject,
   input,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -91,8 +92,14 @@ export class Walk {
   protected readonly next = computed(() => nextStop(this.spaces() ?? [], this.spaceId() ?? null));
 
   protected readonly gardensFailed = this.currentGarden.failed;
-  /** A stale-URL correction failed, for example because storing the preferences failed. */
-  private readonly correctionFailed = signal(false);
+  /**
+   * A stale-URL correction failed, for example because storing the preferences failed. Moving
+   * to another garden or space clears it, since the walk instance is reused across walk URLs.
+   */
+  protected readonly correctionFailed = linkedSignal({
+    source: () => [this.gardenId(), this.spaceId()],
+    computation: () => false,
+  });
   /** A walk flow the user started (adding a space, creating a garden) is still running. */
   private readonly userFlow = signal(false);
   private readonly failed = computed(

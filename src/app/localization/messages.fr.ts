@@ -38,6 +38,7 @@ export const french: Record<MessageKey, string> = {
     'Un jardin regroupe vos espaces de culture. Tout reste sur cet appareil et fonctionne hors ligne.',
   spacesLoading: 'Chargement des espaces…',
   spacesFailed: 'Impossible de charger les espaces.',
+  walkFailed: 'Impossible d’ouvrir ce tour du jardin.',
   tryAgain: 'Réessayer',
   gardens: 'Jardins',
   gardensLoading: 'Chargement des jardins…',

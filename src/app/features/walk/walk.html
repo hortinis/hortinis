@@ -13,7 +13,13 @@
     @case ('error') {
       <div class="empty" [class.card]="wide" role="alert">
         <div class="empty__art empty__art--error"><mat-icon svgIcon="hortinis:error" /></div>
-        <h2>{{ language.text(gardensFailed() ? 'gardensFailed' : 'spacesFailed') }}</h2>
+        <h2>
+          {{
+            language.text(
+              correctionFailed() ? 'walkFailed' : gardensFailed() ? 'gardensFailed' : 'spacesFailed'
+            )
+          }}
+        </h2>
         @if (wide) {
           <button matButton="outlined" type="button" (click)="retry()">
             <mat-icon svgIcon="hortinis:retry" />
