@@ -37,7 +37,7 @@ describe('Layout', () => {
       providers: [
         {
           provide: CurrentGarden,
-          useValue: { gardens: { value: () => [] }, current: () => null },
+          useValue: { list: () => [], current: () => null },
         },
         { provide: Device, useValue: { wide } },
         { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
@@ -128,6 +128,19 @@ describe('Layout', () => {
     expect(sidenav().classList).not.toContain('mat-drawer-opened');
     expect(document.activeElement).toBe(query('main h1'));
     expect(query('main h1')?.tabIndex).toBe(-1);
+  });
+
+  it('keeps the desktop sidebar open on Escape', async () => {
+    wide.set(true);
+    await stable();
+    queryAll('.destinations a')[1]!.focus();
+
+    sidenav().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+    );
+    await stable();
+
+    expect(sidenav().classList).toContain('mat-drawer-opened');
   });
 
   it('leaves a usable sidebar when widened with the drawer open', async () => {

@@ -2,6 +2,7 @@
   <mat-sidenav
     class="side"
     [mode]="device.wide() ? 'side' : 'over'"
+    [disableClose]="device.wide()"
     [opened]="device.wide() || drawerOpen()"
     (openedChange)="drawerOpen.set($event)"
     [attr.role]="device.wide() ? null : 'dialog'"
@@ -17,7 +18,7 @@
       }
     </div>
     <hortinis-garden-switcher
-      [gardens]="currentGarden.gardens.value() ?? []"
+      [gardens]="currentGarden.list() ?? []"
       [current]="currentGarden.current()"
       (selectGarden)="selectGarden($event)"
       (createGarden)="createGarden()"

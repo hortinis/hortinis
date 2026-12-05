@@ -43,14 +43,25 @@ export class WalkNavigation {
   }
 }
 
-/** Lets a walk URL through when it is the resolved one, otherwise redirects to that URL. */
+/**
+ * Lets a walk URL through when it is the resolved one, otherwise redirects to that URL. Query
+ * parameters are dropped, so they cannot reach the walk's `gardenId` and `spaceId` inputs. If
+ * IndexedDB fails, the walk still opens and its live reads show the error with Try again.
+ */
 export const walkGuard: CanActivateFn = async (route) => {
   const router = inject(Router);
   const gardenId = route.paramMap.get('gardenId');
   const spaceId = route.paramMap.get('spaceId');
-  const resolved = await inject(WalkNavigation).resolve(gardenId, spaceId);
+  let resolved: string[];
+  try {
+    resolved = await inject(WalkNavigation).resolve(gardenId, spaceId);
+  } catch {
+    return true;
+  }
   const requested = ['/walk', gardenId, spaceId].filter((part) => part !== null);
-  return resolved.join('/') === requested.join('/') ? true : router.createUrlTree(resolved);
+  const matches =
+    resolved.join('/') === requested.join('/') && route.queryParamMap.keys.length === 0;
+  return matches ? true : router.createUrlTree(resolved);
 };
 
 /**

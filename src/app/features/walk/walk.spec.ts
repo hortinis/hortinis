@@ -6,6 +6,7 @@ import { MatIconTestingModule } from '@angular/material/icon/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
+import { GardenPersistence } from '../../persistence/features/garden-persistence';
 import { SpacePersistence } from '../../persistence/features/space-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { CLOCK, fixedClock } from '../../utils/clock';
@@ -16,6 +17,7 @@ import { CreateGardenHandler } from '../garden/create-garden/create-garden-handl
 import { GardenService } from '../garden/garden-service';
 import { type Space } from '../space';
 import { SpaceService } from '../space/space-service';
+import { WalkNavigation } from './walk-navigation';
 
 describe('Walk', () => {
   let database: HortinisDatabase;
@@ -183,6 +185,13 @@ describe('Walk', () => {
     button('Spaces')!.click();
     await until(() => body().querySelector('hortinis-space-chooser') !== null, 'sheet open');
     expect(text('hortinis-space-chooser .subtitle')).toBe('Riverside allotment · 2 spaces');
+
+    // The open sheet follows the live list.
+    await space(garden, 'Herb spiral');
+    await until(
+      () => text('hortinis-space-chooser .subtitle') === 'Riverside allotment · 3 spaces',
+      'sheet follows the list',
+    );
     expect(
       body().querySelector('hortinis-space-chooser [aria-current="true"]')?.textContent,
     ).toContain('Greenhouse');
@@ -284,6 +293,57 @@ describe('Walk', () => {
     await until(() => text('.space__name') === 'Window box', 'next enabled garden');
     expect(url()).toContain(`/walk/${balcony.id}/`);
     expect(text('.walk hortinis-garden-switcher .name')).toBe('Balcony pots');
+  });
+
+  it('leaves the skeleton when another tab adds a space or deletes the garden', async () => {
+    const orchard = await gardens.createGarden({ name: 'Orchard' });
+    const balcony = await gardens.createGarden({ name: 'Balcony pots' });
+    await open(`/walk/${orchard.id}`);
+    await until(() => text('.empty h2') === 'Set up a space', 'no-spaces state');
+
+    const row = await space(orchard, 'Apple row');
+    await until(() => text('.space__name') === 'Apple row', 'added space opened');
+    expect(url()).toBe(`/walk/${orchard.id}/${row.id}`);
+
+    await gardens.deleteGarden(orchard.id);
+    await until(() => text('.empty h2') === 'Set up a space', 'next garden opened');
+    expect(url()).toBe(`/walk/${balcony.id}`);
+
+    await gardens.deleteGarden(balcony.id);
+    await until(() => text('.empty h2') === 'Create your first garden', 'no garden left');
+    expect(url()).toBe('/walk');
+  });
+
+  it('ignores query parameters that look like walk IDs', async () => {
+    const garden = await gardens.createGarden({ name: 'Orchard' });
+    await open(`/walk/${garden.id}?spaceId=abc&gardenId=xyz`);
+
+    await until(() => text('.empty h2') === 'Set up a space', 'no-spaces state');
+    expect(url()).toBe(`/walk/${garden.id}`);
+  });
+
+  it('shows the gardens read error and recovers, even when the guard could not read', async () => {
+    const garden = await gardens.createGarden({ name: 'Riverside allotment' });
+    await space(garden, 'Greenhouse');
+    vi.spyOn(TestBed.inject(WalkNavigation), 'resolve').mockRejectedValueOnce(
+      new Error('Read failed.'),
+    );
+    const persistence = TestBed.inject(GardenPersistence);
+    const listGardens = persistence.listEnabledGardens.bind(persistence);
+    let failing = true;
+    vi.spyOn(persistence, 'listEnabledGardens').mockImplementation(async () => {
+      if (failing) throw new Error('Read failed.');
+      return listGardens();
+    });
+    await open('/walk');
+
+    await until(() => text('.empty h2') === 'Could not load the spaces.', 'error state');
+    expect(url()).toBe('/walk');
+    expect(text('mat-sidenav hortinis-garden-switcher .name')).toBe('No garden yet');
+
+    failing = false;
+    button('Try again')!.click();
+    await until(() => text('.space__name') === 'Greenhouse', 'loaded again');
   });
 
   it('shows a load error and loads again on Try again', async () => {

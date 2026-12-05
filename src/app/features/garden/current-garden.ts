@@ -13,7 +13,10 @@ export class CurrentGarden {
   readonly gardens = inject(GardenService).enabledGardens();
   private readonly storedId = inject(SpaceService).currentGardenId();
 
+  /** The enabled gardens, or `undefined` while they load or after a failed read. */
+  readonly list = computed(() => (this.gardens.hasValue() ? this.gardens.value() : undefined));
+
   readonly current = computed(() =>
-    rememberedOrFirst(this.gardens.value() ?? [], this.storedId.value() ?? null),
+    rememberedOrFirst(this.list() ?? [], this.storedId.hasValue() ? this.storedId.value() : null),
   );
 }

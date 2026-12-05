@@ -2,6 +2,7 @@ import {
   afterRenderEffect,
   Component,
   computed,
+  effect,
   type ElementRef,
   inject,
   input,
@@ -31,6 +32,7 @@ import { GardenSwitcher } from '../garden/garden-switcher/garden-switcher';
 import { type Space } from '../space';
 import { SpaceService } from '../space/space-service';
 import { AddSpace, type AddSpaceData } from './add-space';
+import { WalkNavigation } from './walk-navigation';
 import { SpaceChooser, type SpaceChooserData, type SpaceChooserResult } from './space-chooser';
 import { nextStop } from './walk-stop.rule';
 
@@ -62,40 +64,77 @@ export class Walk {
   private readonly dialog = inject(MatDialog);
   private readonly bottomSheet = inject(MatBottomSheet);
   private readonly createGardenHandler = inject(CreateGardenHandler);
+  private readonly walkNavigation = inject(WalkNavigation);
 
   readonly gardenId = input<HortinisUuid>();
   readonly spaceId = input<HortinisUuid>();
 
-  protected readonly gardens = inject(CurrentGarden).gardens;
-  protected readonly spaces = inject(SpaceService).spaces(() => this.gardenId());
+  private readonly currentGarden = inject(CurrentGarden);
+  protected readonly gardens = this.currentGarden.list;
+  private readonly spacesResource = inject(SpaceService).spaces(() => this.gardenId());
+  /** The garden's spaces, or `undefined` while they load or after a failed read. */
+  protected readonly spaces = computed(() =>
+    this.spacesResource.hasValue() ? this.spacesResource.value() : undefined,
+  );
 
   protected readonly garden = computed(
-    () => this.gardens.value()?.find(({ id }) => id === this.gardenId()) ?? null,
+    () => this.gardens()?.find(({ id }) => id === this.gardenId()) ?? null,
   );
   protected readonly selected = computed(
-    () => this.spaces.value()?.find(({ id }) => id === this.spaceId()) ?? null,
+    () => this.spaces()?.find(({ id }) => id === this.spaceId()) ?? null,
   );
   protected readonly position = computed(
-    () => (this.spaces.value()?.findIndex(({ id }) => id === this.spaceId()) ?? -1) + 1,
+    () => (this.spaces()?.findIndex(({ id }) => id === this.spaceId()) ?? -1) + 1,
   );
-  protected readonly next = computed(() =>
-    nextStop(this.spaces.value() ?? [], this.spaceId() ?? null),
+  protected readonly next = computed(() => nextStop(this.spaces() ?? [], this.spaceId() ?? null));
+
+  private readonly failed = computed(
+    () => !!this.currentGarden.gardens.error() || !!this.spacesResource.error(),
+  );
+  private readonly loaded = computed(
+    () =>
+      !this.failed() &&
+      !this.currentGarden.gardens.isLoading() &&
+      !this.spacesResource.isLoading() &&
+      this.gardens() !== undefined,
   );
 
+  /**
+   * Whether the URL no longer matches the loaded lists, for example after another tab added a
+   * space or deleted the garden. The walk then goes back through `walkGuard`.
+   */
+  private readonly urlIsStale = computed(() => {
+    const gardens = this.gardens();
+    if (!this.loaded() || !gardens) {
+      return false;
+    }
+    const gardenId = this.gardenId();
+    if (!gardenId) {
+      return gardens.length > 0;
+    }
+    if (!gardens.some(({ id }) => id === gardenId)) {
+      return true;
+    }
+    const spaces = this.spaces();
+    if (!spaces) {
+      return false;
+    }
+    const spaceId = this.spaceId();
+    return spaceId ? !spaces.some(({ id }) => id === spaceId) : spaces.length > 0;
+  });
+
   protected readonly state = computed<WalkState>(() => {
-    if (this.gardens.error() || this.spaces.error()) {
+    if (this.failed()) {
       return 'error';
+    }
+    if (!this.loaded() || this.urlIsStale()) {
+      return 'loading';
     }
     if (!this.gardenId()) {
       return 'no-garden';
     }
-    const spaces = this.spaces.value();
-    // A garden or space just created may reach the URL before the live lists list it.
-    if (!this.garden() || !spaces) {
-      return 'loading';
-    }
     if (!this.spaceId()) {
-      return spaces.length ? 'loading' : 'no-spaces';
+      return 'no-spaces';
     }
     return this.selected() ? 'space' : 'loading';
   });
@@ -105,6 +144,13 @@ export class Walk {
   private focusPending: HortinisUuid | null = null;
 
   constructor() {
+    // Syncs the router with live data that changed under the current URL.
+    effect(() => {
+      if (this.urlIsStale()) {
+        void this.correctUrl();
+      }
+    });
+
     afterRenderEffect(() => {
       const space = this.selected();
       const name = this.spaceName();
@@ -115,13 +161,23 @@ export class Walk {
     });
   }
 
+  /** Replaces a stale URL with the one the stored choices and fallbacks give now. */
+  private async correctUrl(): Promise<void> {
+    try {
+      const target = await this.walkNavigation.resolve(null, null);
+      await this.router.navigate(target, { replaceUrl: true, info: keepFocusInfo });
+    } catch {
+      // The live reads show a storage failure with Try again.
+    }
+  }
+
   /** Opens a space and records a history entry, so Back returns to the previous space. */
   protected async choose(space: Space): Promise<void> {
-    this.focusPending = space.id;
     if (space.id === this.spaceId()) {
       this.spaceName()?.nativeElement.focus();
       return;
     }
+    this.focusPending = space.id;
     await this.router.navigate(['/walk', space.gardenId, space.id], { info: keepFocusInfo });
   }
 
@@ -133,15 +189,15 @@ export class Walk {
   }
 
   protected async openChooser(): Promise<void> {
-    const garden = this.garden();
-    const spaceId = this.spaceId();
-    if (!garden || !spaceId) {
-      return;
-    }
     const sheet = this.bottomSheet.open<SpaceChooser, SpaceChooserData, SpaceChooserResult>(
       SpaceChooser,
       {
-        data: { gardenName: garden.name, spaces: this.spaces.value() ?? [], currentId: spaceId },
+        // Signals, so the open sheet follows the live list.
+        data: {
+          gardenName: computed(() => this.garden()?.name ?? ''),
+          spaces: computed(() => this.spaces() ?? []),
+          currentId: this.spaceId,
+        },
         ariaLabel: this.language.text('chooseSpace'),
       },
     );
@@ -188,11 +244,11 @@ export class Walk {
 
   /** Runs a failed read again. Live reads follow writes by themselves and are never reloaded. */
   protected retry(): void {
-    if (this.gardens.error()) {
-      this.gardens.reload();
+    if (this.currentGarden.gardens.error()) {
+      this.currentGarden.gardens.reload();
     }
-    if (this.spaces.error()) {
-      this.spaces.reload();
+    if (this.spacesResource.error()) {
+      this.spacesResource.reload();
     }
   }
 }

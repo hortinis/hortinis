@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, type Signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MAT_BOTTOM_SHEET_DATA, MatBottomSheetRef } from '@angular/material/bottom-sheet';
 import { MatDivider } from '@angular/material/divider';
@@ -7,10 +7,11 @@ import { AppLanguage } from '../../localization/app-language';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type Space } from '../space';
 
+/** Live values from the walk, so the open sheet follows changes. */
 export interface SpaceChooserData {
-  readonly gardenName: string;
-  readonly spaces: readonly Space[];
-  readonly currentId: HortinisUuid;
+  readonly gardenName: Signal<string>;
+  readonly spaces: Signal<readonly Space[]>;
+  readonly currentId: Signal<HortinisUuid | undefined>;
 }
 
 /** The chosen space, or `'add'` to add one. Dismissing the sheet returns `undefined`. */
