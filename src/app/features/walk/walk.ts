@@ -25,7 +25,7 @@ import {
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AppLanguage } from '../../localization/app-language';
-import { Device } from '../../utils/device';
+import { Device, phoneDialogTop } from '../../utils/device';
 import { keepFocusInfo } from '../../utils/routing';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type Garden } from '../garden';
@@ -262,8 +262,7 @@ export class Walk {
     const dialog = this.dialog.open<AddSpace, AddSpaceData, Space>(AddSpace, {
       data: { gardenId },
       panelClass: 'hortinis-dialog',
-      // Near the top on a phone, so the on-screen keyboard leaves the field and its error visible.
-      position: this.device.wide() ? undefined : { top: '40px' },
+      position: this.device.wide() ? undefined : { top: phoneDialogTop },
     });
     const space = await firstValueFrom(dialog.afterClosed());
     if (space) {

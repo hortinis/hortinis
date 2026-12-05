@@ -2,6 +2,8 @@
 
 // Sizes follow the approved Garden walk design (work/designs/garden-walk-m1).
 $wide: '(min-width: 760px)';
+// Narrowest walk content box that keeps the spaces list beside the space card.
+$two-columns: 480px;
 
 :host {
   display: flex;
@@ -16,6 +18,9 @@ $wide: '(min-width: 760px)';
   padding: 12px 16px 0;
 
   @media #{$wide} {
+    // The spaces list goes beside the space card only when the width left by the sidebar and
+    // the safe-area insets allows it (see .split).
+    container: walk / inline-size;
     max-width: 1040px;
     padding: 40px 56px;
   }
@@ -47,19 +52,32 @@ h1 {
   }
 }
 
+// The space card comes first in the markup, so a narrow walk stacks it above the spaces list.
+// Two columns put the list in the first column, beside the card.
 .split {
   margin-bottom: 24px;
 
   @media #{$wide} {
     display: grid;
-    grid-template-columns: 300px minmax(0, 1fr);
-    gap: 24px;
+    gap: 16px;
     align-items: start;
   }
 
-  @media #{$wide} and (max-width: 1099px) {
+  @container walk (min-width: #{$two-columns}) {
     grid-template-columns: 220px minmax(0, 1fr);
-    gap: 16px;
+
+    > .list {
+      grid-area: 1 / 1;
+    }
+
+    > .space {
+      grid-area: 1 / 2;
+    }
+
+    @media (min-width: 1100px) {
+      grid-template-columns: 300px minmax(0, 1fr);
+      gap: 24px;
+    }
   }
 }
 

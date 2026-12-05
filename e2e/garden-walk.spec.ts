@@ -200,7 +200,20 @@ test('switches between the phone bar and the sidebar at 760 px', async ({ page }
   await expect(sidenav.getByRole('button', { name: 'Close' })).toBeHidden();
 });
 
+/** Box of the first element matching `selector`. */
+async function box(page: Page, selector: string): Promise<DOMRect> {
+  return page
+    .locator(selector)
+    .first()
+    .evaluate((element) => element.getBoundingClientRect());
+}
+
 test('keeps whole words and a reachable sidebar on a short, narrow desktop', async ({ page }) => {
+  // A notched phone held sideways: the desktop shell with 59 px insets on both sides.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+    insets: { top: 0, left: 59, right: 59, bottom: 21 },
+  });
   await page.setViewportSize({ width: 852, height: 393 });
   await page.goto('/');
   await createGarden(
@@ -223,6 +236,17 @@ test('keeps whole words and a reachable sidebar on a short, narrow desktop', asy
     expect(lines, `${await name.textContent()} should stay on one line`).toBe(1);
   }
 
+  // Too narrow for two columns: the spaces list is below the space card, and the Next space
+  // button stays inside the card.
+  const card = await box(page, '.space');
+  const list = await box(page, '.list');
+  const next = await box(page, '.next');
+  expect(list.top).toBeGreaterThanOrEqual(card.bottom);
+  expect(list.left).toBeCloseTo(card.left, 0);
+  expect(next.left).toBeGreaterThanOrEqual(card.left);
+  expect(next.right).toBeLessThanOrEqual(card.right);
+  expect(next.bottom).toBeLessThanOrEqual(card.bottom);
+
   const sidebar = page.locator('mat-sidenav');
   const french = sidebar.getByRole('radio', { name: 'Français' });
   await french.scrollIntoViewIfNeeded();
@@ -230,6 +254,80 @@ test('keeps whole words and a reachable sidebar on a short, narrow desktop', asy
   await french.click();
   await expect(french).toBeChecked();
   await expect(page.getByRole('heading', { level: 1, name: 'Tour du jardin' })).toBeVisible();
+});
+
+test('keeps the spaces list beside the space card on an 800 px desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.goto('/');
+  await createGarden(
+    page,
+    page.getByRole('button', { name: 'Create a garden' }).last(),
+    'Allotment',
+  );
+  await addSpace(page, 'Greenhouse');
+  await addSpace(page, 'Raised bed');
+
+  const card = await box(page, '.space');
+  const list = await box(page, '.list');
+  expect(list.right).toBeLessThanOrEqual(card.left);
+  expect(list.top).toBeCloseTo(card.top, 0);
+});
+
+test('deletes an empty garden at once and a garden in use after confirming, in French at 320 px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await (await navigation(page)).getByRole('radio', { name: 'Français' }).click();
+  await page.keyboard.press('Escape');
+  await createGarden(
+    page,
+    page.getByRole('button', { name: french.createGarden }),
+    'Potager des Quatre-Saisons',
+    french,
+  );
+  await addSpace(page, 'Serre', french);
+  await (await navigation(page)).getByRole('link', { name: 'Jardins' }).click();
+  const heading = page.getByRole('heading', { level: 1, name: 'Jardins' });
+  await expect(heading).toBeFocused();
+  await createGarden(
+    page,
+    page.getByRole('button', { name: french.createGarden }),
+    'Verger',
+    french,
+  );
+  const gardens = page.getByRole('listitem');
+  await expect(gardens).toHaveText(['Potager des Quatre-Saisons', 'Verger']);
+
+  // An empty garden goes at once.
+  await page.getByRole('button', { name: 'Supprimer Verger' }).click();
+  await expect(gardens).toHaveText(['Potager des Quatre-Saisons']);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(heading).toBeFocused();
+
+  // A garden with a space asks first; Cancel keeps it.
+  const deletePotager = page.getByRole('button', { name: 'Supprimer Potager des Quatre-Saisons' });
+  await deletePotager.click();
+  const dialog = page.getByRole('alertdialog', {
+    name: 'Supprimer Potager des Quatre-Saisons ?',
+  });
+  await expect(dialog).toContainText('Ses espaces n’apparaîtront plus non plus.');
+  const cancel = dialog.getByRole('button', { name: 'Annuler' });
+  const confirm = dialog.getByRole('button', { name: 'Supprimer', exact: true });
+  await expect(cancel).toBeFocused();
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await expect(deletePotager).toBeFocused();
+  await expect(gardens).toHaveText(['Potager des Quatre-Saisons']);
+
+  await deletePotager.click();
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await expect(gardens).toHaveCount(0);
+  await expect(heading).toBeFocused();
+  await expectNoHorizontalScroll(page);
 });
 
 test('leaves a usable shell after a resize with the drawer open', async ({ page }) => {

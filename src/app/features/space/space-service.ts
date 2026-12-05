@@ -32,11 +32,9 @@ export class SpaceService {
     return liveResource({ query: () => this.walkPreference.currentGardenId() });
   }
 
-  /** Live ID of a garden's last space, or `null`. */
-  lastSpaceId(
-    gardenId: () => HortinisUuid | undefined,
-  ): ResourceRef<HortinisUuid | null | undefined> {
-    return liveResource({ params: gardenId, query: (id) => this.walkPreference.lastSpaceId(id) });
+  /** Whether a garden has at least one space: a plain read for commands. */
+  async hasSpaces(gardenId: HortinisUuid): Promise<boolean> {
+    return (await this.spacePersistence.listSpaces(gardenId)).length > 0;
   }
 
   async createSpace(

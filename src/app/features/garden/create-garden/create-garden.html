@@ -15,9 +15,11 @@
     }
   </mat-dialog-content>
   <mat-dialog-actions>
-    <button matButton type="button" matDialogClose="">
+    <button matButton type="button" matDialogClose="" [disabled]="gardenForm().submitting()">
       {{ language.text('cancel') }}
     </button>
-    <button matButton="filled" type="submit">{{ language.text('create') }}</button>
+    <button matButton="filled" type="submit" [disabled]="gardenForm().submitting()">
+      {{ language.text('create') }}
+    </button>
   </mat-dialog-actions>
 </form>

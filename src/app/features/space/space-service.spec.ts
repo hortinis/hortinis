@@ -117,13 +117,12 @@ describe('SpaceService', () => {
     await settled(() => spaces.value()?.[0]?.name === 'Apple row');
   });
 
-  it('follows the current garden and the last space as they are stored', async () => {
+  it('follows the current garden as it is stored and stores the last space', async () => {
     const garden = await gardens.createGarden({ name: 'Kitchen garden' });
     const created = await service.createSpace(garden.id, { name: 'North bed' });
     if (!created.ok) throw new Error('Space not created.');
     const currentGardenId = TestBed.runInInjectionContext(() => service.currentGardenId());
-    const lastSpaceId = TestBed.runInInjectionContext(() => service.lastSpaceId(() => garden.id));
-    await settled(() => currentGardenId.value() === null && lastSpaceId.value() === null);
+    await settled(() => currentGardenId.value() === null);
 
     await expect(service.setCurrentGarden(garden.id)).resolves.toEqual({ ok: true });
     await expect(service.setLastSpace(garden.id, created.value.id)).resolves.toEqual({
@@ -131,6 +130,14 @@ describe('SpaceService', () => {
     });
 
     await settled(() => currentGardenId.value() === garden.id);
-    await settled(() => lastSpaceId.value() === created.value.id);
+  });
+
+  it('tells whether a garden has spaces', async () => {
+    const garden = await gardens.createGarden({ name: 'Kitchen garden' });
+    await expect(service.hasSpaces(garden.id)).resolves.toBe(false);
+
+    await service.createSpace(garden.id, { name: 'North bed' });
+
+    await expect(service.hasSpaces(garden.id)).resolves.toBe(true);
   });
 });

@@ -18,3 +18,9 @@ export class Device {
     },
   );
 }
+
+/**
+ * Top of a dialog on a phone: near the top, so the on-screen keyboard leaves its field visible,
+ * and below the status bar on a notched phone (`index.html` uses `viewport-fit=cover`).
+ */
+export const phoneDialogTop = 'max(40px, calc(env(safe-area-inset-top) + 16px))';

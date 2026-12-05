@@ -1,4 +1,4 @@
-<h1 tabindex="-1">{{ language.text('gardens') }}</h1>
+<h1 tabindex="-1" #heading>{{ language.text('gardens') }}</h1>
 
 @if (gardens.isLoading()) {
   <p>{{ language.text('gardensLoading') }}</p>
@@ -11,7 +11,7 @@
         <span>{{ garden.name }}</span>
         <button
           matIconButton
-          [attr.aria-label]="language.text('deleteGarden')"
+          [attr.aria-label]="language.text('deleteGardenNamed', { name: garden.name })"
           (click)="deleteGarden(garden)">
           <svg
             width="24"

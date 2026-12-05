@@ -54,12 +54,16 @@ export class CreateGarden {
           };
 
           this.creationFailed.set(false);
+          // Escape and the backdrop cannot dismiss the dialog while the garden is being saved.
+          this.dialog.disableClose = true;
           try {
             const garden = await this.gardens.createGarden(input);
 
             this.dialog.close({ type: 'success', garden });
           } catch {
             this.creationFailed.set(true);
+          } finally {
+            this.dialog.disableClose = false;
           }
         },
       },

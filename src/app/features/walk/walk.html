@@ -57,6 +57,11 @@
     }
     @case ('loading') {
       <div class="split">
+        <div class="card space" aria-busy="true">
+          <div class="skeleton skeleton--position"></div>
+          <div class="skeleton skeleton--name"></div>
+          <p class="space__empty">{{ language.text('spacesLoading') }}</p>
+        </div>
         @if (wide) {
           <div class="card list" aria-hidden="true">
             <div class="skeleton"></div>
@@ -64,17 +69,33 @@
             <div class="skeleton"></div>
           </div>
         }
-        <div class="card space" aria-busy="true">
-          <div class="skeleton skeleton--position"></div>
-          <div class="skeleton skeleton--name"></div>
-          <p class="space__empty">{{ language.text('spacesLoading') }}</p>
-        </div>
       </div>
     }
     @case ('space') {
       @let spaceList = spaces() ?? [];
       @let space = selected();
       <div class="split">
+        <article class="card space" aria-labelledby="space-name">
+          <div class="space__head">
+            <div class="space__title">
+              <p class="space__position">
+                {{
+                  language.text('spacePosition', {
+                    n: language.number(position()),
+                    total: language.number(spaceList.length),
+                  })
+                }}
+              </p>
+              <h2 class="space__name" id="space-name" tabindex="-1" #spaceName>
+                {{ space?.name }}
+              </h2>
+            </div>
+            @if (wide) {
+              <ng-container *ngTemplateOutlet="nextOrAdd" />
+            }
+          </div>
+          <p class="space__empty">{{ language.text('noPlantings') }}</p>
+        </article>
         @if (wide) {
           <section class="card list" aria-labelledby="spaces-heading">
             <div class="list__head">
@@ -105,27 +126,6 @@
             </button>
           </section>
         }
-        <article class="card space" aria-labelledby="space-name">
-          <div class="space__head">
-            <div class="space__title">
-              <p class="space__position">
-                {{
-                  language.text('spacePosition', {
-                    n: language.number(position()),
-                    total: language.number(spaceList.length),
-                  })
-                }}
-              </p>
-              <h2 class="space__name" id="space-name" tabindex="-1" #spaceName>
-                {{ space?.name }}
-              </h2>
-            </div>
-            @if (wide) {
-              <ng-container *ngTemplateOutlet="nextOrAdd" />
-            }
-          </div>
-          <p class="space__empty">{{ language.text('noPlantings') }}</p>
-        </article>
       </div>
     }
   }
