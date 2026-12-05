@@ -147,7 +147,8 @@ export class Layout {
     const garden = await this.createGardenHandler.createGarden();
     if (garden) {
       this.closeDrawer();
-      await this.router.navigate(['/walk', garden.id]);
+      // Leaving "Create your first garden" replaces its entry, since that URL is then stale.
+      await this.router.navigate(['/walk', garden.id], { replaceUrl: this.router.url === '/walk' });
     }
   }
 

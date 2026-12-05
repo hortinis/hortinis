@@ -6,6 +6,7 @@ export const french: Record<MessageKey, string> = {
   menu: 'Menu',
   close: 'Fermer',
   mainNavigation: 'Navigation principale',
+  shortcuts: 'Raccourcis',
   garden: 'Jardin',
   noGardenYet: 'Aucun jardin pour l’instant',
   switchTo: 'Passer à',

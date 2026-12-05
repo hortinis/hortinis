@@ -4,6 +4,7 @@ export const english = {
   menu: 'Menu',
   close: 'Close',
   mainNavigation: 'Main navigation',
+  shortcuts: 'Shortcuts',
   garden: 'Garden',
   noGardenYet: 'No garden yet',
   switchTo: 'Switch to',

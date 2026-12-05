@@ -49,6 +49,8 @@ export class AddSpace {
     submission: {
       action: async (fields) => {
         this.failed.set(false);
+        // Escape and the backdrop cannot dismiss the dialog while the space is being saved.
+        this.dialog.disableClose = true;
         try {
           const result = await this.spaces.createSpace(this.data.gardenId, {
             name: fields.name().value(),
@@ -66,6 +68,8 @@ export class AddSpace {
         } catch {
           this.failed.set(true);
           return undefined;
+        } finally {
+          this.dialog.disableClose = false;
         }
       },
     },

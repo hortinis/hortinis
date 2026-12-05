@@ -6,6 +6,8 @@ import {
   type ElementRef,
   inject,
   input,
+  signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -89,7 +91,13 @@ export class Walk {
   protected readonly next = computed(() => nextStop(this.spaces() ?? [], this.spaceId() ?? null));
 
   protected readonly gardensFailed = this.currentGarden.failed;
-  private readonly failed = computed(() => this.gardensFailed() || !!this.spacesResource.error());
+  /** A stale-URL correction failed, for example because storing the preferences failed. */
+  private readonly correctionFailed = signal(false);
+  /** A walk flow the user started (adding a space, creating a garden) is still running. */
+  private readonly userFlow = signal(false);
+  private readonly failed = computed(
+    () => this.gardensFailed() || !!this.spacesResource.error() || this.correctionFailed(),
+  );
   private readonly loaded = computed(
     () =>
       !this.failed() &&
@@ -144,9 +152,10 @@ export class Walk {
 
   constructor() {
     // Syncs the router with live data that changed under the current URL (ADR-0024 exception).
+    // A flow the user started navigates by itself, so the correction waits for it.
     effect(() => {
-      if (this.urlIsStale()) {
-        void this.correctUrl();
+      if (this.urlIsStale() && !this.userFlow()) {
+        untracked(() => void this.correctUrl());
       }
     });
 
@@ -172,11 +181,24 @@ export class Walk {
       const target = await this.walkNavigation.resolve(keptGarden, null);
       await this.router.navigate(target, { replaceUrl: true, info: keepFocusInfo });
     } catch {
-      // The live reads show a storage failure with Try again.
+      this.correctionFailed.set(true);
     }
   }
 
-  /** Opens a space and records a history entry, so Back returns to the previous space. */
+  /** Runs `flow` with the stale-URL correction paused, so only the flow navigates. */
+  private async userNavigation(flow: () => Promise<void>): Promise<void> {
+    this.userFlow.set(true);
+    try {
+      await flow();
+    } finally {
+      this.userFlow.set(false);
+    }
+  }
+
+  /**
+   * Opens a space and records a history entry, so Back returns to the previous space. Leaving
+   * the "Set up a space" state replaces its entry instead, since that URL is then stale.
+   */
   protected async choose(space: Space): Promise<void> {
     if (space.id === this.spaceId()) {
       this.spaceName()?.nativeElement.focus();
@@ -185,6 +207,7 @@ export class Walk {
     this.focusPending = space.id;
     const navigated = await this.router.navigate(['/walk', space.gardenId, space.id], {
       info: keepFocusInfo,
+      replaceUrl: !this.spaceId(),
     });
     // A cancelled, superseded or redirected navigation must not move focus later on.
     if (!navigated || this.spaceId() !== space.id) {
@@ -222,9 +245,13 @@ export class Walk {
 
   protected async addSpace(): Promise<void> {
     const gardenId = this.gardenId();
-    if (!gardenId) {
-      return;
+    if (gardenId) {
+      // The space is written while the dialog is open, so the whole flow pauses the correction.
+      await this.userNavigation(() => this.openAddSpace(gardenId));
     }
+  }
+
+  private async openAddSpace(gardenId: HortinisUuid): Promise<void> {
     const dialog = this.dialog.open<AddSpace, AddSpaceData, Space>(AddSpace, {
       data: { gardenId },
       panelClass: 'hortinis-dialog',
@@ -241,20 +268,29 @@ export class Walk {
     await this.router.navigate(['/walk', garden.id]);
   }
 
-  /** Creates a garden and opens its walk, which makes it the current garden. */
+  /**
+   * Creates a garden and opens its walk, which makes it the current garden. Leaving the
+   * "Create your first garden" state replaces its entry, since that URL is then stale.
+   */
   protected async createGarden(): Promise<void> {
-    const garden = await this.createGardenHandler.createGarden();
-    if (garden) {
-      await this.router.navigate(['/walk', garden.id]);
-    }
+    await this.userNavigation(async () => {
+      const garden = await this.createGardenHandler.createGarden();
+      if (garden) {
+        await this.router.navigate(['/walk', garden.id], { replaceUrl: !this.gardenId() });
+      }
+    });
   }
 
   protected async manageGardens(): Promise<void> {
     await this.router.navigate(['/gardens']);
   }
 
-  /** Runs a failed read again. Live reads follow writes by themselves and are never reloaded. */
+  /**
+   * Runs a failed read or URL correction again. Live reads follow writes by themselves and are
+   * never reloaded otherwise; a cleared correction failure lets the correction run again.
+   */
   protected retry(): void {
+    this.correctionFailed.set(false);
     if (this.currentGarden.gardens.error()) {
       this.currentGarden.gardens.reload();
     }

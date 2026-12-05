@@ -171,6 +171,21 @@ test('walks two spaces in two gardens on a phone and resumes them offline', asyn
   }
 });
 
+test('leaves the walk with one Back after creating the first garden and space', async ({
+  page,
+}) => {
+  await page.setViewportSize(phone);
+  await page.goto('/gardens');
+  await page.getByRole('link', { name: 'Garden walk' }).click();
+  await expect(page.getByRole('heading', { name: 'Create your first garden' })).toBeVisible();
+  await createGarden(page, page.getByRole('button', { name: 'Create a garden' }), 'Orchard');
+  await expect(page.getByRole('heading', { name: 'Set up a space' })).toBeVisible();
+  await addSpace(page, 'Apple row');
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/gardens$/);
+});
+
 test('switches between the phone bar and the sidebar at 760 px', async ({ page }) => {
   await page.setViewportSize({ width: 759, height: 700 });
   await page.goto('/');

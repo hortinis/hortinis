@@ -3,7 +3,8 @@ import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
-import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import { Location } from '@angular/common';
+import { NavigationEnd, provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
 import { GardenPersistence } from '../../persistence/features/garden-persistence';
@@ -416,6 +417,80 @@ describe('Walk', () => {
     failing = false;
     button('Try again')!.click();
     await until(() => text('.space__name') === 'Greenhouse', 'loaded again');
+  });
+
+  it('leaves the walk with one Back after adding the first space', async () => {
+    const garden = await gardens.createGarden({ name: 'Orchard' });
+    await open('/gardens');
+    await open(`/walk/${garden.id}`);
+    await until(() => text('.empty h2') === 'Set up a space', 'no-spaces state');
+    let navigations = 0;
+    const subscription = TestBed.inject(Router).events.subscribe((event) => {
+      if (event instanceof NavigationEnd) navigations++;
+    });
+
+    button('Add a space')!.click();
+    await until(() => body().querySelector('hortinis-add-space h2') !== null, 'dialog open');
+    await TestBed.inject(ApplicationRef).whenStable();
+    const input = body().querySelector<HTMLInputElement>('hortinis-add-space input')!;
+    input.value = 'Greenhouse';
+    input.dispatchEvent(new Event('input'));
+    await harness.fixture.whenStable();
+    body().querySelector<HTMLButtonElement>('hortinis-add-space button[type="submit"]')!.click();
+    await until(() => text('.space__name') === 'Greenhouse', 'first space opened');
+    await harness.fixture.whenStable();
+    subscription.unsubscribe();
+    expect(navigations).toBe(1);
+
+    // The empty-state entry was replaced, so one Back leaves the walk.
+    const location = TestBed.inject(Location);
+    location.back();
+    await until(() => location.path() === '/gardens', 'walk left in one Back');
+  });
+
+  it('leaves the walk with one Back after creating the first garden', async () => {
+    vi.spyOn(TestBed.inject(CreateGardenHandler), 'createGarden').mockImplementation(async () =>
+      gardens.createGarden({ name: 'Kitchen garden' }),
+    );
+    await open('/gardens');
+    await open('/walk');
+    await until(() => text('.empty h2') === 'Create your first garden', 'no-garden state');
+    let navigations = 0;
+    const subscription = TestBed.inject(Router).events.subscribe((event) => {
+      if (event instanceof NavigationEnd) navigations++;
+    });
+
+    button('Create a garden')!.click();
+    await until(() => text('.empty h2') === 'Set up a space', 'new garden opened');
+    await harness.fixture.whenStable();
+    subscription.unsubscribe();
+    expect(navigations).toBe(1);
+
+    // The empty-state entry was replaced, so one Back leaves the walk.
+    const location = TestBed.inject(Location);
+    location.back();
+    await until(() => location.path() === '/gardens', 'walk left in one Back');
+  });
+
+  it('shows an error with Try again when correcting a stale URL fails', async () => {
+    const garden = await gardens.createGarden({ name: 'Riverside allotment' });
+    const greenhouse = await space(garden, 'Greenhouse');
+    const navigation = TestBed.inject(WalkNavigation);
+    const resolve = navigation.resolve.bind(navigation);
+    let failing = true;
+    vi.spyOn(navigation, 'resolve').mockImplementation(async (...ids) => {
+      if (failing) throw new Error('Storing the preference failed.');
+      return resolve(...ids);
+    });
+    await open('/walk');
+
+    await until(() => body().querySelector('.empty[role="alert"]') !== null, 'error state');
+    expect(button('Try again')).toBeDefined();
+
+    failing = false;
+    button('Try again')!.click();
+    await until(() => text('.space__name') === 'Greenhouse', 'corrected');
+    expect(url()).toBe(`/walk/${garden.id}/${greenhouse.id}`);
   });
 
   it('shows a load error and loads again on Try again', async () => {

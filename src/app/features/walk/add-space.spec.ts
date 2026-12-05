@@ -112,6 +112,30 @@ describe('AddSpace', () => {
     expect(alert()).toBe('Could not add the space. Try again.');
   });
 
+  it('cannot be dismissed with Escape while saving', async () => {
+    const persistence = TestBed.inject(SpacePersistence);
+    const createSpace = persistence.createSpace.bind(persistence);
+    let release!: () => void;
+    const saving = new Promise<void>((resolve) => (release = resolve));
+    vi.spyOn(persistence, 'createSpace').mockImplementation(async (...args) => {
+      await saving;
+      return createSpace(...args);
+    });
+    await type('Cold frame');
+    submit().click();
+    await stable();
+
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+    );
+    await stable();
+    expect(document.querySelector('hortinis-add-space')).not.toBeNull();
+
+    release();
+    await expect(closed).resolves.toEqual(expect.objectContaining({ name: 'Cold frame' }));
+    expect(await spaceNames()).toEqual(['Raised bed 2', 'Cold frame']);
+  });
+
   it('closes with the new space', async () => {
     await type('Cold frame');
     submit().click();

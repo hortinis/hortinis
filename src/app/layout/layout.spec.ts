@@ -77,6 +77,8 @@ describe('Layout', () => {
 
     expect(labels()).toEqual(['Garden walk', 'Gardens', 'Internal catalog preview']);
     expect(queryAll('.bar > *').map(text)).toEqual(['Menu', 'Garden walk']);
+    expect(query('.bar')?.getAttribute('aria-label')).toBe('Shortcuts');
+    expect(query('mat-sidenav nav')?.getAttribute('aria-label')).toBe('Main navigation');
     expect(current()).toEqual(['Garden walk', 'Garden walk']);
 
     wide.set(true);
