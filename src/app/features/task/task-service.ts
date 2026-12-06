@@ -71,6 +71,11 @@ export class TaskService {
     });
   }
 
+  /** Whether a garden has at least one task, open or done: a plain read for commands. */
+  hasTasks(gardenId: HortinisUuid): Promise<boolean> {
+    return this.persistence.hasTasks(gardenId);
+  }
+
   /** Adds a task with the ID its form generated, so a retry never adds a second one. */
   async add(
     gardenId: HortinisUuid,

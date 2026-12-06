@@ -1,0 +1,80 @@
+@use '@angular/material' as mat;
+
+:host {
+  display: block;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field {
+  width: 100%;
+}
+
+.tag {
+  margin-left: 4px;
+  padding: 0 5px;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 4px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 600 0.6875rem/1.125rem system-ui;
+  letter-spacing: 0.5px;
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mat-sys-error) 12%, var(--hortinis-dialog));
+  color: var(--mat-sys-on-surface);
+  font-size: 0.9375rem;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-error);
+  }
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+// Cancel and Save stay together at the end; on a narrow screen they go under Delete.
+.buttons__end {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+// The closed For field shows the whole target on as many lines as it needs.
+.target ::ng-deep .mat-mdc-select-value-text {
+  white-space: normal;
+}
+
+.delete {
+  margin-left: -12px;
+
+  @include mat.button-overrides(
+    (
+      text-label-text-color: var(--mat-sys-error),
+      text-state-layer-color: var(--mat-sys-error),
+      text-ripple-color: color-mix(in srgb, var(--mat-sys-error) 12%, transparent),
+    )
+  );
+}
+
+.submit {
+  min-width: 96px;
+}

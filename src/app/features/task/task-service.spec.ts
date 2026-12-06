@@ -183,4 +183,13 @@ describe('TaskService', () => {
       service.change(id, { title: 'Stake', due: '2026-06-11' as LocalDate }),
     ).resolves.toEqual({ ok: false, failure: 'due-date-past' });
   });
+
+  it('tells whether a garden has tasks, open or done', async () => {
+    await expect(service.hasTasks(gardenId)).resolves.toBe(false);
+    const id = generateUuidV7();
+    await service.add(gardenId, id, { title: 'Weed' });
+    await service.complete(gardenId, id);
+
+    await expect(service.hasTasks(gardenId)).resolves.toBe(true);
+  });
 });

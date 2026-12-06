@@ -70,6 +70,14 @@
           <span class="bar__pill"><mat-icon svgIcon="hortinis:walk" /></span>
           {{ language.text('gardenWalk') }}
         </a>
+        <a
+          class="bar__item"
+          routerLink="/tasks"
+          routerLinkActive="bar__item--active"
+          ariaCurrentWhenActive="page">
+          <span class="bar__pill"><mat-icon svgIcon="hortinis:tasks" /></span>
+          {{ language.text('tasks') }}
+        </a>
       </nav>
     }
   </mat-sidenav-content>

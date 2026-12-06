@@ -11,6 +11,8 @@ export interface Destination {
 /** The single destination list that feeds both shells, in display order. */
 export const destinations: readonly Destination[] = [
   { path: '/walk', label: 'gardenWalk', icon: 'hortinis:walk' },
+  { path: '/tasks', label: 'tasks', icon: 'hortinis:tasks' },
+  { path: '/history', label: 'activityHistory', icon: 'hortinis:history' },
   { path: '/gardens', label: 'gardens', icon: 'hortinis:gardens' },
   { path: '/catalog-preview', label: 'catalogPreview', icon: 'hortinis:book' },
 ];

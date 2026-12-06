@@ -7,6 +7,7 @@ import { AppLanguage } from '../../localization/app-language';
 import { Device, phoneDialogTop } from '../../utils/device';
 import { type Garden as GardenModel } from '../garden';
 import { SpaceService } from '../space/space-service';
+import { TaskService } from '../task/task-service';
 import { CreateGardenHandler } from './create-garden/create-garden-handler';
 import { DeleteGarden, type DeleteGardenData } from './delete-garden';
 import { GardenService } from './garden-service';
@@ -23,6 +24,7 @@ export class Garden {
   private readonly createGardenHandler = inject(CreateGardenHandler);
   private readonly gardenService = inject(GardenService);
   private readonly spaceService = inject(SpaceService);
+  private readonly taskService = inject(TaskService);
   private readonly dialog = inject(MatDialog);
   private readonly device = inject(Device);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
@@ -37,8 +39,9 @@ export class Garden {
   }
 
   /**
-   * Deletes a garden. A garden in use (with at least one space) is deleted only after the user
-   * confirms; an empty one is deleted at once. Focus then moves to the heading, since the
+   * Deletes a garden. A garden in use is deleted only after the user confirms; an empty one is
+   * deleted at once. A garden is in use when it has a space or a task, open or done: plantings
+   * and logged work always have a space, and a Done entry always belongs to a task. Focus then moves to the heading, since the
    * garden's button is gone.
    */
   protected async deleteGarden(garden: GardenModel): Promise<void> {
@@ -48,7 +51,10 @@ export class Garden {
     this.deleting = true;
     this.deletionFailed.set(false);
     try {
-      if ((await this.spaceService.hasSpaces(garden.id)) && !(await this.confirm(garden))) {
+      const inUse =
+        (await this.spaceService.hasSpaces(garden.id)) ||
+        (await this.taskService.hasTasks(garden.id));
+      if (inUse && !(await this.confirm(garden))) {
         return;
       }
       const result = await this.gardenService.deleteGarden(garden.id);

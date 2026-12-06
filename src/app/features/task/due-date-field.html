@@ -1,0 +1,33 @@
+<mat-form-field class="field" subscriptSizing="dynamic">
+  <mat-label>{{ language.text('dueDate') }}</mat-label>
+  <input
+    matInput
+    #dateInput
+    readonly
+    [matDatepicker]="picker"
+    [min]="earliest()"
+    [value]="selected()"
+    [errorStateMatcher]="errorState"
+    (dateChange)="pick($event.value)"
+    (click)="picker.open()"
+    (keydown.enter)="picker.open()" />
+  <!-- One button keeps room for a long date at 320 px: the date opens the calendar itself. -->
+  @if (value()) {
+    <button
+      matIconButton
+      matIconSuffix
+      type="button"
+      [attr.aria-label]="language.text('clearDueDate')"
+      (click)="clear()">
+      <mat-icon svgIcon="hortinis:close" />
+    </button>
+  } @else {
+    <mat-datepicker-toggle matIconSuffix [for]="picker" [aria-label]="language.text('chooseDate')">
+      <mat-icon matDatepickerToggleIcon svgIcon="hortinis:calendar" />
+    </mat-datepicker-toggle>
+  }
+  <mat-datepicker #picker />
+  @if (showError()) {
+    <mat-error>{{ language.text('dueDatePast') }}</mat-error>
+  }
+</mat-form-field>

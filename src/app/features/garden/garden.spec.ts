@@ -10,6 +10,7 @@ import { SpaceService } from '../space/space-service';
 import { Garden } from './garden';
 import { GardenService } from './garden-service';
 import { generateUuidV7 } from '../../utils/uuid-v7';
+import { TaskService } from '../task/task-service';
 
 describe('Garden', () => {
   let database: HortinisDatabase;
@@ -150,6 +151,27 @@ describe('Garden', () => {
     dialogButtons()[1]!.click();
     await rendered([]);
     expect(confirmation()).toBeNull();
+  });
+
+  it.each([
+    ['an open task', false],
+    ['only a completed task', true],
+  ])('asks before deleting a garden without spaces but with %s', async (_, completed) => {
+    const kitchen = await gardens.createGarden({ name: 'Kitchen garden' });
+    const tasks = TestBed.inject(TaskService);
+    const id = generateUuidV7();
+    await tasks.add(kitchen.id, id, { title: 'Buy seed potatoes' });
+    if (completed) {
+      await tasks.complete(kitchen.id, id);
+    }
+    await rendered(['Kitchen garden']);
+
+    deleteButton(0).click();
+    await stable();
+    expect(confirmation()?.querySelector('h2')?.textContent?.trim()).toBe('Delete Kitchen garden?');
+
+    Array.from(confirmation()!.querySelectorAll<HTMLButtonElement>('button'))[1]!.click();
+    await rendered([]);
   });
 
   it('opens one confirmation on a double click', async () => {

@@ -2,10 +2,13 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { By } from '@angular/platform-browser';
 import { type Garden } from '../features/garden';
+import { CreateGardenHandler } from '../features/garden/create-garden/create-garden-handler';
 import { CurrentGarden } from '../features/garden/current-garden';
+import { GardenSwitcher } from '../features/garden/garden-switcher/garden-switcher';
 import { type HortinisUuid } from '../utils/uuid-v7';
 import { Device } from '../utils/device';
 import { Layout } from './layout';
@@ -17,6 +20,7 @@ describe('Layout', () => {
   let harness: RouterTestingHarness;
   const wide = signal(false);
   let gardenList: Garden[] = [];
+  const created: Garden = { id: 'g3' as HortinisUuid, name: 'New plot', enabled: true };
 
   const root = () => harness.routeNativeElement!.ownerDocument.body;
   const query = <T extends Element = HTMLElement>(selector: string) =>
@@ -48,6 +52,7 @@ describe('Layout', () => {
           },
         },
         { provide: Device, useValue: { wide } },
+        { provide: CreateGardenHandler, useValue: { createGarden: async () => created } },
         { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
         provideRouter([
           {
@@ -56,6 +61,10 @@ describe('Layout', () => {
             children: [
               { path: 'walk', component: Page },
               { path: 'walk/:gardenId', component: Page },
+              { path: 'tasks', component: Page },
+              { path: 'tasks/:gardenId', component: Page },
+              { path: 'history', component: Page },
+              { path: 'history/:gardenId', component: Page },
               { path: 'gardens', component: Page },
               { path: 'catalog-preview', component: Page },
             ],
@@ -75,8 +84,9 @@ describe('Layout', () => {
     const labels = () => queryAll('.destinations a').map(text);
     const current = () => queryAll('[aria-current="page"]').map(text);
 
-    expect(labels()).toEqual(['Garden walk', 'Gardens', 'Internal catalog preview']);
-    expect(queryAll('.bar > *').map(text)).toEqual(['Menu', 'Garden walk']);
+    const all = ['Garden walk', 'Tasks', 'Activity history', 'Gardens', 'Internal catalog preview'];
+    expect(labels()).toEqual(all);
+    expect(queryAll('.bar > *').map(text)).toEqual(['Menu', 'Garden walk', 'Tasks']);
     expect(query('.bar')?.getAttribute('aria-label')).toBe('Shortcuts');
     expect(query('mat-sidenav nav')?.getAttribute('aria-label')).toBe('Main navigation');
     expect(current()).toEqual(['Garden walk', 'Garden walk']);
@@ -85,26 +95,66 @@ describe('Layout', () => {
     await harness.navigateByUrl('/gardens');
     await stable();
 
-    expect(labels()).toEqual(['Garden walk', 'Gardens', 'Internal catalog preview']);
+    expect(labels()).toEqual(all);
     expect(query('.bar')).toBeNull();
     expect(query('.close')).toBeNull();
     expect(current()).toEqual(['Gardens']);
   });
 
-  it('names the walk URL garden in the switcher and the stored garden elsewhere', async () => {
+  it('marks Tasks and Activity history as the current page with a garden in the URL', async () => {
+    const current = () => queryAll('[aria-current="page"]').map(text);
+
+    await harness.navigateByUrl('/tasks/g1');
+    await stable();
+    expect(current()).toEqual(['Tasks', 'Tasks']);
+
+    await harness.navigateByUrl('/history/g1');
+    await stable();
+    expect(current()).toEqual(['Activity history']);
+  });
+
+  it('names the URL garden in the switcher on the walk, Tasks and History', async () => {
     gardenList = [
       { id: 'g1' as HortinisUuid, name: 'Riverside allotment', enabled: true },
       { id: 'g2' as HortinisUuid, name: 'Balcony pots', enabled: true },
     ];
     const shown = () => text(query('mat-sidenav hortinis-garden-switcher .name'));
 
-    await harness.navigateByUrl('/walk/g1');
-    await stable();
-    expect(shown()).toBe('Riverside allotment');
+    for (const url of ['/walk/g1', '/tasks/g1', '/history/g1']) {
+      await harness.navigateByUrl(url);
+      await stable();
+      expect(shown(), url).toBe('Riverside allotment');
+    }
 
     await harness.navigateByUrl('/gardens');
     await stable();
     expect(shown()).toBe('Balcony pots');
+  });
+
+  it.each([
+    ['/tasks/g1', '/tasks/g2', '/tasks/g3'],
+    ['/history/g1', '/history/g2', '/history/g3'],
+    ['/gardens', '/walk/g2', '/walk/g3'],
+  ])('switching or creating a garden on %s opens %s and %s', async (from, switched, made) => {
+    gardenList = [
+      { id: 'g1' as HortinisUuid, name: 'Riverside allotment', enabled: true },
+      { id: 'g2' as HortinisUuid, name: 'Balcony pots', enabled: true },
+    ];
+    const switcher = () =>
+      harness.fixture.debugElement.query(By.directive(GardenSwitcher))
+        .componentInstance as GardenSwitcher;
+    await harness.navigateByUrl(from);
+    await stable();
+
+    switcher().selectGarden.emit(gardenList[1]!);
+    await stable();
+    expect(TestBed.inject(Router).url).toBe(switched);
+
+    await harness.navigateByUrl(from);
+    await stable();
+    switcher().createGarden.emit();
+    await stable();
+    expect(TestBed.inject(Router).url).toBe(made);
   });
 
   it('keeps Garden walk current on walk URLs with a garden', async () => {

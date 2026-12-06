@@ -16,6 +16,17 @@ test('sends unknown paths to Garden walk', async ({ page }) => {
   await expect(page).toHaveURL(/\/walk$/);
 });
 
+test('opens Tasks and Activity history without a garden', async ({ page }) => {
+  await page.goto('/tasks');
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Create your first garden' })).toBeVisible();
+
+  await page.goto('/history/unknown-garden');
+  await expect(page).toHaveURL(/\/history$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Activity history' })).toBeVisible();
+});
+
 test('reloads the application shell offline after the service worker caches it', async ({
   page,
   context,
