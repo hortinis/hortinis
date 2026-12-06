@@ -20,12 +20,15 @@ describe('HortinisDatabase', () => {
 
     expect(database.verno).toBe(1);
     expect(database.tables.map((table) => table.name).sort()).toEqual([
+      'activity',
       'appPreference',
       'catalogImages',
       'catalogRecords',
       'catalogState',
       'garden',
+      'planting',
       'space',
+      'task',
       'walkPreference',
     ]);
   });
