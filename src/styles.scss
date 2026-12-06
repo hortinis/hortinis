@@ -206,6 +206,27 @@ html {
   display: none;
 }
 
+// A phone dialog that fills the screen: Log work, Add a planting and Change planting. The
+// viewport shrinks above the on-screen keyboard (`interactive-widget` in `index.html`), so the
+// footer stays visible. The dialog's own styles add the safe-area insets.
+.hortinis-full-dialog {
+  @include mat.dialog-overrides(
+    (
+      container-shape: 0,
+      container-min-width: 100vw,
+      container-max-width: 100vw,
+      container-small-max-width: 100vw,
+    )
+  );
+}
+
+// On a phone, snackbars sit above the bottom bar and the walk's thumb row.
+@media (max-width: 759px) {
+  .hortinis-snackbar.mat-mdc-snack-bar-container {
+    margin-bottom: calc(env(safe-area-inset-bottom) + 168px);
+  }
+}
+
 // The garden switcher menu, opened from the drawer, the sidebar and the walk page.
 .hortinis-garden-menu {
   @include mat.menu-overrides(

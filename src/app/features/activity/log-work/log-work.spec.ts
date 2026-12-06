@@ -1,0 +1,389 @@
+import 'fake-indexeddb/auto';
+import { ApplicationRef } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { MatDialog, type MatDialogRef } from '@angular/material/dialog';
+import { MatIconTestingModule } from '@angular/material/icon/testing';
+import { firstValueFrom } from 'rxjs';
+import { AppLanguage } from '../../../localization/app-language';
+import { ActivityPersistence } from '../../../persistence/features/activity-persistence';
+import { PlantingPersistence } from '../../../persistence/features/planting-persistence';
+import { HortinisDatabase } from '../../../persistence/hortinis-database';
+import { CLOCK, fixedClock } from '../../../utils/clock';
+import { Device } from '../../../utils/device';
+import { generateUuidV7 } from '../../../utils/uuid-v7';
+import { type WorkTarget } from '../../activity';
+import { type Garden } from '../../garden';
+import { GardenService } from '../../garden/garden-service';
+import { type Planting } from '../../planting';
+import { sheetDialogConfig } from '../../planting/planting-form/sheet-dialog';
+import { PlantingService } from '../../planting/planting-service';
+import { type Space } from '../../space';
+import { SpaceService } from '../../space/space-service';
+import { LogWork, type LogWorkData } from './log-work';
+
+describe('LogWork', () => {
+  let database: HortinisDatabase;
+  let garden: Garden;
+  let patio: Space;
+  let herbs: Space;
+  let basil: Planting;
+  let tomato: Planting;
+  let dialog: MatDialogRef<LogWork, boolean>;
+  let closed: Promise<boolean | undefined>;
+
+  const pane = () => document.querySelector<HTMLElement>('hortinis-log-work')!;
+  const text = (element: Element | null | undefined) =>
+    element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const title = () => text(pane().querySelector('h2'));
+  const summary = () => text(pane().querySelector('.summary'));
+  const alert = () => text(pane().querySelector('[role="alert"]'));
+  const errors = () => Array.from(pane().querySelectorAll('mat-error, .error'), text);
+  const submit = () => pane().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const button = (name: string) =>
+    Array.from(pane().querySelectorAll<HTMLButtonElement>('button')).find(
+      (element) => text(element) === name || element.getAttribute('aria-label') === name,
+    )!;
+  const field = (label: string) =>
+    Array.from(pane().querySelectorAll('mat-form-field')).find(
+      (element) => text(element.querySelector('mat-label')) === label,
+    );
+  const control = (label: string) =>
+    field(label)!.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')!;
+  const forValue = () => text(field('For')?.querySelector('.mat-mdc-select-value'));
+
+  async function stable(): Promise<void> {
+    for (let index = 0; index < 5; index++) {
+      await TestBed.inject(ApplicationRef).whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+
+  async function type(label: string, value: string): Promise<void> {
+    const input = control(label);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await stable();
+  }
+
+  async function chooseActivity(name: string): Promise<void> {
+    const chip = Array.from(pane().querySelectorAll('mat-chip-option')).find(
+      (element) => text(element) === name,
+    )!;
+    chip.querySelector<HTMLElement>('.mdc-evolution-chip__action--primary')!.click();
+    await stable();
+  }
+
+  async function openFor(): Promise<string[]> {
+    field('For')!.querySelector<HTMLElement>('.mat-mdc-select-trigger')!.click();
+    await stable();
+    return Array.from(document.querySelectorAll('mat-option'), text);
+  }
+
+  async function chooseFor(name: string): Promise<void> {
+    await openFor();
+    Array.from(document.querySelectorAll<HTMLElement>('mat-option'))
+      .find((option) => text(option) === name)!
+      .click();
+    await stable();
+  }
+
+  async function click(element: HTMLElement): Promise<void> {
+    element.click();
+    await stable();
+  }
+
+  async function space(name: string): Promise<Space> {
+    const result = await TestBed.inject(SpaceService).createSpace(garden.id, { name });
+    if (!result.ok) throw new Error(result.failure);
+    return result.value;
+  }
+
+  async function plant(space: Space, name: string): Promise<Planting> {
+    const result = await TestBed.inject(PlantingService).add(garden.id, generateUuidV7(), {
+      spaceId: space.id,
+      crop: { source: 'own', name },
+      start: 'sown',
+      date: '2026-05-12' as Planting['date'],
+    });
+    if (!result.ok) throw new Error(result.failure);
+    return result.value;
+  }
+
+  async function open(target: WorkTarget, space = patio): Promise<void> {
+    dialog = TestBed.inject(MatDialog).open<LogWork, LogWorkData, boolean>(
+      LogWork,
+      sheetDialogConfig(false, { space, target }),
+    );
+    closed = firstValueFrom(dialog.afterClosed());
+    await stable();
+  }
+
+  /** Logged work in the garden's history. */
+  async function activities() {
+    const history = await TestBed.inject(ActivityPersistence).history(garden.id);
+    return history.flatMap((entry) => (entry.type === 'activity' ? [entry.activity] : []));
+  }
+
+  const plantings = () => TestBed.inject(PlantingPersistence).listBySpace(patio.id);
+
+  beforeEach(async () => {
+    database = new HortinisDatabase(`hortinis-log-work-${crypto.randomUUID()}`);
+    TestBed.configureTestingModule({
+      imports: [MatIconTestingModule],
+      providers: [
+        { provide: HortinisDatabase, useValue: database },
+        { provide: CLOCK, useValue: fixedClock(new Date(2026, 5, 16, 10)) },
+        { provide: Device, useValue: { wide: () => false } },
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+      ],
+    });
+    TestBed.inject(AppLanguage).select('en');
+    garden = await TestBed.inject(GardenService).createGarden({ name: 'Home' });
+    patio = await space('Patio container');
+    herbs = await space('Herb spiral');
+    basil = await plant(patio, 'Basil');
+    tomato = await plant(patio, 'Tomato');
+    await plant(herbs, 'Basil');
+  });
+
+  afterEach(async () => {
+    TestBed.inject(MatDialog).closeAll();
+    await stable();
+    database.close();
+    await database.delete();
+  });
+
+  it('opens on a planting with that planting chosen and offers only this space', async () => {
+    await open({ kind: 'planting', plantingId: basil.id });
+
+    expect(title()).toBe('Log work');
+    expect(text(pane().querySelector('.sheet__context'))).toBe('In Patio container');
+    expect(forValue()).toBe('Basil');
+    expect(summary()).toBe('Choose an activity to see what will be saved.');
+    // The Basil of the herb spiral is never offered.
+    expect(await openFor()).toEqual(['Whole space', 'Basil', 'Tomato', 'Add a planting…']);
+  });
+
+  it('opens on the space with Whole space chosen and logs weeding there', async () => {
+    await open({ kind: 'space', spaceId: patio.id });
+    expect(forValue()).toBe('Whole space');
+
+    await chooseActivity('Weeding');
+    expect(summary()).toBe('You are logging Weeding · Patio container · Today');
+    expect(field('Water in litres (optional)')).toBeUndefined();
+    await click(submit());
+
+    expect(await closed).toBe(true);
+    expect(await activities()).toMatchObject([
+      {
+        gardenId: garden.id,
+        work: { kind: 'weeding' },
+        target: { kind: 'space', spaceId: patio.id },
+        date: '2026-06-16',
+      },
+    ]);
+  });
+
+  it('logs watering with litres typed with a French decimal comma', async () => {
+    TestBed.inject(AppLanguage).select('fr');
+    await open({ kind: 'planting', plantingId: basil.id });
+
+    await chooseActivity('Arrosage');
+    await type('Eau en litres (facultatif)', '0,5');
+    // Names the gardener typed are never translated.
+    expect(summary()).toBe('Vous notez Arrosage · Basil · Patio container · Aujourd’hui · 0,5 L');
+    await click(submit());
+
+    expect(await closed).toBe(true);
+    expect(await activities()).toMatchObject([
+      {
+        work: { kind: 'watering', litres: 0.5 },
+        target: { kind: 'planting', plantingId: basil.id },
+      },
+    ]);
+  });
+
+  it('refuses litres that are not a number and an Other activity without a name', async () => {
+    await open({ kind: 'planting', plantingId: tomato.id });
+    await click(submit());
+    expect(errors()).toEqual(['Choose an activity.']);
+
+    await chooseActivity('Watering');
+    await type('Water in litres (optional)', 'two');
+    await click(submit());
+    expect(errors()).toEqual(['Enter a number, such as 0.5.']);
+
+    await chooseActivity('Other');
+    expect(field('Water in litres (optional)')).toBeUndefined();
+    await click(submit());
+    expect(errors()).toEqual(['Name the work you did.']);
+    expect(await activities()).toEqual([]);
+
+    await type('What did you do?', '  Mulching ');
+    expect(summary()).toBe('You are logging Mulching · Tomato · Patio container · Today');
+    await click(submit());
+    expect(await activities()).toMatchObject([{ work: { kind: 'other', name: 'Mulching' } }]);
+  });
+
+  it('dates the work with the Today and Yesterday shortcuts and a note', async () => {
+    await open({ kind: 'space', spaceId: patio.id });
+    await chooseActivity('Harvest');
+    expect(control('Date').value).toBe('Today, 16 June');
+
+    await click(button('Yesterday'));
+    expect(control('Date').value).toBe('Yesterday, 15 June');
+    expect(button('Yesterday').getAttribute('aria-pressed')).toBe('true');
+    expect(summary()).toBe('You are logging Harvest · Patio container · Yesterday');
+    await click(button('Today'));
+    expect(control('Date').value).toBe('Today, 16 June');
+    await click(button('Yesterday'));
+    await type('Note (optional)', ' First tomatoes ');
+    await click(submit());
+
+    expect(await activities()).toMatchObject([
+      { work: { kind: 'harvest' }, date: '2026-06-15', note: 'First tomatoes' },
+    ]);
+  });
+
+  it('offers no day after today in the calendar', async () => {
+    await open({ kind: 'space', spaceId: patio.id });
+    await click(pane().querySelector<HTMLElement>('mat-datepicker-toggle button')!);
+
+    const day = (label: string) =>
+      document.querySelector(`.mat-calendar-body-cell[aria-label="${label}"]`);
+    expect(day('16 June 2026')?.getAttribute('aria-disabled')).toBeNull();
+    expect(day('17 June 2026')?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('adds a planting in a step and comes back with the work entry kept', async () => {
+    await open({ kind: 'space', spaceId: patio.id });
+    await chooseActivity('Watering');
+    await type('Water in litres (optional)', '2');
+    await click(button('Yesterday'));
+    await type('Note (optional)', 'Before the heat');
+
+    await chooseFor('Add a planting…');
+    expect(title()).toBe('Add a planting');
+    expect(text(pane().querySelector('.sheet__note'))).toBe(
+      'Your work entry (Watering) is kept. You go back to it after this step.',
+    );
+    await click(submit());
+    expect(errors()).toEqual(['Choose or type a crop.', 'Choose Sown or Planted.']);
+
+    await type('Crop', 'Sweet pepper');
+    await click(pane().querySelectorAll<HTMLElement>('mat-button-toggle button')[1]!);
+    await click(submit());
+
+    expect(title()).toBe('Log work');
+    expect(forValue()).toBe('Sweet pepper');
+    expect(text(field('For'))).toContain('New planting, added to this space.');
+    expect(control('Water in litres (optional)').value).toBe('2');
+    expect(control('Note (optional)').value).toBe('Before the heat');
+    expect(summary()).toBe(
+      'You are logging Watering · Sweet pepper · Patio container · Yesterday · 2 L',
+    );
+    await click(submit());
+
+    const pepper = (await plantings()).find(
+      ({ crop }) => crop.source === 'own' && crop.name === 'Sweet pepper',
+    );
+    expect(pepper).toMatchObject({ spaceId: patio.id, start: 'planted', date: '2026-06-16' });
+    expect(await activities()).toMatchObject([
+      {
+        work: { kind: 'watering', litres: 2 },
+        target: { kind: 'planting', plantingId: pepper!.id },
+        date: '2026-06-15',
+      },
+    ]);
+  });
+
+  it('leaves the step with Back, Cancel or Escape without changing the work entry', async () => {
+    await open({ kind: 'planting', plantingId: basil.id });
+    await chooseActivity('Feeding');
+    const count = (await plantings()).length;
+
+    for (const leave of [
+      () => click(button('Back to Log work')),
+      () => click(button('Cancel')),
+      async () => {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        await stable();
+      },
+    ]) {
+      await chooseFor('Add a planting…');
+      await type('Crop', 'Leek');
+      expect(title()).toBe('Add a planting');
+      await leave();
+      expect(title()).toBe('Log work');
+      expect(forValue()).toBe('Basil');
+      expect(summary()).toBe('You are logging Feeding · Basil · Patio container · Today');
+    }
+    expect(await plantings()).toHaveLength(count);
+
+    // A second Escape closes the dialog without logging anything.
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(await closed).toBe(false);
+    expect(await activities()).toEqual([]);
+  });
+
+  it('keeps a planting added in the step when the work entry is cancelled', async () => {
+    await open({ kind: 'space', spaceId: patio.id });
+    await chooseFor('Add a planting…');
+    await type('Crop', 'Chard');
+    await click(pane().querySelectorAll<HTMLElement>('mat-button-toggle button')[0]!);
+    await click(submit());
+    await click(button('Cancel'));
+
+    expect(await closed).toBe(false);
+    expect(await activities()).toEqual([]);
+    expect((await plantings()).map(({ crop }) => crop)).toContainEqual({
+      source: 'own',
+      name: 'Chard',
+    });
+  });
+
+  it('keeps every entry after a failed save, and Save again writes once', async () => {
+    const persistence = TestBed.inject(ActivityPersistence);
+    const log = vi.spyOn(persistence, 'log').mockRejectedValueOnce(new Error('Disk full.'));
+    await open({ kind: 'planting', plantingId: basil.id });
+    await chooseActivity('Watering');
+    await type('Water in litres (optional)', '1.5');
+    await click(submit());
+
+    expect(alert()).toBe('Could not save this work. Your entries are kept.');
+    expect(document.activeElement).toBe(pane().querySelector('[role="alert"]'));
+    expect(text(submit())).toBe('Save again');
+    expect(control('Water in litres (optional)').value).toBe('1.5');
+    expect(await activities()).toEqual([]);
+
+    await click(submit());
+    expect(await closed).toBe(true);
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(await activities()).toMatchObject([{ work: { kind: 'watering', litres: 1.5 } }]);
+  });
+
+  it('writes once when Save is tapped twice', async () => {
+    await open({ kind: 'planting', plantingId: basil.id });
+    await chooseActivity('Weeding');
+    submit().click();
+    submit().click();
+    await stable();
+
+    expect(await closed).toBe(true);
+    expect(await activities()).toHaveLength(1);
+  });
+
+  it('shows a dialog error when the garden is no longer available', async () => {
+    await open({ kind: 'planting', plantingId: basil.id });
+    await chooseActivity('Weeding');
+    await TestBed.inject(GardenService).deleteGarden(garden.id);
+    await click(submit());
+
+    expect(alert()).toBe('This garden is no longer available.');
+    expect(pane().querySelector('button[type="submit"]')).toBeNull();
+    await click(button('Close'));
+    expect(await closed).toBe(false);
+    expect(await activities()).toEqual([]);
+  });
+});
