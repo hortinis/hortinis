@@ -37,7 +37,7 @@
 @if (tasks().length) {
   <section class="section" aria-labelledby="due-heading">
     <div class="section__head">
-      <h3 id="due-heading">{{ language.text('dueHere') }}</h3>
+      <h3 id="due-heading" tabindex="-1" #dueHeading>{{ language.text('dueHere') }}</h3>
       <span>{{ language.number(tasks().length) }}</span>
     </div>
     <ul class="tasks">
@@ -47,8 +47,10 @@
           <mat-checkbox
             [value]="task.id"
             [checked]="done"
+            [disabled]="pendingIds().has(task.id)"
+            disabledInteractive
             [aria-label]="language.text('markDone', { title: task.title })"
-            (change)="toggleTask.emit({ task, done: $event.checked })" />
+            (change)="toggled(task, $event)" />
           <div class="task__text">
             <span class="task__title">{{ task.title }}</span>
             <span class="task__meta">
@@ -92,13 +94,12 @@
               {{ language.text('logWork') }}
             </button>
           } @else {
-            <button
-              type="button"
-              class="planting__main"
-              [attr.aria-label]="language.text('logWorkFor', { name })"
-              (click)="logWork.emit(planting.id)">
+            <!-- The visible name and start date are the accessible name, after "Log work". -->
+            <button type="button" class="planting__main" (click)="logWork.emit(planting.id)">
               <span class="planting__text">
+                <span class="cdk-visually-hidden">{{ language.text('logWork') }}&ngsp;</span>
                 <span class="planting__name">{{ name }}</span>
+                &ngsp;
                 <span class="planting__start">{{ started(planting) }}</span>
               </span>
               <mat-icon class="planting__log" svgIcon="hortinis:log" />

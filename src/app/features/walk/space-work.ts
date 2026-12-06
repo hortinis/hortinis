@@ -2,7 +2,7 @@ import {
   afterRenderEffect,
   Component,
   computed,
-  type ElementRef,
+  ElementRef,
   inject,
   input,
   output,
@@ -11,7 +11,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
-import { MatCheckbox } from '@angular/material/checkbox';
+import { MatCheckbox, type MatCheckboxChange } from '@angular/material/checkbox';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { AppLanguage } from '../../localization/app-language';
@@ -59,6 +59,8 @@ export class SpaceWork {
   readonly tasks = input<readonly Task[]>([]);
   /** Tasks ticked while their Undo message is shown. */
   readonly doneIds = input<ReadonlySet<HortinisUuid>>(new Set());
+  /** Tasks being written; their checkboxes wait. */
+  readonly pendingIds = input<ReadonlySet<HortinisUuid>>(new Set());
   /** The plantings or the due tasks could not be read. */
   readonly failed = input(false);
 
@@ -70,11 +72,15 @@ export class SpaceWork {
   readonly toggleTask = output<TaskToggle>();
   readonly retry = output();
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly dueHeading = viewChild<ElementRef<HTMLElement>>('dueHeading');
   private readonly plantingsHeading = viewChild<ElementRef<HTMLElement>>('plantingsHeading');
-  private readonly addButton = viewChild<ElementRef<HTMLElement>>('addButton');
+  private readonly addButton = viewChild('addButton', { read: ElementRef<HTMLElement> });
   private readonly checkboxes = viewChildren(MatCheckbox);
-  /** A removed planting whose row must be gone before focus moves on. */
-  private readonly removedId = signal<HortinisUuid | null>(null);
+  /** A planting removed or moved away whose row must be gone before focus moves on. */
+  private readonly leftPlantingId = signal<HortinisUuid | null>(null);
+  /** A task row leaving Due here while its checkbox has focus. */
+  private readonly leavingTaskId = signal<HortinisUuid | null>(null);
   /** A task whose checkbox takes focus once its row is back. */
   private readonly focusTaskId = signal<HortinisUuid | null>(null);
 
@@ -82,11 +88,23 @@ export class SpaceWork {
 
   constructor() {
     afterRenderEffect(() => {
-      const removed = this.removedId();
+      const left = this.leftPlantingId();
       const plantings = this.plantings();
-      if (removed && plantings && !plantings.some(({ id }) => id === removed)) {
-        this.removedId.set(null);
-        (plantings.length ? this.plantingsHeading() : this.addButton())?.nativeElement.focus();
+      if (left && plantings && !plantings.some(({ id }) => id === left)) {
+        this.leftPlantingId.set(null);
+        this.focusPlantings();
+      }
+    });
+    afterRenderEffect(() => {
+      const leaving = this.leavingTaskId();
+      const tasks = this.tasks();
+      if (leaving && !tasks.some(({ id }) => id === leaving)) {
+        this.leavingTaskId.set(null);
+        if (tasks.length) {
+          this.dueHeading()?.nativeElement.focus();
+        } else {
+          this.focusPlantings();
+        }
       }
     });
     afterRenderEffect(() => {
@@ -99,14 +117,43 @@ export class SpaceWork {
     });
   }
 
-  /** Moves focus to Plantings, or Add a planting for an empty space, once the row is gone. */
-  plantingRemoved(id: HortinisUuid): void {
-    this.removedId.set(id);
+  /**
+   * Moves focus to Plantings, or Add a planting for an empty space, once the row of a removed
+   * or moved planting is gone.
+   */
+  plantingLeft(id: HortinisUuid): void {
+    this.leftPlantingId.set(id);
+  }
+
+  /**
+   * Keeps focus on the card when a task's row leaves Due here while its checkbox has focus:
+   * focus moves to Due here, or to Plantings once Due here is gone.
+   */
+  taskLeaving(id: HortinisUuid): void {
+    // A ticked row's checkbox input carries the task ID as its value.
+    const active = this.host.nativeElement.querySelector<HTMLInputElement>('.task input:focus');
+    if (active?.value === id) {
+      this.leavingTaskId.set(id);
+    }
   }
 
   /** Moves focus to a task's checkbox, after Undo. */
   focusTask(id: HortinisUuid): void {
     this.focusTaskId.set(id);
+  }
+
+  private focusPlantings(): void {
+    const plantings = this.plantings();
+    (plantings?.length ? this.plantingsHeading() : this.addButton())?.nativeElement.focus();
+  }
+
+  /**
+   * The checkbox shows the stored state, not the tap: the walk ticks it once the task is
+   * ticked, and a write that fails at once leaves it as it was.
+   */
+  protected toggled(task: Task, change: MatCheckboxChange): void {
+    change.source.checked = this.doneIds().has(task.id);
+    this.toggleTask.emit({ task, done: change.checked });
   }
 
   protected plantingName(planting: Planting): string {

@@ -7,6 +7,7 @@ import { MatIconTestingModule } from '@angular/material/icon/testing';
 import { previewFixture } from '../../../../test/catalog-preview-fixture';
 import { AppLanguage } from '../../localization/app-language';
 import { PlantingPersistence } from '../../persistence/features/planting-persistence';
+import { SpacePersistence } from '../../persistence/features/space-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { CLOCK, fixedClock } from '../../utils/clock';
 import { Device } from '../../utils/device';
@@ -228,7 +229,7 @@ describe('PlantingDialogs', () => {
   describe('Change planting', () => {
     it('moves a planting to another space and says where it went', async () => {
       const basil = await plant('Basil');
-      const changed = TestBed.inject(PlantingDialogs).change(basil);
+      const changed = TestBed.inject(PlantingDialogs).change(basil, 'Patio container');
       await settled(() => title() === 'Change planting');
       expect(control('Crop').value).toBe('Basil');
       expect(control('Sowing date').value).toBe('12 May 2026');
@@ -247,7 +248,7 @@ describe('PlantingDialogs', () => {
 
     it('changes the crop and the start without a message when the space stays', async () => {
       const lettuce = await plant('Lettuce');
-      const changed = TestBed.inject(PlantingDialogs).change(lettuce);
+      const changed = TestBed.inject(PlantingDialogs).change(lettuce, 'Patio container');
       await settled(() => title() === 'Change planting');
       await type('Crop', 'Lamb’s lettuce');
       await click(pane().querySelectorAll<HTMLElement>('mat-button-toggle button')[1]!);
@@ -256,6 +257,28 @@ describe('PlantingDialogs', () => {
       expect(await changed).toMatchObject({
         crop: { source: 'own', name: 'Lamb’s lettuce' },
         start: 'planted',
+        spaceId: patio.id,
+      });
+      expect(snackBar()).toBe('');
+    });
+
+    it('offers the planting’s own space when the spaces cannot be read', async () => {
+      const basil = await plant('Basil');
+      vi.spyOn(TestBed.inject(SpacePersistence), 'listSpaces').mockRejectedValue(
+        new Error('Read failed.'),
+      );
+      const changed = TestBed.inject(PlantingDialogs).change(basil, 'Patio container');
+      await settled(() => title() === 'Change planting');
+
+      expect(text(field('Space').querySelector('.mat-mdc-select-value'))).toBe('Patio container');
+      await click(field('Space').querySelector<HTMLElement>('.mat-mdc-select-trigger')!);
+      expect(options().map(text)).toEqual(['Patio container']);
+      await choose('Patio container');
+      await type('Crop', 'Thai basil');
+      await click(submit());
+
+      expect(await changed).toMatchObject({
+        crop: { source: 'own', name: 'Thai basil' },
         spaceId: patio.id,
       });
       expect(snackBar()).toBe('');
@@ -300,6 +323,31 @@ describe('PlantingDialogs', () => {
       expect(await removed).toBe(true);
       await settled(() => snackBar() === 'Planting removed: Basil');
       expect(await plantings()).toEqual([]);
+    });
+
+    it('says so when what goes with the planting cannot be read', async () => {
+      const basil = await plant('Basil');
+      vi.spyOn(TestBed.inject(PlantingService), 'usage').mockRejectedValue(
+        new Error('Read failed.'),
+      );
+
+      expect(await TestBed.inject(PlantingDialogs).remove(basil)).toBe(false);
+      await settled(() => snackBar() === 'Could not remove the planting.');
+      expect(await plantings()).toHaveLength(1);
+    });
+
+    it('counts a planting another tab already removed as removed', async () => {
+      const lettuce = await plant('Lettuce');
+      const service = TestBed.inject(PlantingService);
+      const usage = service.usage.bind(service);
+      vi.spyOn(service, 'usage').mockImplementation(async (id) => {
+        const result = await usage(id);
+        await TestBed.inject(PlantingPersistence).remove(id);
+        return result;
+      });
+
+      expect(await TestBed.inject(PlantingDialogs).remove(lettuce)).toBe(true);
+      await settled(() => snackBar() === 'Planting removed: Lettuce');
     });
 
     it('words the counts for one item and for several, in French too', async () => {

@@ -130,7 +130,10 @@ export class Walk {
     () => this.gardenId(),
     () => this.spaceId(),
   );
-  /** Reset when the walk moves to another space. */
+  /**
+   * The row display of the task last ticked here; reset when the walk moves to another space.
+   * Its Done message undoes the task whatever this holds.
+   */
   private readonly ticked = linkedSignal<HortinisUuid | undefined, TickedTask | null>({
     source: () => this.spaceId(),
     computation: () => null,
@@ -156,8 +159,12 @@ export class Walk {
   protected readonly workFailed = computed(
     () => !!this.plantingsResource.error() || !!this.dueResource.error(),
   );
+  /** Tasks whose completion or reopening is being written; their checkboxes wait. */
+  protected readonly pendingIds = signal<ReadonlySet<HortinisUuid>>(new Set());
   private readonly spaceWork = viewChild(SpaceWork);
-  private undoMessage: MatSnackBarRef<TextOnlySnackBar> | null = null;
+  /** The Done message on screen and the task it names. */
+  private undoMessage: { taskId: HortinisUuid; ref: MatSnackBarRef<TextOnlySnackBar> } | null =
+    null;
 
   protected readonly gardensFailed = this.currentGarden.failed;
   /**
@@ -373,35 +380,44 @@ export class Walk {
   }
 
   protected async changePlanting(planting: Planting): Promise<void> {
-    await this.plantingDialogs.change(planting);
+    const space = this.selected();
+    const changed = await this.plantingDialogs.change(planting, space?.name ?? '');
+    if (changed && changed.spaceId !== planting.spaceId) {
+      this.spaceWork()?.plantingLeft(planting.id);
+    }
   }
 
   protected async removePlanting(planting: Planting): Promise<void> {
     if (await this.plantingDialogs.remove(planting)) {
-      this.spaceWork()?.plantingRemoved(planting.id);
+      this.spaceWork()?.plantingLeft(planting.id);
     }
   }
 
   /**
    * Ticking completes a task and shows "Done: …" with Undo. Undo, or unticking while the
    * message shows, opens it again. Ticking another task replaces the message; the first
-   * completion stays.
+   * completion stays. A checkbox waits while its task is being written.
    */
   protected async toggleTask({ task, done }: TaskToggle): Promise<void> {
     const gardenId = this.gardenId();
-    if (!gardenId) {
+    if (!gardenId || this.pendingIds().has(task.id)) {
       return;
     }
     if (!done) {
-      await this.undo(gardenId, task);
+      if (this.isTicked(task)) {
+        await this.undo(gardenId, task);
+      }
       return;
     }
     const index = this.dueTasks().findIndex(({ id }) => id === task.id);
     this.ticked.set({ task, index, done: true });
-    const result = await this.taskService.complete(gardenId, task.id);
+    const result = await this.write(task, () => this.taskService.complete(gardenId, task.id));
     if (!result.ok) {
-      this.ticked.set(null);
+      this.clearTicked(task);
       this.message('taskUpdateFailed');
+      return;
+    }
+    if (!this.isTicked(task)) {
       return;
     }
     const message = this.snackBar.open(
@@ -409,36 +425,67 @@ export class Walk {
       this.language.text('undo'),
       { duration: undoDuration, panelClass: 'hortinis-snackbar' },
     );
-    this.undoMessage = message;
+    this.undoMessage = { taskId: task.id, ref: message };
     message.onAction().subscribe(() => void this.undo(gardenId, task));
     await firstValueFrom(message.afterDismissed());
-    if (this.undoMessage === message) {
+    if (this.undoMessage?.ref === message) {
       this.undoMessage = null;
     }
-    const ticked = this.ticked();
-    if (ticked?.done && ticked.task.id === task.id) {
+    if (this.isTicked(task)) {
+      // The completed row leaves Due here; focus stays on the card if it was on that row.
+      this.spaceWork()?.taskLeaving(task.id);
       this.ticked.set(null);
     }
   }
 
+  /** Opens a completed task again, from its Done message or by unticking it. */
   private async undo(gardenId: HortinisUuid, task: Task): Promise<void> {
+    const shown = this.ticked()?.task.id === task.id;
+    if (shown) {
+      // The row stays, unticked, while the task is reopened.
+      this.ticked.update((ticked) => ticked && { ...ticked, done: false });
+    }
+    if (this.undoMessage?.taskId === task.id) {
+      this.undoMessage.ref.dismiss();
+    }
+    const result = await this.write(task, () => this.taskService.reopen(gardenId, task.id));
+    // The live list holds the reopened task, so the copy kept for the row is dropped.
+    this.clearTicked(task);
+    if (!result.ok) {
+      this.message('taskUpdateFailed');
+    } else if (shown) {
+      this.spaceWork()?.focusTask(task.id);
+    }
+  }
+
+  private async write<T>(task: Task, command: () => Promise<T>): Promise<T> {
+    this.pendingIds.update((ids) => new Set([...ids, task.id]));
+    try {
+      return await command();
+    } finally {
+      this.pendingIds.update((ids) => new Set([...ids].filter((id) => id !== task.id)));
+    }
+  }
+
+  private isTicked(task: Task): boolean {
     const ticked = this.ticked();
-    if (!ticked?.done || ticked.task.id !== task.id) {
+    return !!ticked?.done && ticked.task.id === task.id;
+  }
+
+  private clearTicked(task: Task): void {
+    if (this.ticked()?.task.id === task.id) {
+      this.ticked.set(null);
+    }
+  }
+
+  /**
+   * Shows a failure. A Done message on screen keeps its Undo instead; the failed row's
+   * checkbox has already gone back to its stored state.
+   */
+  private message(key: 'taskUpdateFailed'): void {
+    if (this.undoMessage) {
       return;
     }
-    // The row stays, unticked, until the reopened task is back in the live list.
-    this.ticked.set({ ...ticked, done: false });
-    this.undoMessage?.dismiss();
-    const result = await this.taskService.reopen(gardenId, task.id);
-    if (result.ok) {
-      this.spaceWork()?.focusTask(task.id);
-    } else {
-      this.ticked.set(null);
-      this.message('taskUpdateFailed');
-    }
-  }
-
-  private message(key: 'taskUpdateFailed'): void {
     this.snackBar.open(this.language.text(key), undefined, {
       duration: undoDuration,
       panelClass: 'hortinis-snackbar',

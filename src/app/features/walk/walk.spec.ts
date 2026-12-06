@@ -27,6 +27,8 @@ import { PlantingDialogs } from '../planting/planting-dialogs';
 import { PlantingService } from '../planting/planting-service';
 import { PlantingPersistence } from '../../persistence/features/planting-persistence';
 import { TaskPersistence } from '../../persistence/features/task-persistence';
+import { TaskService } from '../task/task-service';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7 } from '../../utils/uuid-v7';
 
@@ -594,6 +596,34 @@ describe('Walk', () => {
       body().querySelector<HTMLInputElement>(`input[aria-label="Mark done: ${title}"]`)!;
     const labelled = (name: string) =>
       body().querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+    /** A phone planting row, named by its content: "Log work", the crop and its start. */
+    const row = (name: string) =>
+      Array.from(card().querySelectorAll<HTMLButtonElement>('.planting__main')).find((element) =>
+        element.textContent!.replace(/\s+/g, ' ').trim().startsWith(`Log work ${name} `),
+      )!;
+    /** Whether a task's checkbox waits for its write. */
+    const waiting = (title: string) => checkbox(title).getAttribute('aria-disabled') === 'true';
+    const openTitles = async () =>
+      (await TestBed.inject(TaskPersistence).listOpen(garden.id)).map(({ title }) => title);
+    const undoButton = () =>
+      body().querySelector<HTMLButtonElement>('mat-snack-bar-container button')!;
+    const heading = (id: string) => card().querySelector(`#${id}`);
+
+    /** Makes `complete` wait for `release`; the real write runs then, or a failure is returned. */
+    function holdComplete(): {
+      release: (outcome?: 'ok' | 'fail') => void;
+    } {
+      const service = TestBed.inject(TaskService);
+      const complete = service.complete.bind(service);
+      let release!: (outcome?: 'ok' | 'fail') => void;
+      const held = new Promise<'ok' | 'fail' | undefined>((resolve) => (release = resolve));
+      vi.spyOn(service, 'complete').mockImplementationOnce(async (gardenId, id) =>
+        (await held) === 'fail'
+          ? { ok: false, failure: 'task-unavailable' }
+          : complete(gardenId, id),
+      );
+      return { release };
+    }
 
     async function plant(where: Space, name: string, variety?: string): Promise<Planting> {
       const result = await TestBed.inject(PlantingService).add(garden.id, generateUuidV7(), {
@@ -648,7 +678,11 @@ describe('Walk', () => {
       expect(card().querySelector('.task__overdue')?.textContent?.trim()).toBe('Due 2 December');
       expect(lines('.planting__name')).toEqual(['Tomato · Sun Gold', 'Basil']);
       expect(lines('.planting__start')).toEqual(['Sown 12 November', 'Sown 12 November']);
-      expect(labelled('Log work for Basil')).not.toBeNull();
+      // The phone row is named by its visible text, so the start date is read too.
+      expect(row('Basil').textContent!.replace(/\s+/g, ' ').trim()).toBe(
+        'Log work Basil Sown 12 November',
+      );
+      expect(row('Basil').hasAttribute('aria-label')).toBe(false);
       expect(labelled('More for Basil')).not.toBeNull();
 
       await visit(herbs);
@@ -680,8 +714,6 @@ describe('Walk', () => {
       await task('Weed the edges', '2026-12-04', { kind: 'space', spaceId: patio.id });
       await visit(patio);
       await until(() => lines('.task').length === 2, 'tasks shown');
-      const openTitles = async () =>
-        (await TestBed.inject(TaskPersistence).listOpen(garden.id)).map(({ title }) => title);
 
       checkbox('Water the seedlings').click();
       await until(() => snackBar() === 'Done: Water the seedlings Undo', 'done message');
@@ -725,7 +757,7 @@ describe('Walk', () => {
       await visit(patio);
       await until(() => lines('.planting').length === 1, 'planting shown');
 
-      labelled('Log work for Basil').click();
+      row('Basil').click();
       button('Log work here')!.click();
 
       expect(logWork.mock.calls).toEqual([
@@ -759,6 +791,34 @@ describe('Walk', () => {
       expect((await TestBed.inject(PlantingPersistence).listBySpace(herbs.id))[0]?.id).toBe(
         basil.id,
       );
+      await until(
+        () => document.activeElement === heading('plantings-heading'),
+        'focus on Plantings after the move',
+      );
+    });
+
+    it('moves focus to Add a planting when the last planting moves away', async () => {
+      await plant(patio, 'Basil');
+      vi.spyOn(TestBed.inject(PlantingDialogs), 'change').mockImplementation(async (planting) => {
+        const result = await TestBed.inject(PlantingService).change(planting.id, {
+          ...planting,
+          spaceId: herbs.id,
+        });
+        return result.ok ? result.value : undefined;
+      });
+      await visit(patio);
+      await until(() => lines('.planting').length === 1, 'planting shown');
+
+      labelled('More for Basil').click();
+      await until(() => body().querySelector('.mat-mdc-menu-item') !== null, 'menu open');
+      Array.from(body().querySelectorAll<HTMLElement>('.mat-mdc-menu-item'))
+        .find((item) => item.textContent?.includes('Change'))!
+        .click();
+
+      await until(
+        () => document.activeElement === button('Add a planting'),
+        'focus on Add a planting',
+      );
     });
 
     it('removes a planting at once and moves focus to the plantings heading', async () => {
@@ -779,6 +839,144 @@ describe('Walk', () => {
         () => document.activeElement === card().querySelector('#plantings-heading'),
         'focus on Plantings',
       );
+    });
+
+    it('moves focus when the planting was already removed in another tab', async () => {
+      await plant(patio, 'Basil');
+      await plant(patio, 'Lettuce');
+      const service = TestBed.inject(PlantingService);
+      vi.spyOn(service, 'remove').mockImplementation(async (id) => {
+        await TestBed.inject(PlantingPersistence).remove(id);
+        return { ok: false, failure: 'planting-unavailable' };
+      });
+      await visit(patio);
+      await until(() => lines('.planting').length === 2, 'plantings shown');
+
+      labelled('More for Lettuce').click();
+      await until(() => body().querySelector('.mat-mdc-menu-item') !== null, 'menu open');
+      Array.from(body().querySelectorAll<HTMLElement>('.mat-mdc-menu-item'))
+        .find((item) => item.textContent?.includes('Remove'))!
+        .click();
+
+      await until(() => snackBar() === 'Planting removed: Lettuce', 'message');
+      await until(
+        () => document.activeElement === heading('plantings-heading'),
+        'focus on Plantings',
+      );
+    });
+
+    it('undoes a completion from its message after moving to another space', async () => {
+      await task('Water the seedlings', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await visit(patio);
+      await until(() => lines('.task').length === 1, 'task shown');
+
+      checkbox('Water the seedlings').click();
+      await until(() => snackBar() === 'Done: Water the seedlings Undo', 'done message');
+      button('Next space Herb spiral')?.click();
+      await visit(herbs);
+      undoButton().click();
+
+      await until(() => snackBar() === '', 'message closed');
+      await harness.fixture.whenStable();
+      expect(await openTitles()).toEqual(['Water the seedlings']);
+    });
+
+    it('waits for a completion before the checkbox can change again', async () => {
+      await task('Water the seedlings', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await visit(patio);
+      await until(() => lines('.task').length === 1, 'task shown');
+      const held = holdComplete();
+      const reopen = vi.spyOn(TestBed.inject(TaskService), 'reopen');
+
+      checkbox('Water the seedlings').click();
+      await until(() => waiting('Water the seedlings'), 'checkbox waits');
+      checkbox('Water the seedlings').click();
+      held.release();
+
+      await until(() => snackBar() === 'Done: Water the seedlings Undo', 'done message');
+      expect(reopen).not.toHaveBeenCalled();
+      expect(checkbox('Water the seedlings').checked).toBe(true);
+      expect(await openTitles()).toEqual([]);
+
+      undoButton().click();
+      await until(() => !checkbox('Water the seedlings')?.checked, 'undone');
+      await until(() => reopen.mock.calls.length === 1, 'reopened');
+      await harness.fixture.whenStable();
+      expect(await openTitles()).toEqual(['Water the seedlings']);
+    });
+
+    it('keeps the second task ticked with a working Undo when the first completion fails', async () => {
+      await task('Water the seedlings', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await task('Weed the edges', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await visit(patio);
+      await until(() => lines('.task').length === 2, 'tasks shown');
+      const held = holdComplete();
+
+      checkbox('Water the seedlings').click();
+      await until(() => waiting('Water the seedlings'), 'first write pending');
+      checkbox('Weed the edges').click();
+      await until(() => snackBar() === 'Done: Weed the edges Undo', 'second done message');
+      held.release('fail');
+
+      await until(() => !waiting('Water the seedlings'), 'first write failed');
+      expect(snackBar()).toBe('Done: Weed the edges Undo');
+      expect(checkbox('Weed the edges').checked).toBe(true);
+      expect(await openTitles()).toEqual(['Water the seedlings']);
+
+      undoButton().click();
+      await until(
+        () => document.activeElement === checkbox('Weed the edges'),
+        'the second task reopened',
+      );
+      expect(await openTitles()).toEqual(['Water the seedlings', 'Weed the edges']);
+    });
+
+    it('says so when a completion fails and no Done message is shown', async () => {
+      await task('Water the seedlings', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await visit(patio);
+      await until(() => lines('.task').length === 1, 'task shown');
+      const held = holdComplete();
+
+      checkbox('Water the seedlings').click();
+      held.release('fail');
+
+      await until(() => snackBar() === 'Could not update the task.', 'failure message');
+      expect(checkbox('Water the seedlings').checked).toBe(false);
+      expect(await openTitles()).toEqual(['Water the seedlings']);
+    });
+
+    it('lets a task completed elsewhere after Undo leave Due here', async () => {
+      await task('Water the seedlings', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await visit(patio);
+      await until(() => lines('.task').length === 1, 'task shown');
+
+      checkbox('Water the seedlings').click();
+      await until(() => snackBar() === 'Done: Water the seedlings Undo', 'done message');
+      undoButton().click();
+      await until(
+        () => document.activeElement === checkbox('Water the seedlings'),
+        'reopened and focused',
+      );
+
+      const [open] = await TestBed.inject(TaskPersistence).listOpen(garden.id);
+      await TestBed.inject(TaskService).complete(garden.id, open!.id);
+      await until(() => lines('.task').length === 0, 'the task left Due here');
+    });
+
+    it('keeps focus on the card when a focused done row leaves', async () => {
+      await task('Water the seedlings', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await task('Weed the edges', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await visit(patio);
+      await until(() => lines('.task').length === 2, 'tasks shown');
+
+      checkbox('Water the seedlings').focus();
+      checkbox('Water the seedlings').click();
+      await until(() => snackBar() === 'Done: Water the seedlings Undo', 'done message');
+      expect(document.activeElement).toBe(checkbox('Water the seedlings'));
+      TestBed.inject(MatSnackBar).dismiss();
+
+      await until(() => lines('.task').length === 1, 'done row left');
+      await until(() => document.activeElement === heading('due-heading'), 'focus on Due here');
     });
   });
 });

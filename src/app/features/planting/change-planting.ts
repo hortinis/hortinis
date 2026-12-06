@@ -7,6 +7,7 @@ import { AppLanguage } from '../../localization/app-language';
 import { Device } from '../../utils/device';
 import { Today } from '../../utils/today';
 import { type Planting } from '../planting';
+import { type Space } from '../space';
 import { SpaceService } from '../space/space-service';
 import { CropCatalog } from './crop-catalog';
 import { PlantingFields } from './planting-form/planting-fields';
@@ -20,6 +21,8 @@ import { PlantingService } from './planting-service';
 
 export interface ChangePlantingData {
   readonly planting: Planting;
+  /** The name of the planting's space, offered alone until the garden's spaces are read. */
+  readonly spaceName: string;
 }
 
 /** The changed planting with the name of its space, which may be a new one. */
@@ -51,10 +54,14 @@ export class ChangePlanting {
     this.catalog.hasValue() ? this.catalog.value() : undefined,
   );
   private readonly spacesResource = inject(SpaceService).spaces(() => this.data.planting.gardenId);
-  /** The garden's spaces; the planting's own space alone until they load. */
-  protected readonly spaces = computed(() =>
-    this.spacesResource.hasValue() ? (this.spacesResource.value() ?? []) : [],
-  );
+  /** The garden's spaces, or the planting's own space alone while they load or after a failed read. */
+  protected readonly spaces = computed<readonly Space[]>(() => {
+    const spaces = this.spacesResource.hasValue() ? this.spacesResource.value() : undefined;
+    const { planting, spaceName } = this.data;
+    return spaces?.length
+      ? spaces
+      : [{ id: planting.spaceId, gardenId: planting.gardenId, name: spaceName }];
+  });
 
   protected readonly failed = signal(false);
   /** The garden or the planting is gone: changing cannot succeed, so only Close remains. */

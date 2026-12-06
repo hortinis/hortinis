@@ -43,17 +43,18 @@ export class PlantingDialogs {
   }
 
   /**
-   * Opens Change planting. A planting moved to another space is announced with the name of
-   * that space; the page that opened it stays where it is.
+   * Opens Change planting for a planting in the space named `spaceName`. A planting moved to
+   * another space is announced with the name of that space; the page that opened it stays
+   * where it is.
    */
-  async change(planting: Planting): Promise<Planting | undefined> {
+  async change(planting: Planting, spaceName: string): Promise<Planting | undefined> {
     const { ChangePlanting: component } = await import('./change-planting');
     const dialog = this.dialog.open<ChangePlanting, ChangePlantingData, ChangePlantingResult>(
       component,
-      sheetDialogConfig(this.device.wide(), { planting }),
+      sheetDialogConfig(this.device.wide(), { planting, spaceName }),
     );
     const result = await firstValueFrom(dialog.afterClosed());
-    if (result && result.planting.spaceId !== planting.spaceId) {
+    if (result && result.planting.spaceId !== planting.spaceId && result.spaceName) {
       this.message(
         this.language.text('plantingMoved', {
           name: plantingText(result.planting, this.language.language()),
@@ -70,7 +71,13 @@ export class PlantingDialogs {
    */
   async remove(planting: Planting): Promise<boolean> {
     const name = plantingText(planting, this.language.language());
-    const usage = await this.plantings.usage(planting.id);
+    let usage: PlantingUsage;
+    try {
+      usage = await this.plantings.usage(planting.id);
+    } catch {
+      this.message(this.language.text('plantingRemoveFailed'));
+      return false;
+    }
     if (usage.historyEntries > 0 || usage.openTasks > 0) {
       const { RemovePlanting: component } = await import('./remove-planting');
       const dialog = this.dialog.open<RemovePlanting, RemovePlantingData, boolean>(component, {
@@ -83,12 +90,12 @@ export class PlantingDialogs {
       }
     }
     const result = await this.plantings.remove(planting.id);
+    // A planting another tab already removed is gone all the same.
+    const removed = result.ok || result.failure === 'planting-unavailable';
     this.message(
-      result.ok || result.failure === 'planting-unavailable'
-        ? this.language.text('plantingRemoved', { name })
-        : this.language.text('plantingRemoveFailed'),
+      this.language.text(removed ? 'plantingRemoved' : 'plantingRemoveFailed', { name }),
     );
-    return result.ok;
+    return removed;
   }
 
   /** "Its 3 history entries and 1 task will be removed too." */
