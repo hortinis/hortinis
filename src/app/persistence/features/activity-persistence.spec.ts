@@ -164,23 +164,40 @@ describe('ActivityPersistence', () => {
     ]);
   });
 
-  it('deletes an entry and restores it for Undo', async () => {
+  /** The activity of the garden's only logged or Done entry, as the history shows it. */
+  async function shownActivity(): Promise<Activity> {
+    const entry = (await activities.history(gardenId)).find(({ type }) => type === 'activity');
+    if (entry?.type !== 'activity') throw new Error('No activity in the history.');
+    return entry.activity;
+  }
+
+  it('deletes an entry once and restores it for Undo', async () => {
     const entry = watering(patioBasil.id, 0.5);
     await activities.log(entry);
+    const shown = await shownActivity();
 
-    await expect(activities.delete(entry.id)).resolves.toEqual(entry);
+    await activities.delete(gardenId, entry.id);
+    await activities.delete(gardenId, entry.id);
     await expect(database.activity.count()).resolves.toBe(0);
-    await expect(activities.delete(entry.id)).rejects.toBeInstanceOf(EntryUnavailable);
 
-    await activities.restore(entry);
-    await activities.restore(entry);
+    await activities.restore(shown);
+    await activities.restore(shown);
 
     await expect(database.activity.toArray()).resolves.toEqual([
       expect.objectContaining({ id: entry.id, litres: 0.5 }),
     ]);
   });
 
-  it('reopens the task of a deleted Done entry and completes it again on restore', async () => {
+  it("refuses to delete another garden's entry", async () => {
+    const orchard = await TestBed.inject(GardenPersistence).createGarden({ name: 'Orchard' });
+    const entry = watering(patioBasil.id);
+    await activities.log(entry);
+
+    await expect(activities.delete(orchard.id, entry.id)).rejects.toBeInstanceOf(EntryUnavailable);
+    await expect(database.activity.count()).resolves.toBe(1);
+  });
+
+  it('reopens the task of a deleted Done entry once and completes it again on restore', async () => {
     const taskId = generateUuidV7();
     await tasks.add(
       gardenId,
@@ -188,33 +205,75 @@ describe('ActivityPersistence', () => {
       { title: 'Thin the lettuce', target: { kind: 'space', spaceId: patioId } },
       today,
     );
-    await tasks.complete(taskId, today);
-    const [done] = await database.activity.toArray();
+    await tasks.complete(gardenId, taskId, today);
+    const done = await shownActivity();
+    expect(done.work).toEqual({ kind: 'task-done', taskId, taskTitle: 'Thin the lettuce' });
 
-    const deleted = await activities.delete(done!.id);
+    await activities.delete(gardenId, done.id);
+    await activities.delete(gardenId, done.id);
 
-    expect(deleted.work).toEqual({ kind: 'task-done', taskId, taskTitle: 'Thin the lettuce' });
     await expect(tasks.listOpen(gardenId)).resolves.toEqual([
       expect.objectContaining({ id: taskId }),
     ]);
+    await expect(database.activity.count()).resolves.toBe(0);
 
-    await activities.restore(deleted);
+    await activities.restore(done);
 
     await expect(tasks.listOpen(gardenId)).resolves.toEqual([]);
     await expect(database.task.get(taskId)).resolves.toMatchObject({ completedOn: today });
-    await expect(database.activity.count()).resolves.toBe(1);
+    await expect(database.activity.toArray()).resolves.toEqual([
+      expect.objectContaining({ id: done.id, spaceId: patioId, taskTitle: 'Thin the lettuce' }),
+    ]);
+  });
+
+  it('restores a Done entry with its task’s current title and target', async () => {
+    const plantings = TestBed.inject(PlantingPersistence);
+    const taskId = generateUuidV7();
+    await tasks.add(
+      gardenId,
+      taskId,
+      { title: 'Stake tomatoes', target: { kind: 'planting', plantingId: patioBasil.id } },
+      today,
+    );
+    await tasks.complete(gardenId, taskId, today);
+    const done = { ...(await shownActivity()), note: 'Used canes' };
+    await activities.delete(gardenId, done.id);
+    await tasks.change(
+      taskId,
+      { title: 'Stake the basil', target: { kind: 'planting', plantingId: spiralBasil.id } },
+      today,
+    );
+
+    await activities.restore(done);
+
+    await expect(database.activity.toArray()).resolves.toEqual([
+      {
+        id: done.id,
+        gardenId,
+        kind: 'task-done',
+        plantingId: spiralBasil.id,
+        taskId,
+        taskTitle: 'Stake the basil',
+        date: today,
+        note: 'Used canes',
+      },
+    ]);
+    await plantings.remove(spiralBasil.id);
+    await expect(database.task.count()).resolves.toBe(0);
+    await expect(database.activity.count()).resolves.toBe(0);
   });
 
   it('refuses to restore a Done entry whose task was deleted or completed again', async () => {
     const taskId = generateUuidV7();
     await tasks.add(gardenId, taskId, { title: 'Feed tomatoes' }, today);
-    await tasks.complete(taskId, today);
-    const deleted = await activities.delete((await database.activity.toArray())[0]!.id);
+    await tasks.complete(gardenId, taskId, today);
+    const deleted = await shownActivity();
+    await activities.delete(gardenId, deleted.id);
 
-    await tasks.complete(taskId, today);
+    await tasks.complete(gardenId, taskId, today);
     await expect(activities.restore(deleted)).rejects.toBeInstanceOf(TaskUnavailable);
 
-    await tasks.reopen(taskId);
+    await tasks.reopen(gardenId, taskId);
     await tasks.delete(taskId);
     await expect(activities.restore(deleted)).rejects.toBeInstanceOf(TaskUnavailable);
     await expect(database.activity.count()).resolves.toBe(0);

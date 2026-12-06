@@ -99,14 +99,17 @@ export class TaskService {
     return this.run(() => this.persistence.delete(id));
   }
 
-  /** Completes a task and records "Done: <title>" on its target today, undone by `reopen`. */
-  complete(id: HortinisUuid): Promise<CommandResult<TaskFailure>> {
-    return this.run(() => this.persistence.complete(id, this.clock.today()));
+  /**
+   * Completes a task and records "Done: <title>" on its target today, undone by `reopen`.
+   * Completing a done task again succeeds without a second entry.
+   */
+  complete(gardenId: HortinisUuid, id: HortinisUuid): Promise<CommandResult<TaskFailure>> {
+    return this.run(() => this.persistence.complete(gardenId, id, this.clock.today()));
   }
 
-  /** Opens a done task again and removes its Done entry. */
-  reopen(id: HortinisUuid): Promise<CommandResult<TaskFailure>> {
-    return this.run(() => this.persistence.reopen(id));
+  /** Opens a done task again and removes its Done entry. An open task stays as it is. */
+  reopen(gardenId: HortinisUuid, id: HortinisUuid): Promise<CommandResult<TaskFailure>> {
+    return this.run(() => this.persistence.reopen(gardenId, id));
   }
 
   private async run(write: () => Promise<void>): Promise<CommandResult<TaskFailure>> {

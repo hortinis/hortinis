@@ -93,16 +93,26 @@ export class ActivityService {
     }
   }
 
-  /** Deletes an entry and returns it for Undo. Deleting a Done entry opens its task again. */
-  async deleteEntry(id: HortinisUuid): Promise<CommandResult<ActivityFailure, Activity>> {
+  /**
+   * Deletes an entry. Undo passes the activity its history entry shows to `restoreEntry`.
+   * Deleting a Done entry opens its task again. Deleting an entry already gone succeeds.
+   */
+  async deleteEntry(
+    gardenId: HortinisUuid,
+    id: HortinisUuid,
+  ): Promise<CommandResult<ActivityFailure>> {
     try {
-      return { ok: true, value: await this.persistence.delete(id) };
+      await this.persistence.delete(gardenId, id);
+      return { ok: true };
     } catch (error) {
       return { ok: false, failure: failureOf(error) };
     }
   }
 
-  /** Undoes `deleteEntry`. A Done entry completes its task again. */
+  /**
+   * Undoes `deleteEntry`. A Done entry completes its task again and takes the task's current
+   * title and target.
+   */
   async restoreEntry(entry: Activity): Promise<CommandResult<ActivityFailure>> {
     try {
       await this.persistence.restore(entry);

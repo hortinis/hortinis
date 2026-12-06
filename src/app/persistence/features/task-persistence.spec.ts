@@ -153,7 +153,7 @@ describe('TaskPersistence', () => {
     ]);
   });
 
-  it('completes a task with a Done entry on its target and reopens it', async () => {
+  it('completes a task with one Done entry on its target and reopens it once', async () => {
     const id = generateUuidV7();
     await tasks.add(
       gardenId,
@@ -162,7 +162,7 @@ describe('TaskPersistence', () => {
       today,
     );
 
-    await tasks.complete(id, today);
+    await tasks.complete(gardenId, id, today);
 
     await expect(tasks.listOpen(gardenId)).resolves.toEqual([]);
     await expect(database.task.get(id)).resolves.toMatchObject({ completedOn: today });
@@ -175,23 +175,42 @@ describe('TaskPersistence', () => {
       },
       target: { kind: 'planting', spaceName: 'Patio container' },
     });
-    await expect(tasks.complete(id, today)).rejects.toBeInstanceOf(TaskUnavailable);
+    await tasks.complete(gardenId, id, tomorrow);
+    await expect(database.activity.count()).resolves.toBe(1);
+    await expect(database.task.get(id)).resolves.toMatchObject({ completedOn: today });
 
-    await tasks.reopen(id);
+    const put = vi.spyOn(database.task, 'put');
+    await tasks.reopen(gardenId, id);
+    await tasks.reopen(gardenId, id);
+    expect(put).toHaveBeenCalledTimes(1);
 
     await expect(tasks.listOpen(gardenId)).resolves.toEqual([
       expect.objectContaining({ id, title: 'Stake tomatoes' }),
     ]);
     await expect(database.task.get(id)).resolves.not.toHaveProperty('completedOn');
     await expect(database.activity.count()).resolves.toBe(0);
-    await expect(tasks.reopen(id)).rejects.toBeInstanceOf(TaskUnavailable);
+  });
+
+  it('refuses to complete or reopen a missing task or a task of another garden', async () => {
+    const orchard = await TestBed.inject(GardenPersistence).createGarden({ name: 'Orchard' });
+    const id = generateUuidV7();
+    await tasks.add(gardenId, id, { title: 'Weed' }, today);
+
+    for (const [garden, task] of [
+      [orchard.id, id],
+      [gardenId, generateUuidV7()],
+    ] as const) {
+      await expect(tasks.complete(garden, task, today)).rejects.toBeInstanceOf(TaskUnavailable);
+      await expect(tasks.reopen(garden, task)).rejects.toBeInstanceOf(TaskUnavailable);
+    }
+    await expect(database.activity.count()).resolves.toBe(0);
   });
 
   it('records a Done entry without a target for a task without one', async () => {
     const id = generateUuidV7();
     await tasks.add(gardenId, id, { title: 'Buy seed potatoes' }, today);
 
-    await tasks.complete(id, today);
+    await tasks.complete(gardenId, id, today);
 
     const [entry] = await database.activity.toArray();
     expect(entry).toEqual({
@@ -209,7 +228,7 @@ describe('TaskPersistence', () => {
     const done = generateUuidV7();
     await tasks.add(gardenId, open, { title: 'Weed' }, today);
     await tasks.add(gardenId, done, { title: 'Water' }, today);
-    await tasks.complete(done, today);
+    await tasks.complete(gardenId, done, today);
 
     await tasks.delete(open);
 

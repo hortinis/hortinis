@@ -9,12 +9,13 @@ import {
 } from './activity-target';
 import { type ActivityRecord } from './activity-record';
 import { type TaskRecord } from './task-record';
+import { dueDateAllowed } from '../../features/task/due-date.rule';
 import { type Task, type TaskInput } from '../../features/task';
 import { type TargetDetails } from '../../features/activity';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 
-/** The task is missing, or is done when it must be open, or open when it must be done. */
+/** The task is missing, belongs to another garden, or is done when it must be open. */
 export class TaskUnavailable extends Error {}
 
 /** A newly chosen due date is before today. */
@@ -79,7 +80,7 @@ export class TaskPersistence {
       }
       await requireEnabledGarden(this.database, gardenId);
       await requireTarget(this.database, gardenId, input.target);
-      if (input.due && input.due < today) {
+      if (!dueDateAllowed(input.due, today)) {
         throw new DueDatePast('Due date past.');
       }
       await task.add(toRecord(id, gardenId, input));
@@ -93,7 +94,7 @@ export class TaskPersistence {
       const existing = await this.openTask(id);
       await requireEnabledGarden(this.database, existing.gardenId);
       await requireTarget(this.database, existing.gardenId, input.target);
-      if (input.due && input.due < today && input.due !== existing.due) {
+      if (!dueDateAllowed(input.due, today, existing.due as LocalDate | undefined)) {
         throw new DueDatePast('Due date past.');
       }
       await task.put(toRecord(id, existing.gardenId, input));
@@ -109,16 +110,22 @@ export class TaskPersistence {
     });
   }
 
-  /** Completes an open task and records its Done entry on the task's target, dated today. */
-  async complete(id: HortinisUuid, today: LocalDate): Promise<void> {
+  /**
+   * Completes a task and records its Done entry on the task's target, dated today. A task
+   * that is already done stays as it is, so a repeated command records one entry.
+   */
+  async complete(gardenId: HortinisUuid, id: HortinisUuid, today: LocalDate): Promise<void> {
     const { garden, task, activity } = this.database;
     await this.database.transaction('rw', garden, task, activity, async () => {
-      const existing = await this.openTask(id);
-      await requireEnabledGarden(this.database, existing.gardenId);
+      const existing = await this.gardenTask(gardenId, id);
+      await requireEnabledGarden(this.database, gardenId);
+      if (existing.completedOn) {
+        return;
+      }
       await task.put({ ...existing, completedOn: today });
       const entry: ActivityRecord = {
         id: generateUuidV7(),
-        gardenId: existing.gardenId,
+        gardenId,
         kind: 'task-done',
         taskId: id,
         taskTitle: existing.title,
@@ -128,15 +135,15 @@ export class TaskPersistence {
     });
   }
 
-  /** Opens a done task again and removes its Done entry. */
-  async reopen(id: HortinisUuid): Promise<void> {
+  /** Opens a done task again and removes its Done entry. An open task stays as it is. */
+  async reopen(gardenId: HortinisUuid, id: HortinisUuid): Promise<void> {
     const { garden, task, activity } = this.database;
     await this.database.transaction('rw', garden, task, activity, async () => {
-      const existing = await task.get(id);
-      if (!existing?.completedOn) {
-        throw new TaskUnavailable('Task unavailable.');
+      const existing = await this.gardenTask(gardenId, id);
+      await requireEnabledGarden(this.database, gardenId);
+      if (!existing.completedOn) {
+        return;
       }
-      await requireEnabledGarden(this.database, existing.gardenId);
       await task.put(reopened(existing));
       await activity
         .where('taskId')
@@ -144,6 +151,14 @@ export class TaskPersistence {
         .filter(({ kind }) => kind === 'task-done')
         .delete();
     });
+  }
+
+  private async gardenTask(gardenId: HortinisUuid, id: HortinisUuid): Promise<TaskRecord> {
+    const existing = await this.database.task.get(id);
+    if (existing?.gardenId !== gardenId) {
+      throw new TaskUnavailable('Task unavailable.');
+    }
+    return existing;
   }
 
   private async openTask(id: HortinisUuid): Promise<TaskRecord> {

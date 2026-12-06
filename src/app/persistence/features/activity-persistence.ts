@@ -13,7 +13,7 @@ import { type Activity, type HistoryEntry, type Work } from '../../features/acti
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 
-/** The history entry is missing. */
+/** The history entry belongs to another garden. */
 export class EntryUnavailable extends Error {}
 
 function toWork(record: ActivityRecord): Work {
@@ -130,25 +130,33 @@ export class ActivityPersistence {
     );
   }
 
-  /** Deletes an entry and returns it for Undo. Deleting a Done entry opens its task again. */
-  async delete(id: HortinisUuid): Promise<Activity> {
+  /**
+   * Deletes an entry; Undo restores the activity its history entry shows. Deleting a Done
+   * entry opens its task again. An entry that is already gone stays gone.
+   */
+  async delete(gardenId: HortinisUuid, id: HortinisUuid): Promise<void> {
     const { garden, task, activity } = this.database;
-    return this.database.transaction('rw', garden, task, activity, async () => {
+    await this.database.transaction('rw', garden, task, activity, async () => {
       const record = await activity.get(id);
-      if (!record) {
+      if (record && record.gardenId !== gardenId) {
         throw new EntryUnavailable('Entry unavailable.');
       }
-      await requireEnabledGarden(this.database, record.gardenId);
+      await requireEnabledGarden(this.database, gardenId);
+      if (!record) {
+        return;
+      }
       const done = record.taskId && (await task.get(record.taskId));
       if (record.kind === 'task-done' && done) {
         await task.put(reopened(done));
       }
       await activity.delete(id);
-      return toActivity(record);
     });
   }
 
-  /** Puts a deleted entry back. A Done entry completes its task again on the entry's day. */
+  /**
+   * Puts a deleted entry back. A Done entry completes its task again on the entry's day and
+   * takes the task's current title and target, so the entry and its task always match.
+   */
   async restore(entry: Activity): Promise<void> {
     const { garden, space, planting, task, activity } = this.database;
     await this.database.transaction('rw', garden, space, planting, task, activity, async () => {
@@ -156,15 +164,21 @@ export class ActivityPersistence {
         return;
       }
       await requireEnabledGarden(this.database, entry.gardenId);
-      await requireTarget(this.database, entry.gardenId, entry.target);
+      let restored = entry;
       if (entry.work.kind === 'task-done') {
         const done = await task.get(entry.work.taskId);
-        if (!done || done.completedOn) {
+        if (done?.gardenId !== entry.gardenId || done.completedOn) {
           throw new TaskUnavailable('Task unavailable.');
         }
         await task.put({ ...done, completedOn: entry.date });
+        restored = {
+          ...entry,
+          work: { ...entry.work, taskTitle: done.title },
+          target: toWorkTarget(done),
+        };
       }
-      await activity.add(toRecord(entry));
+      await requireTarget(this.database, restored.gardenId, restored.target);
+      await activity.add(toRecord(restored));
     });
   }
 }

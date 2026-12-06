@@ -134,7 +134,10 @@ describe('ActivityService', () => {
   });
 
   it('reports an unavailable garden or entry', async () => {
-    await expect(service.deleteEntry(generateUuidV7())).resolves.toEqual({
+    const id = generateUuidV7();
+    await service.logWork(gardenId, id, watering(patioBasil.id));
+    const orchard = await TestBed.inject(GardenPersistence).createGarden({ name: 'Orchard' });
+    await expect(service.deleteEntry(orchard.id, id)).resolves.toEqual({
       ok: false,
       failure: 'entry-unavailable',
     });
@@ -158,15 +161,13 @@ describe('ActivityService', () => {
       plantingId: patioBasil.id,
     });
 
-    const deleted = await service.deleteEntry(id);
-    expect(deleted).toEqual({
-      ok: true,
-      value: { id, gardenId, ...watering(patioBasil.id, 0.5) },
-    });
+    if (entry?.type !== 'activity') throw new Error('Entry not logged.');
+    expect(entry.activity).toEqual({ id, gardenId, ...watering(patioBasil.id, 0.5) });
+    await expect(service.deleteEntry(gardenId, id)).resolves.toEqual({ ok: true });
+    await expect(service.deleteEntry(gardenId, id)).resolves.toEqual({ ok: true });
     await settled(() => history.value()?.length === 2);
 
-    if (!deleted.ok) throw new Error('Entry not deleted.');
-    await expect(service.restoreEntry(deleted.value)).resolves.toEqual({ ok: true });
+    await expect(service.restoreEntry(entry.activity)).resolves.toEqual({ ok: true });
     await settled(() => history.value()?.length === 3);
   });
 
@@ -178,20 +179,22 @@ describe('ActivityService', () => {
       title: 'Stake tomatoes',
       target: { kind: 'space', spaceId: patioId },
     });
-    await tasks.complete(taskId);
+    await tasks.complete(gardenId, taskId);
     await settled(() => open.value()?.length === 0);
-    const [done] = await database.activity.toArray();
+    const history = TestBed.runInInjectionContext(() => service.history(() => gardenId));
+    await settled(() => history.value()?.some(({ type }) => type === 'activity') === true);
+    const done = history.value()?.find(({ type }) => type === 'activity');
+    if (done?.type !== 'activity') throw new Error('No Done entry.');
 
-    const deleted = await service.deleteEntry(done!.id);
+    await expect(service.deleteEntry(gardenId, done.id)).resolves.toEqual({ ok: true });
     await settled(() => open.value()?.length === 1);
 
-    if (!deleted.ok) throw new Error('Entry not deleted.');
-    await expect(service.restoreEntry(deleted.value)).resolves.toEqual({ ok: true });
+    await expect(service.restoreEntry(done.activity)).resolves.toEqual({ ok: true });
     await settled(() => open.value()?.length === 0);
 
-    await tasks.reopen(taskId);
+    await tasks.reopen(gardenId, taskId);
     await tasks.delete(taskId);
-    await expect(service.restoreEntry(deleted.value)).resolves.toEqual({
+    await expect(service.restoreEntry(done.activity)).resolves.toEqual({
       ok: false,
       failure: 'task-unavailable',
     });

@@ -97,17 +97,19 @@ describe('TaskService', () => {
       ok: false,
       failure: 'title-blank',
     });
-    await expect(service.reopen(id)).resolves.toEqual({ ok: false, failure: 'task-unavailable' });
+    await expect(service.reopen(gardenId, id)).resolves.toEqual({ ok: true });
     await TestBed.inject(GardenPersistence).disableGarden(gardenId);
-    await expect(service.complete(id)).resolves.toEqual({
+    await expect(service.complete(gardenId, id)).resolves.toEqual({
       ok: false,
       failure: 'garden-unavailable',
     });
-    for (const command of [service.complete, service.reopen, service.delete]) {
-      await expect(command.call(service, generateUuidV7())).resolves.toEqual({
-        ok: false,
-        failure: 'task-unavailable',
-      });
+    const missing = generateUuidV7();
+    for (const result of [
+      service.complete(gardenId, missing),
+      service.reopen(gardenId, missing),
+      service.delete(missing),
+    ]) {
+      await expect(result).resolves.toEqual({ ok: false, failure: 'task-unavailable' });
     }
   });
 
@@ -122,11 +124,12 @@ describe('TaskService', () => {
     });
     await settled(() => tasks.value()?.[0]?.target?.spaceName === 'Patio');
 
-    await expect(service.complete(id)).resolves.toEqual({ ok: true });
+    await expect(service.complete(gardenId, id)).resolves.toEqual({ ok: true });
     await settled(() => tasks.value()?.length === 0);
-    await expect(service.complete(id)).resolves.toEqual({ ok: false, failure: 'task-unavailable' });
+    await expect(service.complete(gardenId, id)).resolves.toEqual({ ok: true });
+    await expect(database.activity.count()).resolves.toBe(1);
 
-    await expect(service.reopen(id)).resolves.toEqual({ ok: true });
+    await expect(service.reopen(gardenId, id)).resolves.toEqual({ ok: true });
     await settled(() => tasks.value()?.length === 1);
 
     await expect(service.change(id, { title: 'Pinch out' })).resolves.toEqual({ ok: true });

@@ -201,7 +201,7 @@ describe('PlantingPersistence', () => {
     const done = generateUuidV7();
     await tasks.add(gardenId, done, { title: 'Stake', target }, today);
     await tasks.add(gardenId, generateUuidV7(), { title: 'Feed', target }, today);
-    await tasks.complete(done, today);
+    await tasks.complete(gardenId, done, today);
 
     await expect(plantings.usage(planting.id)).resolves.toEqual({
       historyEntries: 1,
