@@ -78,6 +78,8 @@ writes to `dist/web/browser`.
   (`utils/command-result.ts`); thrown errors are bugs.
 - Storage records stay inside `persistence/`; persistence maps them to feature domain types.
   Child components use `input()`/`model()`/`output()` only and do not inject feature services.
+  One exception: a child may expose a public method that only moves focus, such as
+  `focusFirstInvalid()`, for its parent to call.
 - Signal Forms only. No `@angular/animations`, `FormsModule`, `ReactiveFormsModule` or subjects
   as stores. No `console`. No new runtime dependency without an ADR.
 - The current time comes from `CLOCK` (`utils/clock.ts`). Calendar days are `LocalDate`
