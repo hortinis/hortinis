@@ -1,0 +1,122 @@
+// Layout of a dialog opened with `sheetDialogConfig`: a header, a scrolling body and a footer
+// that stays visible. Full screen on a phone, with the safe-area insets.
+$wide: '(min-width: 760px)';
+
+.sheet {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+}
+
+.sheet__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 16px) 4px
+    calc(env(safe-area-inset-left) + 4px);
+
+  @media #{$wide} {
+    padding: 24px 24px 4px;
+  }
+
+  h2 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    font: 400 1.5rem/2rem system-ui;
+
+    @media #{$wide} {
+      font-size: 1.75rem;
+      line-height: 2.25rem;
+    }
+  }
+}
+
+.sheet__body.mat-mdc-dialog-content {
+  flex: 1 1 auto;
+  max-height: none;
+  padding: 4px calc(env(safe-area-inset-right) + 16px) 16px calc(env(safe-area-inset-left) + 16px);
+
+  @media #{$wide} {
+    padding: 4px 24px 8px;
+  }
+}
+
+.sheet__foot.mat-mdc-dialog-actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 12px calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 12px)
+    calc(env(safe-area-inset-left) + 16px);
+  border-top: 1px solid var(--mat-sys-outline-variant);
+
+  @media #{$wide} {
+    padding: 16px 24px 24px;
+    border-top: 0;
+  }
+}
+
+.sheet__buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+
+  .sheet__submit {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 52px;
+    border-radius: 26px;
+
+    @media #{$wide} {
+      flex: 0 0 auto;
+      min-height: 48px;
+    }
+  }
+}
+
+.sheet__context {
+  margin: 0 0 16px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.9375rem;
+}
+
+.sheet__alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mat-sys-error) 12%, var(--hortinis-dialog));
+  color: var(--mat-sys-on-surface);
+  font-size: 0.9375rem;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-error);
+  }
+}
+
+.sheet__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--hortinis-field);
+  font-size: 0.9375rem;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-primary);
+  }
+}

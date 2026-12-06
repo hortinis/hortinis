@@ -1,0 +1,132 @@
+@let wide = device.wide();
+<div class="actions" [class.actions--empty]="empty()">
+  @if (empty()) {
+    <button matButton="filled" #addButton type="button" (click)="addPlanting.emit()">
+      <mat-icon svgIcon="hortinis:plus" />
+      {{ language.text('addPlanting') }}
+    </button>
+    <button matButton="outlined" type="button" (click)="logWork.emit(null)">
+      <mat-icon svgIcon="hortinis:log" />
+      {{ language.text('logWorkHere') }}
+    </button>
+  } @else {
+    <button matButton="tonal" type="button" (click)="logWork.emit(null)">
+      <mat-icon svgIcon="hortinis:log" />
+      {{ language.text('logWorkHere') }}
+    </button>
+    <button matButton="outlined" #addButton type="button" (click)="addPlanting.emit()">
+      <mat-icon svgIcon="hortinis:plus" />
+      {{ language.text('addPlanting') }}
+    </button>
+  }
+</div>
+
+@if (failed()) {
+  <div class="section failed" role="alert">
+    <p>
+      <mat-icon svgIcon="hortinis:error" />
+      {{ language.text('spaceWorkFailed') }}
+    </p>
+    <button matButton="outlined" type="button" (click)="retry.emit()">
+      <mat-icon svgIcon="hortinis:retry" />
+      {{ language.text('tryAgain') }}
+    </button>
+  </div>
+}
+
+@if (tasks().length) {
+  <section class="section" aria-labelledby="due-heading">
+    <div class="section__head">
+      <h3 id="due-heading">{{ language.text('dueHere') }}</h3>
+      <span>{{ language.number(tasks().length) }}</span>
+    </div>
+    <ul class="tasks">
+      @for (task of tasks(); track task.id) {
+        @let done = doneIds().has(task.id);
+        <li class="task" [class.task--done]="done">
+          <mat-checkbox
+            [value]="task.id"
+            [checked]="done"
+            [aria-label]="language.text('markDone', { title: task.title })"
+            (change)="toggleTask.emit({ task, done: $event.checked })" />
+          <div class="task__text">
+            <span class="task__title">{{ task.title }}</span>
+            <span class="task__meta">
+              @if (taskTarget(task); as target) {
+                {{ target }} ·
+              }
+              <span class="task__due" [class.task__overdue]="overdue(task)">{{ due(task) }}</span>
+            </span>
+          </div>
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+@if (empty()) {
+  <p class="section no-plantings">{{ language.text('noPlantings') }}</p>
+} @else if (plantings(); as plantings) {
+  <section class="section" aria-labelledby="plantings-heading">
+    <div class="section__head">
+      <h3 id="plantings-heading" tabindex="-1" #plantingsHeading>
+        {{ language.text('plantings') }}
+      </h3>
+      <span>{{ language.number(plantings.length) }}</span>
+    </div>
+    <ul class="plantings">
+      @for (planting of plantings; track planting.id) {
+        @let name = plantingName(planting);
+        <li class="planting">
+          @if (wide) {
+            <div class="planting__text">
+              <span class="planting__name">{{ name }}</span>
+              <span class="planting__start">{{ started(planting) }}</span>
+            </div>
+            <button
+              matButton="outlined"
+              type="button"
+              [attr.aria-label]="language.text('logWorkFor', { name })"
+              (click)="logWork.emit(planting.id)">
+              <mat-icon svgIcon="hortinis:log" />
+              {{ language.text('logWork') }}
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="planting__main"
+              [attr.aria-label]="language.text('logWorkFor', { name })"
+              (click)="logWork.emit(planting.id)">
+              <span class="planting__text">
+                <span class="planting__name">{{ name }}</span>
+                <span class="planting__start">{{ started(planting) }}</span>
+              </span>
+              <mat-icon class="planting__log" svgIcon="hortinis:log" />
+            </button>
+          }
+          <button
+            matIconButton
+            type="button"
+            [attr.aria-label]="language.text('moreFor', { name })"
+            [matMenuTriggerFor]="plantingMenu"
+            [matMenuTriggerData]="{ planting }">
+            <mat-icon svgIcon="hortinis:more" />
+          </button>
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+<mat-menu #plantingMenu="matMenu" xPosition="before">
+  <ng-template matMenuContent let-planting="planting">
+    <button mat-menu-item type="button" (click)="changePlanting.emit(planting)">
+      <mat-icon svgIcon="hortinis:edit" />
+      {{ language.text('change') }}
+    </button>
+    <button mat-menu-item type="button" (click)="removePlanting.emit(planting)">
+      <mat-icon svgIcon="hortinis:delete" />
+      {{ language.text('remove') }}
+    </button>
+  </ng-template>
+</mat-menu>

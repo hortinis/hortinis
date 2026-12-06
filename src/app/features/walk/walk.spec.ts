@@ -20,6 +20,15 @@ import { GardenService } from '../garden/garden-service';
 import { type Space } from '../space';
 import { SpaceService } from '../space/space-service';
 import { WalkNavigation } from './walk-navigation';
+import { type WorkTarget } from '../activity';
+import { LogWorkHandler } from '../activity/log-work/log-work-handler';
+import { type Planting } from '../planting';
+import { PlantingDialogs } from '../planting/planting-dialogs';
+import { PlantingService } from '../planting/planting-service';
+import { PlantingPersistence } from '../../persistence/features/planting-persistence';
+import { TaskPersistence } from '../../persistence/features/task-persistence';
+import { type LocalDate } from '../../utils/local-date.rule';
+import { generateUuidV7 } from '../../utils/uuid-v7';
 
 describe('Walk', () => {
   let database: HortinisDatabase;
@@ -146,7 +155,7 @@ describe('Walk', () => {
     await until(() => text('.space__name') === 'Tomato grow bag', 'space view');
     expect(url()).toBe(`/walk/${garden.id}/${bag.id}`);
     expect(text('.space__position')).toBe('Space 1 of 1');
-    expect(text('.space__empty')).toBe('No plantings in this space yet.');
+    await until(() => text('.no-plantings') === 'No plantings in this space yet.', 'empty space');
     expect(body().querySelector('.next')).toBeNull();
     expect(button('Add a space')).toBeDefined();
     expect(button('Spaces')?.disabled).toBe(false);
@@ -567,5 +576,209 @@ describe('Walk', () => {
     failing = false;
     button('Try again')!.click();
     await until(() => text('.space__name') === 'Greenhouse', 'loaded again');
+  });
+
+  describe('space work', () => {
+    let garden: Garden;
+    let patio: Space;
+    let herbs: Space;
+
+    const card = () => body().querySelector<HTMLElement>('hortinis-space-work')!;
+    const lines = (selector: string) =>
+      Array.from(card().querySelectorAll(selector), (element) =>
+        element.textContent!.replace(/\s+/g, ' ').trim(),
+      );
+    const snackBar = () =>
+      text('mat-snack-bar-container .mat-mdc-snack-bar-label').replace(/\s+/g, ' ');
+    const checkbox = (title: string) =>
+      body().querySelector<HTMLInputElement>(`input[aria-label="Mark done: ${title}"]`)!;
+    const labelled = (name: string) =>
+      body().querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+
+    async function plant(where: Space, name: string, variety?: string): Promise<Planting> {
+      const result = await TestBed.inject(PlantingService).add(garden.id, generateUuidV7(), {
+        spaceId: where.id,
+        crop: { source: 'own', name },
+        ...(variety ? { variety: { source: 'own', name: variety } } : {}),
+        start: 'sown',
+        date: '2026-11-12' as LocalDate,
+      });
+      if (!result.ok) throw new Error(result.failure);
+      return result.value;
+    }
+
+    /** Adds an open task, created on an earlier day so that it can already be overdue. */
+    async function task(title: string, due: string, target: WorkTarget): Promise<void> {
+      await TestBed.inject(TaskPersistence).add(
+        garden.id,
+        generateUuidV7(),
+        { title, due: due as LocalDate, target },
+        '2026-11-01' as LocalDate,
+      );
+    }
+
+    async function visit(where: Space): Promise<void> {
+      await open(`/walk/${garden.id}/${where.id}`);
+      await until(() => text('.space__name') === where.name, `${where.name} shown`);
+    }
+
+    beforeEach(async () => {
+      garden = await gardens.createGarden({ name: 'Home' });
+      patio = await space(garden, 'Patio container');
+      herbs = await space(garden, 'Herb spiral');
+    });
+
+    it('shows the due tasks and plantings of the visited space only', async () => {
+      const tomato = await plant(patio, 'Tomato', 'Sun Gold');
+      await plant(patio, 'Basil');
+      const otherBasil = await plant(herbs, 'Basil');
+      await task('Water the seedlings', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await task('Stake tomatoes', '2026-12-02', { kind: 'planting', plantingId: tomato.id });
+      await task('Repot', '2026-12-05', { kind: 'space', spaceId: patio.id });
+      await task('Pinch out', '2026-12-04', { kind: 'planting', plantingId: otherBasil.id });
+
+      await visit(patio);
+      await until(() => lines('.planting').length === 2, 'plantings shown');
+      expect(lines('.section__head h3')).toEqual(['Due here', 'Plantings']);
+      expect(lines('.section__head span')).toEqual(['2', '2']);
+      expect(lines('.task')).toEqual([
+        'Stake tomatoes Tomato · Sun Gold · Due 2 December',
+        'Water the seedlings Whole space · Today',
+      ]);
+      expect(card().querySelector('.task__overdue')?.textContent?.trim()).toBe('Due 2 December');
+      expect(lines('.planting__name')).toEqual(['Tomato · Sun Gold', 'Basil']);
+      expect(lines('.planting__start')).toEqual(['Sown 12 November', 'Sown 12 November']);
+      expect(labelled('Log work for Basil')).not.toBeNull();
+      expect(labelled('More for Basil')).not.toBeNull();
+
+      await visit(herbs);
+      await until(() => lines('.task').length === 1, 'the herb spiral tasks');
+      expect(lines('.task')).toEqual(['Pinch out Basil · Today']);
+    });
+
+    it('offers Add a planting first in an empty space', async () => {
+      await visit(patio);
+      await until(() => text('.no-plantings') === 'No plantings in this space yet.', 'empty');
+
+      expect(lines('.actions button')).toEqual(['Add a planting', 'Log work here']);
+      expect(card().querySelector('.actions button')?.getAttribute('matbutton')).toBe('filled');
+      expect(card().querySelector('.section__head')).toBeNull();
+    });
+
+    it('shows a Log work button on each planting row on a desktop', async () => {
+      wide.set(true);
+      await plant(patio, 'Basil');
+      await visit(patio);
+      await until(() => lines('.planting').length === 1, 'planting shown');
+
+      expect(labelled('Log work for Basil').textContent?.trim()).toBe('Log work');
+      expect(card().querySelector('.planting__main')).toBeNull();
+    });
+
+    it('marks a task done with Undo, and unticking counts as Undo', async () => {
+      await task('Water the seedlings', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await task('Weed the edges', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await visit(patio);
+      await until(() => lines('.task').length === 2, 'tasks shown');
+      const openTitles = async () =>
+        (await TestBed.inject(TaskPersistence).listOpen(garden.id)).map(({ title }) => title);
+
+      checkbox('Water the seedlings').click();
+      await until(() => snackBar() === 'Done: Water the seedlings Undo', 'done message');
+      expect(checkbox('Water the seedlings').checked).toBe(true);
+      expect(card().querySelector('.task--done')?.textContent).toContain('Water the seedlings');
+      expect(await openTitles()).toEqual(['Weed the edges']);
+
+      body().querySelector<HTMLButtonElement>('mat-snack-bar-container button')!.click();
+      await until(
+        () => document.activeElement === checkbox('Water the seedlings'),
+        'focus back on the checkbox once the task is open again',
+      );
+      expect(checkbox('Water the seedlings').checked).toBe(false);
+      expect(await openTitles()).toEqual(['Water the seedlings', 'Weed the edges']);
+
+      checkbox('Weed the edges').click();
+      await until(() => snackBar() === 'Done: Weed the edges Undo', 'second done message');
+      checkbox('Weed the edges').click();
+      await until(() => snackBar() === '', 'message closed by unticking');
+      expect(await openTitles()).toEqual(['Water the seedlings', 'Weed the edges']);
+    });
+
+    it('keeps an earlier completion when another task is ticked', async () => {
+      await task('Water the seedlings', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await task('Weed the edges', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await visit(patio);
+      await until(() => lines('.task').length === 2, 'tasks shown');
+
+      checkbox('Water the seedlings').click();
+      await until(() => snackBar().startsWith('Done: Water'), 'first message');
+      checkbox('Weed the edges').click();
+      await until(() => snackBar().startsWith('Done: Weed'), 'second message');
+
+      await until(() => lines('.task').length === 1, 'first task left the list');
+      expect(await TestBed.inject(TaskPersistence).listOpen(garden.id)).toEqual([]);
+    });
+
+    it('opens Log work for a planting row and for the whole space', async () => {
+      const basil = await plant(patio, 'Basil');
+      const logWork = vi.spyOn(TestBed.inject(LogWorkHandler), 'logWork').mockResolvedValue(false);
+      await visit(patio);
+      await until(() => lines('.planting').length === 1, 'planting shown');
+
+      labelled('Log work for Basil').click();
+      button('Log work here')!.click();
+
+      expect(logWork.mock.calls).toEqual([
+        [patio, { kind: 'planting', plantingId: basil.id }],
+        [patio, { kind: 'space', spaceId: patio.id }],
+      ]);
+    });
+
+    it('moves a planting to another space and stays on the visited one', async () => {
+      const basil = await plant(patio, 'Basil');
+      await plant(patio, 'Lettuce');
+      vi.spyOn(TestBed.inject(PlantingDialogs), 'change').mockImplementation(async (planting) => {
+        const result = await TestBed.inject(PlantingService).change(planting.id, {
+          ...planting,
+          spaceId: herbs.id,
+        });
+        return result.ok ? result.value : undefined;
+      });
+      await visit(patio);
+      await until(() => lines('.planting').length === 2, 'plantings shown');
+
+      labelled('More for Basil').click();
+      await until(() => body().querySelector('.mat-mdc-menu-item') !== null, 'menu open');
+      Array.from(body().querySelectorAll<HTMLElement>('.mat-mdc-menu-item'))
+        .find((item) => item.textContent?.includes('Change'))!
+        .click();
+
+      await until(() => lines('.planting').length === 1, 'Basil left the space');
+      expect(url()).toBe(`/walk/${garden.id}/${patio.id}`);
+      expect(lines('.planting__name')).toEqual(['Lettuce']);
+      expect((await TestBed.inject(PlantingPersistence).listBySpace(herbs.id))[0]?.id).toBe(
+        basil.id,
+      );
+    });
+
+    it('removes a planting at once and moves focus to the plantings heading', async () => {
+      await plant(patio, 'Basil');
+      await plant(patio, 'Lettuce');
+      await visit(patio);
+      await until(() => lines('.planting').length === 2, 'plantings shown');
+
+      labelled('More for Lettuce').click();
+      await until(() => body().querySelector('.mat-mdc-menu-item') !== null, 'menu open');
+      Array.from(body().querySelectorAll<HTMLElement>('.mat-mdc-menu-item'))
+        .find((item) => item.textContent?.includes('Remove'))!
+        .click();
+
+      await until(() => lines('.planting').length === 1, 'Lettuce removed');
+      await until(() => snackBar() === 'Planting removed: Lettuce', 'message');
+      await until(
+        () => document.activeElement === card().querySelector('#plantings-heading'),
+        'focus on Plantings',
+      );
+    });
   });
 });

@@ -1,0 +1,97 @@
+@use '@angular/material' as mat;
+@use '../../planting/planting-form/sheet-dialog';
+
+.field {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.group-label {
+  margin: 0 0 8px;
+  font: 500 0.9375rem/1.25rem system-ui;
+}
+
+.activities {
+  margin-bottom: 16px;
+
+  // Chosen activities use the app's selection colour, as other chosen items do.
+  @include mat.chips-overrides(
+    (
+      container-height: 44px,
+      container-shape-radius: 8px,
+      label-text-size: 0.9375rem,
+      elevated-selected-container-color: var(--hortinis-selection),
+      selected-label-text-color: var(--mat-sys-on-primary-container),
+      with-icon-selected-icon-color: var(--mat-sys-on-primary-container),
+    )
+  );
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -8px 16px 12px;
+  color: var(--mat-sys-error);
+  font-size: 0.8125rem;
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.add-option {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  color: var(--mat-sys-primary);
+  font-weight: 600;
+}
+
+.added {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mat-sys-primary);
+
+  mat-icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--hortinis-selection);
+  color: var(--mat-sys-on-primary-container);
+  font: 500 0.875rem/1.25rem system-ui;
+  overflow-wrap: anywhere;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+
+  &__label {
+    display: block;
+    font-weight: 400;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    opacity: 0.85;
+  }
+
+  &--none {
+    background: var(--hortinis-field);
+    color: var(--mat-sys-on-surface-variant);
+    font-weight: 400;
+  }
+}
+
+hortinis-past-date-field {
+  margin-bottom: 12px;
+}

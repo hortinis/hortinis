@@ -1,0 +1,36 @@
+<mat-form-field class="field" subscriptSizing="dynamic">
+  <mat-label>{{ label() }}</mat-label>
+  <input
+    matInput
+    readonly
+    [matDatepicker]="picker"
+    [max]="latest()"
+    [value]="selected()"
+    [errorStateMatcher]="errorState"
+    (dateChange)="pick($event.value)"
+    (click)="picker.open()" />
+  <mat-datepicker-toggle matIconSuffix [for]="picker" [aria-label]="language.text('chooseDate')">
+    <mat-icon matDatepickerToggleIcon svgIcon="hortinis:calendar" />
+  </mat-datepicker-toggle>
+  <mat-datepicker #picker />
+  @if (showError()) {
+    <mat-error>{{ language.text('dateInFuture') }}</mat-error>
+  }
+</mat-form-field>
+<div class="shortcuts" role="group" [attr.aria-label]="language.text('dateShortcuts')">
+  @for (day of shortcuts; track day) {
+    @let pressed = near() === day;
+    <button
+      matButton="outlined"
+      type="button"
+      class="shortcut"
+      [class.shortcut--on]="pressed"
+      [attr.aria-pressed]="pressed"
+      (click)="shortcut(day)">
+      @if (pressed) {
+        <mat-icon svgIcon="hortinis:check" />
+      }
+      {{ language.text(day) }}
+    </button>
+  }
+</div>

@@ -94,7 +94,17 @@
               <ng-container *ngTemplateOutlet="nextOrAdd" />
             }
           </div>
-          <p class="space__empty">{{ language.text('noPlantings') }}</p>
+          <hortinis-space-work
+            [plantings]="plantings()"
+            [tasks]="dueTasks()"
+            [doneIds]="doneIds()"
+            [failed]="workFailed()"
+            (logWork)="logWork($event)"
+            (addPlanting)="addPlanting()"
+            (changePlanting)="changePlanting($event)"
+            (removePlanting)="removePlanting($event)"
+            (toggleTask)="toggleTask($event)"
+            (retry)="retryWork()" />
         </article>
         @if (wide) {
           <section class="card list" aria-labelledby="spaces-heading">

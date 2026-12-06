@@ -1,0 +1,99 @@
+@use '@angular/material' as mat;
+
+:host {
+  display: block;
+}
+
+.field {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.own {
+  margin-left: 8px;
+  white-space: nowrap;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.8125rem;
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+
+  &__name {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+
+    b {
+      font-weight: 700;
+    }
+  }
+
+  &__hint {
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+  }
+}
+
+.tag {
+  padding: 0 5px;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 4px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 600 0.6875rem/1.125rem system-ui;
+  letter-spacing: 0.5px;
+}
+
+.own-option {
+  color: var(--mat-sys-primary);
+  font-weight: 600;
+}
+
+.group-label {
+  margin: 12px 0 8px;
+  font: 500 0.9375rem/1.25rem system-ui;
+}
+
+.start {
+  display: flex;
+  width: 100%;
+
+  @include mat.button-toggle-overrides(
+    (
+      height: 48px,
+      shape: 24px,
+      selected-state-background-color: var(--hortinis-selection),
+      selected-state-text-color: var(--mat-sys-on-primary-container),
+    )
+  );
+
+  mat-button-toggle {
+    flex: 1;
+  }
+
+  &--error {
+    border-color: var(--mat-sys-error);
+  }
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 16px 0;
+  color: var(--mat-sys-error);
+  font-size: 0.8125rem;
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.date {
+  margin-top: 16px;
+}

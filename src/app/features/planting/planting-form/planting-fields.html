@@ -1,0 +1,138 @@
+@let f = fields();
+@let crop = f.cropText();
+<mat-form-field class="field" subscriptSizing="dynamic">
+  <mat-label>{{ language.text('crop') }}</mat-label>
+  <input
+    matInput
+    #cropInput
+    autocomplete="off"
+    [formField]="f.cropText"
+    [matAutocomplete]="cropPanel"
+    [matAutocompleteDisabled]="!installed()"
+    (input)="cropTyped()" />
+  @if (ownCrop()) {
+    <span matTextSuffix class="own">{{ language.text('ownName') }}</span>
+  }
+  @if (installed()) {
+    <mat-icon matIconSuffix svgIcon="hortinis:search" />
+  }
+  @if (crop.touched() && crop.invalid()) {
+    <mat-error>{{ language.text('cropBlank') }}</mat-error>
+  } @else if (!installed()) {
+    <mat-hint>{{ language.text('noCropCatalog') }}</mat-hint>
+  } @else {
+    <mat-hint>{{ language.text('cropHint') }}</mat-hint>
+  }
+</mat-form-field>
+<mat-autocomplete
+  #cropPanel
+  hideSingleSelectionIndicator
+  (opened)="cropPanelOpen.set(true)"
+  (closed)="cropPanelOpen.set(false)">
+  @for (option of cropOptions(); track option.subject.subjectId) {
+    <mat-option [value]="option.text" (onSelectionChange)="selectCrop($event, option.subject)">
+      <span class="option">
+        <span class="option__name">
+          <!-- prettier-ignore -->
+          <span [attr.lang]="option.language">{{ option.before }}<b>{{ option.match }}</b>{{ option.after }}</span>
+          @if (option.language !== language.language()) {
+            &ngsp;
+            <span class="tag" [attr.lang]="option.language">
+              <span aria-hidden="true">{{ option.language.toUpperCase() }}</span>
+              &ngsp;
+              <span class="cdk-visually-hidden">{{ tagLabel(option.language) }}</span>
+            </span>
+          }
+        </span>
+        @if (option.subject.varieties.length) {
+          &ngsp;
+          <span class="option__hint">{{ varietyCount(option.subject.varieties.length) }}</span>
+        }
+      </span>
+    </mat-option>
+  }
+  @if (cropQuery()) {
+    @if (cropOptions().length) {
+      <mat-divider />
+    }
+    <mat-option
+      class="own-option"
+      [value]="crop.value()"
+      (onSelectionChange)="selectCrop($event, null)">
+      <mat-icon svgIcon="hortinis:plus" />
+      {{ language.text('useOwnCrop', { name: cropQuery() }) }}
+    </mat-option>
+  }
+</mat-autocomplete>
+
+<mat-form-field class="field" subscriptSizing="dynamic">
+  <mat-label>{{ language.text('variety') }}</mat-label>
+  <input
+    matInput
+    autocomplete="off"
+    [formField]="f.varietyText"
+    [matAutocomplete]="varietyPanel"
+    [matAutocompleteDisabled]="!varieties()?.length"
+    (input)="varietyTyped()" />
+  @if (ownVariety()) {
+    <span matTextSuffix class="own">{{ language.text('ownName') }}</span>
+  }
+  @if (varieties(); as list) {
+    <mat-hint>{{ language.text(list.length ? 'varietyHint' : 'noVarieties') }}</mat-hint>
+  }
+</mat-form-field>
+<mat-autocomplete
+  #varietyPanel
+  hideSingleSelectionIndicator
+  (opened)="varietyPanelOpen.set(true)"
+  (closed)="varietyPanelOpen.set(false)">
+  @for (option of varietyOptions(); track option.subject.subjectId) {
+    <mat-option [value]="option.text" (onSelectionChange)="selectVariety($event, option.subject)">
+      <!-- prettier-ignore -->
+      <span class="option__name">{{ option.before }}<b>{{ option.match }}</b>{{ option.after }}</span>
+    </mat-option>
+  }
+  @if (varietyQuery()) {
+    @if (varietyOptions().length) {
+      <mat-divider />
+    }
+    <mat-option
+      class="own-option"
+      [value]="f.varietyText().value()"
+      (onSelectionChange)="selectVariety($event, null)">
+      <mat-icon svgIcon="hortinis:plus" />
+      {{ language.text('useOwnVariety', { name: varietyQuery() }) }}
+    </mat-option>
+  }
+</mat-autocomplete>
+
+<p class="group-label" [id]="startLabelId">{{ language.text('plantingStart') }}</p>
+<mat-button-toggle-group
+  #startGroup
+  class="start"
+  [class.start--error]="startError()"
+  [formField]="f.start"
+  [attr.aria-labelledby]="startLabelId">
+  <mat-button-toggle value="sown">{{ language.text('sown') }}</mat-button-toggle>
+  <mat-button-toggle value="planted">{{ language.text('planted') }}</mat-button-toggle>
+</mat-button-toggle-group>
+@if (startError()) {
+  <p class="error">
+    <mat-icon svgIcon="hortinis:error" />
+    {{ language.text('startRequired') }}
+  </p>
+}
+
+<hortinis-past-date-field class="date" [formField]="f.date" [label]="dateLabel()" />
+
+@if (spaces(); as spaces) {
+  <mat-form-field class="field" subscriptSizing="dynamic">
+    <mat-label>{{ language.text('space') }}</mat-label>
+    <mat-select [formField]="f.spaceId">
+      @for (space of spaces; track space.id) {
+        <mat-option [value]="space.id">{{ space.name }}</mat-option>
+      }
+    </mat-select>
+    <mat-hint>{{ language.text('moveHint') }}</mat-hint>
+  </mat-form-field>
+}

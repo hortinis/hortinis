@@ -15,6 +15,11 @@ import { NgTemplateOutlet } from '@angular/common';
 import { MatButton } from '@angular/material/button';
 import { MatBottomSheet } from '@angular/material/bottom-sheet';
 import { MatDialog } from '@angular/material/dialog';
+import {
+  MatSnackBar,
+  type MatSnackBarRef,
+  type TextOnlySnackBar,
+} from '@angular/material/snack-bar';
 import { MatDivider } from '@angular/material/divider';
 import { MatIcon } from '@angular/material/icon';
 import {
@@ -27,19 +32,38 @@ import { firstValueFrom } from 'rxjs';
 import { AppLanguage } from '../../localization/app-language';
 import { Device, phoneDialogTop } from '../../utils/device';
 import { keepFocusInfo } from '../../utils/routing';
+import { Today } from '../../utils/today';
 import { type HortinisUuid } from '../../utils/uuid-v7';
+import { LogWorkHandler } from '../activity/log-work/log-work-handler';
 import { type Garden } from '../garden';
 import { CreateGardenHandler } from '../garden/create-garden/create-garden-handler';
 import { CurrentGarden } from '../garden/current-garden';
 import { GardenSwitcher } from '../garden/garden-switcher/garden-switcher';
+import { type Planting } from '../planting';
+import { PlantingDialogs } from '../planting/planting-dialogs';
+import { PlantingService } from '../planting/planting-service';
 import { type Space } from '../space';
 import { SpaceService } from '../space/space-service';
+import { type Task } from '../task';
+import { groupTasks } from '../task/task-groups.rule';
+import { TaskService } from '../task/task-service';
 import { AddSpace, type AddSpaceData } from './add-space';
 import { WalkNavigation } from './walk-navigation';
 import { SpaceChooser, type SpaceChooserData, type SpaceChooserResult } from './space-chooser';
+import { SpaceWork, type TaskToggle } from './space-work';
 import { nextStop } from './walk-stop.rule';
 
 type WalkState = 'loading' | 'error' | 'no-garden' | 'no-spaces' | 'space';
+
+/** How long a Done message with Undo stays, in milliseconds. */
+const undoDuration = 6000;
+
+/** A due task ticked while its Undo message is shown, kept at its place in the list. */
+interface TickedTask {
+  task: Task;
+  index: number;
+  done: boolean;
+}
 
 /**
  * Garden walk: one space at a time in walk order. The URL names the garden and the space
@@ -54,6 +78,7 @@ type WalkState = 'loading' | 'error' | 'no-garden' | 'no-spaces' | 'space';
     MatListOption,
     MatSelectionList,
     NgTemplateOutlet,
+    SpaceWork,
   ],
   selector: 'hortinis-walk',
   styleUrl: './walk.scss',
@@ -68,6 +93,11 @@ export class Walk {
   private readonly bottomSheet = inject(MatBottomSheet);
   private readonly createGardenHandler = inject(CreateGardenHandler);
   private readonly walkNavigation = inject(WalkNavigation);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly taskService = inject(TaskService);
+  private readonly today = inject(Today).date;
+  private readonly logWorkHandler = inject(LogWorkHandler);
+  private readonly plantingDialogs = inject(PlantingDialogs);
 
   readonly gardenId = input<HortinisUuid>();
   readonly spaceId = input<HortinisUuid>();
@@ -90,6 +120,44 @@ export class Walk {
     () => (this.spaces()?.findIndex(({ id }) => id === this.spaceId()) ?? -1) + 1,
   );
   protected readonly next = computed(() => nextStop(this.spaces() ?? [], this.spaceId() ?? null));
+
+  private readonly plantingsResource = inject(PlantingService).plantings(() => this.spaceId());
+  /** The visited space's plantings, or `undefined` while they load. */
+  protected readonly plantings = computed(() =>
+    this.plantingsResource.hasValue() ? this.plantingsResource.value() : undefined,
+  );
+  private readonly dueResource = this.taskService.dueHere(
+    () => this.gardenId(),
+    () => this.spaceId(),
+  );
+  /** Reset when the walk moves to another space. */
+  private readonly ticked = linkedSignal<HortinisUuid | undefined, TickedTask | null>({
+    source: () => this.spaceId(),
+    computation: () => null,
+  });
+  /**
+   * Tasks due here, overdue first; a task just ticked stays in its place until its message
+   * closes.
+   */
+  protected readonly dueTasks = computed(() => {
+    const live = this.dueResource.hasValue() ? (this.dueResource.value() ?? []) : [];
+    const { overdue, today } = groupTasks(live, this.today());
+    const tasks = [...overdue, ...today];
+    const ticked = this.ticked();
+    if (ticked && !tasks.some(({ id }) => id === ticked.task.id)) {
+      tasks.splice(Math.min(ticked.index, tasks.length), 0, ticked.task);
+    }
+    return tasks;
+  });
+  protected readonly doneIds = computed(() => {
+    const ticked = this.ticked();
+    return new Set(ticked?.done ? [ticked.task.id] : []);
+  });
+  protected readonly workFailed = computed(
+    () => !!this.plantingsResource.error() || !!this.dueResource.error(),
+  );
+  private readonly spaceWork = viewChild(SpaceWork);
+  private undoMessage: MatSnackBarRef<TextOnlySnackBar> | null = null;
 
   protected readonly gardensFailed = this.currentGarden.failed;
   /**
@@ -285,6 +353,106 @@ export class Walk {
         await this.router.navigate(['/walk', garden.id], { replaceUrl: !this.gardenId() });
       }
     });
+  }
+
+  protected async logWork(plantingId: HortinisUuid | null): Promise<void> {
+    const space = this.selected();
+    if (space) {
+      await this.logWorkHandler.logWork(
+        space,
+        plantingId ? { kind: 'planting', plantingId } : { kind: 'space', spaceId: space.id },
+      );
+    }
+  }
+
+  protected async addPlanting(): Promise<void> {
+    const space = this.selected();
+    if (space) {
+      await this.plantingDialogs.add(space);
+    }
+  }
+
+  protected async changePlanting(planting: Planting): Promise<void> {
+    await this.plantingDialogs.change(planting);
+  }
+
+  protected async removePlanting(planting: Planting): Promise<void> {
+    if (await this.plantingDialogs.remove(planting)) {
+      this.spaceWork()?.plantingRemoved(planting.id);
+    }
+  }
+
+  /**
+   * Ticking completes a task and shows "Done: …" with Undo. Undo, or unticking while the
+   * message shows, opens it again. Ticking another task replaces the message; the first
+   * completion stays.
+   */
+  protected async toggleTask({ task, done }: TaskToggle): Promise<void> {
+    const gardenId = this.gardenId();
+    if (!gardenId) {
+      return;
+    }
+    if (!done) {
+      await this.undo(gardenId, task);
+      return;
+    }
+    const index = this.dueTasks().findIndex(({ id }) => id === task.id);
+    this.ticked.set({ task, index, done: true });
+    const result = await this.taskService.complete(gardenId, task.id);
+    if (!result.ok) {
+      this.ticked.set(null);
+      this.message('taskUpdateFailed');
+      return;
+    }
+    const message = this.snackBar.open(
+      this.language.text('taskDone', { title: task.title }),
+      this.language.text('undo'),
+      { duration: undoDuration, panelClass: 'hortinis-snackbar' },
+    );
+    this.undoMessage = message;
+    message.onAction().subscribe(() => void this.undo(gardenId, task));
+    await firstValueFrom(message.afterDismissed());
+    if (this.undoMessage === message) {
+      this.undoMessage = null;
+    }
+    const ticked = this.ticked();
+    if (ticked?.done && ticked.task.id === task.id) {
+      this.ticked.set(null);
+    }
+  }
+
+  private async undo(gardenId: HortinisUuid, task: Task): Promise<void> {
+    const ticked = this.ticked();
+    if (!ticked?.done || ticked.task.id !== task.id) {
+      return;
+    }
+    // The row stays, unticked, until the reopened task is back in the live list.
+    this.ticked.set({ ...ticked, done: false });
+    this.undoMessage?.dismiss();
+    const result = await this.taskService.reopen(gardenId, task.id);
+    if (result.ok) {
+      this.spaceWork()?.focusTask(task.id);
+    } else {
+      this.ticked.set(null);
+      this.message('taskUpdateFailed');
+    }
+  }
+
+  private message(key: 'taskUpdateFailed'): void {
+    this.snackBar.open(this.language.text(key), undefined, {
+      duration: undoDuration,
+      panelClass: 'hortinis-snackbar',
+    });
+  }
+
+  /** Reads the visited space's plantings and due tasks again after a failed read. */
+  protected retryWork(): void {
+    if (this.plantingsResource.error()) {
+      this.plantingsResource.reload();
+    }
+    if (this.dueResource.error()) {
+      this.dueResource.reload();
+    }
   }
 
   protected async manageGardens(): Promise<void> {
