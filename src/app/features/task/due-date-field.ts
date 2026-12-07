@@ -2,6 +2,7 @@ import {
   afterRenderEffect,
   Component,
   computed,
+  effect,
   type ElementRef,
   inject,
   Injectable,
@@ -106,6 +107,10 @@ export class DueDateField implements FormValueControl<LocalDate | null> {
   private readonly matInput = viewChild.required(MatInput);
 
   constructor() {
+    // The adapter's locale names months and weekdays; the input shows its date again on a change.
+    const adapter = inject(DateAdapter);
+    effect(() => adapter.setLocale(dateLocale(this.language.language())));
+
     // Without a forms control, Material's input reads its error state only when asked.
     afterRenderEffect(() => {
       this.showError();

@@ -10,7 +10,7 @@
     [errorStateMatcher]="errorState"
     (dateChange)="pick($event.value)"
     (click)="picker.open()"
-    (keydown.enter)="picker.open()" />
+    (keydown.enter)="$event.preventDefault(); picker.open()" />
   <!-- One button keeps room for a long date at 320 px: the date opens the calendar itself. -->
   @if (value()) {
     <button

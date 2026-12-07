@@ -134,7 +134,7 @@ describe('Garden', () => {
     await stable();
     expect(confirmation()?.querySelector('h2')?.textContent?.trim()).toBe('Delete Kitchen garden?');
     expect(confirmation()?.querySelector('p')?.textContent?.trim()).toBe(
-      'Its spaces will no longer appear either.',
+      'Everything in it will no longer appear either.',
     );
     expect(dialogButtons().map((button) => button.textContent?.trim())).toEqual([
       'Cancel',
@@ -169,6 +169,9 @@ describe('Garden', () => {
     deleteButton(0).click();
     await stable();
     expect(confirmation()?.querySelector('h2')?.textContent?.trim()).toBe('Delete Kitchen garden?');
+    expect(confirmation()?.querySelector('p')?.textContent?.trim()).toBe(
+      'Everything in it will no longer appear either.',
+    );
 
     Array.from(confirmation()!.querySelectorAll<HTMLButtonElement>('button'))[1]!.click();
     await rendered([]);

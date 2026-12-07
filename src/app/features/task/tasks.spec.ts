@@ -8,8 +8,10 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from '../../app.routes';
+import { AppLanguage } from '../../localization/app-language';
 import { ActivityPersistence } from '../../persistence/features/activity-persistence';
 import { TaskPersistence } from '../../persistence/features/task-persistence';
+import { SpacePersistence } from '../../persistence/features/space-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { type Clock, CLOCK, fixedClock, systemClock } from '../../utils/clock';
 import { Device } from '../../utils/device';
@@ -170,6 +172,7 @@ describe('Tasks', () => {
     vi.useRealTimers();
     harness?.fixture.destroy();
     harness = undefined;
+    TestBed.inject(AppLanguage).select('en');
     database.close();
     await database.delete();
   });
@@ -333,6 +336,23 @@ describe('Tasks', () => {
       await until(() => document.activeElement === add, 'focus back on Add a task');
     });
 
+    it('opens the calendar on Enter in the due date without submitting the form', async () => {
+      await open();
+      await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'empty');
+      await click(button('Add a task', page()));
+      await until(() => !!dialog(), 'dialog open');
+      await typeTitle('Thin the carrots');
+
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      field('Due date (optional)').querySelector('input')!.dispatchEvent(enter);
+      await stable();
+
+      expect(enter.defaultPrevented).toBe(true);
+      await until(() => !!body().querySelector('mat-calendar'), 'calendar open');
+      expect(dialog()).not.toBeNull();
+      expect(await openTitles()).toEqual([]);
+    });
+
     it('adds one task on a double submit', async () => {
       await open();
       await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'empty');
@@ -420,6 +440,55 @@ describe('Tasks', () => {
         expect(field('Task').querySelector('input')!.value).toBe('');
       });
 
+      it('shows a fresh Add a task form after switching garden', async () => {
+        const allotment = await TestBed.inject(GardenService).createGarden({ name: 'Allotment' });
+        await TestBed.inject(SpaceService).createSpace(allotment.id, { name: 'North bed' });
+        await open();
+        await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'empty');
+        await typeTitle('Weed');
+        await click(field('For (optional)').querySelector<HTMLElement>('.mat-mdc-select-trigger')!);
+        await click(all('mat-option').find((element) => text(element) === 'Whole space'));
+        expect(text(field('For (optional)').querySelector('mat-select-trigger'))).toBe(
+          'Patio container',
+        );
+
+        await harness!.navigateByUrl(`/tasks/${allotment.id}`);
+        await until(
+          () => text(page().querySelector('hortinis-garden-switcher .name')) === 'Allotment',
+          'garden B shown',
+        );
+        await until(() => field('Task').querySelector('input')!.value === '', 'empty title');
+        expect(text(field('For (optional)').querySelector('mat-select-trigger'))).toBe(
+          'Nothing in particular',
+        );
+
+        await typeTitle('Weed');
+        await click(button('Add', panel()!));
+        await until(() => !!row('Weed'), 'task added');
+        expect(
+          (await TestBed.inject(TaskPersistence).listOpen(allotment.id)).map(({ title }) => title),
+        ).toEqual(['Weed']);
+        expect(await openTitles()).toEqual([]);
+      });
+
+      it('shows the due date and its calendar in the app language after a switch', async () => {
+        await task('Stake tomatoes', '2026-06-14');
+        await open();
+        await until(() => !!row('Stake tomatoes'), 'task shown');
+        await click(row('Stake tomatoes')!.querySelector<HTMLElement>('.task__open')!);
+        const date = () => field(dueLabel()).querySelector('input')!.value;
+        let dueLabel = () => 'Due date (optional)';
+        await until(() => date() === 'Sunday 14 June', 'English date');
+
+        TestBed.inject(AppLanguage).select('fr');
+        dueLabel = () => 'Échéance (facultatif)';
+        await until(() => date() === 'Dimanche 14 juin', 'French date');
+
+        await click(field(dueLabel()).querySelector('input')!);
+        await until(() => !!body().querySelector('mat-calendar'), 'calendar open');
+        expect(text(body().querySelector('.mat-calendar-period-button'))).toBe('JUIN 2026');
+      });
+
       it('changes a selected task in the panel and goes back to Add a task', async () => {
         await task('Stake tomatoes', '2026-06-14', { kind: 'planting', plantingId: tomato.id });
         await task('Weed the edges');
@@ -460,6 +529,30 @@ describe('Tasks', () => {
         await until(() => text(panel()?.querySelector('h2')) === 'Add a task', 'back to Add');
         expect(await openTitles()).toEqual([]);
       });
+    });
+
+    it('shows an error with Try again when the spaces for the target cannot be read', async () => {
+      const persistence = TestBed.inject(SpacePersistence);
+      const listSpaces = persistence.listSpaces.bind(persistence);
+      const spy = vi.spyOn(persistence, 'listSpaces').mockRejectedValue(new Error('Read failed.'));
+      await task('Weed the edges');
+      await open();
+
+      await until(
+        () => text(page().querySelector('.empty h2')) === 'Could not load the tasks.',
+        'error',
+      );
+      spy.mockImplementation(listSpaces);
+      await click(button('Try again', page()));
+      await until(() => !!row('Weed the edges'), 'loaded');
+
+      await click(button('Add a task', page()));
+      await until(() => !!dialog(), 'dialog open');
+      await click(field('For (optional)').querySelector<HTMLElement>('.mat-mdc-select-trigger')!);
+      expect(all('mat-optgroup .mat-mdc-optgroup-label').map(text)).toEqual([
+        'Patio container',
+        'Herb spiral',
+      ]);
     });
 
     it('shows loading, then an error with Try again', async () => {

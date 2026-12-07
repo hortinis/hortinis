@@ -43,7 +43,7 @@ export const english = {
   gardensFailed: 'Could not load gardens.',
   deleteGardenNamed: 'Delete {name}',
   deleteGardenTitle: 'Delete {name}?',
-  deleteGardenText: 'Its spaces will no longer appear either.',
+  deleteGardenText: 'Everything in it will no longer appear either.',
   delete: 'Delete',
   createGarden: 'Create a garden',
   gardenName: 'Garden name',

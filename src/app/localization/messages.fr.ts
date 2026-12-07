@@ -45,7 +45,7 @@ export const french: Record<MessageKey, string> = {
   gardensFailed: 'Impossible de charger les jardins.',
   deleteGardenNamed: 'Supprimer {name}',
   deleteGardenTitle: 'Supprimer {name} ?',
-  deleteGardenText: 'Ses espaces n’apparaîtront plus non plus.',
+  deleteGardenText: 'Tout ce qu’il contient n’apparaîtra plus non plus.',
   delete: 'Supprimer',
   createGarden: 'Créer un jardin',
   gardenName: 'Nom du jardin',

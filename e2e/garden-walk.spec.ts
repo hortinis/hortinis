@@ -362,7 +362,7 @@ test('deletes an empty garden at once and a garden in use after confirming, in F
   const dialog = page.getByRole('alertdialog', {
     name: 'Supprimer Potager des Quatre-Saisons ?',
   });
-  await expect(dialog).toContainText('Ses espaces n’apparaîtront plus non plus.');
+  await expect(dialog).toContainText('Tout ce qu’il contient n’apparaîtra plus non plus.');
   const cancel = dialog.getByRole('button', { name: 'Annuler' });
   const confirm = dialog.getByRole('button', { name: 'Supprimer', exact: true });
   await expect(cancel).toBeFocused();

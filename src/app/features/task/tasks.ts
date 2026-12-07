@@ -152,7 +152,10 @@ export class Tasks {
     return id ? this.liveTasks()?.find((task) => task.id === id) : undefined;
   });
   /** The ID of the task the desktop panel adds, generated when its form opens. */
-  protected readonly newTaskId = signal(generateUuidV7());
+  protected readonly newTaskId = linkedSignal({
+    source: () => this.gardenId(),
+    computation: () => generateUuidV7(),
+  });
   /** Keys the panel's form, so another task or a new one shows a fresh form. */
   protected readonly panelKey = computed(() => this.selected()?.id ?? this.newTaskId());
 
@@ -176,8 +179,14 @@ export class Tasks {
   });
   /** Creating a garden from this page navigates by itself, so the correction waits for it. */
   private readonly creatingGarden = signal(false);
+  /** A failed read of the gardens, the tasks, or the spaces and plantings that For offers. */
   protected readonly failed = computed(
-    () => this.gardensFailed() || !!this.tasksResource.error() || this.correctionFailed(),
+    () =>
+      this.gardensFailed() ||
+      !!this.tasksResource.error() ||
+      !!this.spacesResource.error() ||
+      !!this.plantingsResource.error() ||
+      this.correctionFailed(),
   );
 
   /**
@@ -508,8 +517,10 @@ export class Tasks {
     if (this.currentGarden.gardens.error()) {
       this.currentGarden.gardens.reload();
     }
-    if (this.tasksResource.error()) {
-      this.tasksResource.reload();
+    for (const read of [this.tasksResource, this.spacesResource, this.plantingsResource]) {
+      if (read.error()) {
+        read.reload();
+      }
     }
   }
 }
