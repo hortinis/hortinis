@@ -23,9 +23,11 @@ async function startGarden(page: Page, spaces: string[]): Promise<void> {
 
 async function visitSpace(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: 'Spaces' }).click();
+  // Match the whole name, so "Bed" does not also pick "Bed 2".
   await page
     .getByRole('dialog', { name: 'Choose a space' })
-    .getByRole('button', { name: new RegExp(name) })
+    .getByRole('button')
+    .filter({ has: page.locator('.name').getByText(name, { exact: true }) })
     .click();
   await expect(spaceName(page)).toHaveText(name);
 }
@@ -44,9 +46,19 @@ async function fillPlanting(form: Locator, crop: string, planted = 'Planted'): P
   await form.getByRole('radio', { name: planted, exact: true }).click();
 }
 
-/** The phone planting row, which opens Log work for that planting. */
+/**
+ * The phone planting row, which opens Log work for that planting. Its name is "Log work",
+ * the crop, an optional " · variety" and the start ("Planted 7 December"), so "Basil" does
+ * not match "Basil Thai" and "Pepper (sweet)" stays literal.
+ */
 function plantingRow(page: Page, crop: string): Locator {
-  return page.getByRole('button', { name: new RegExp(`^Log work ${crop} `) });
+  return page.getByRole('button', {
+    name: new RegExp(`^Log work ${escapeRegExp(crop)}( · .+)? (Planted|Sown) `),
+  });
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** Adds a task due today from the Tasks page on a phone. */
@@ -69,7 +81,10 @@ async function openHistory(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Activity history' })).toBeFocused();
 }
 
-/** Rows of an IndexedDB store, read without Dexie. */
+/**
+ * Rows of an IndexedDB store, read without Dexie. `hortinis` is the default
+ * `HORTINIS_DATABASE_NAME`. A missing store fails at once instead of waiting for the timeout.
+ */
 async function storedRows(page: Page, store: string): Promise<Record<string, unknown>[]> {
   return page.evaluate(
     async (name) =>
@@ -78,12 +93,20 @@ async function storedRows(page: Page, store: string): Promise<Record<string, unk
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
           const database = open.result;
-          const request = database.transaction(name).objectStore(name).getAll();
-          request.onerror = () => reject(request.error);
-          request.onsuccess = () => {
+          const fail = (error: unknown) => {
             database.close();
-            resolve(request.result as Record<string, unknown>[]);
+            reject(error instanceof Error ? error : new Error(String(error)));
           };
+          try {
+            const request = database.transaction(name).objectStore(name).getAll();
+            request.onerror = () => fail(request.error);
+            request.onsuccess = () => {
+              database.close();
+              resolve(request.result as Record<string, unknown>[]);
+            };
+          } catch (error) {
+            fail(error);
+          }
         };
       }),
     store,
@@ -299,7 +322,9 @@ test('undoes Mark done, and deleting the Done entry reopens the task', async ({ 
 
   const checkbox = page.getByRole('checkbox', { name: 'Mark done: Stake tomatoes' });
   const message = page.locator('mat-snack-bar-container');
-  // The checkbox shows the stored state until the write ends, so click rather than check.
+  // The change handler resets the checkbox and the next render ticks it again, before the
+  // write is awaited; `check()` reads the state at once and can see it unticked, so click and
+  // wait. The Done message is what confirms the write.
   async function markDone(): Promise<void> {
     await checkbox.click();
     await expect(checkbox).toBeChecked();
@@ -335,8 +360,23 @@ test('undoes Mark done, and deleting the Done entry reopens the task', async ({ 
 test.describe('across local midnight', () => {
   test.use({ timezoneId: 'Europe/Paris' });
 
+  /**
+   * Starts the clock on the morning of 7 December, so setup has hours of real time before
+   * midnight; `crossMidnight` then makes the crossing itself depend only on the test.
+   */
+  async function installMorningClock(page: Page): Promise<void> {
+    await page.clock.install({ time: new Date('2026-12-07T08:00:00+01:00') });
+  }
+
+  /** Jumps to just before midnight, runs past it, then lets time flow again. */
+  async function crossMidnight(page: Page): Promise<void> {
+    await page.clock.pauseAt(new Date('2026-12-07T23:59:50+01:00'));
+    await page.clock.runFor('00:20');
+    await page.clock.resume();
+  }
+
   test('moves Today to Overdue and Coming up to Today while Tasks stays open', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-12-07T23:57:00+01:00') });
+    await installMorningClock(page);
     await startGarden(page, ['Raised bed']);
     await bar(page).getByRole('link', { name: 'Tasks' }).click();
     await addTaskDueToday(page, 'Water the seedlings');
@@ -356,10 +396,29 @@ test.describe('across local midnight', () => {
     await expect(group('Coming up')).toContainText('Sow radishes');
     await expect(group('Overdue')).toHaveCount(0);
 
-    await page.clock.fastForward('05:00');
+    await crossMidnight(page);
     await expect(group('Overdue')).toContainText('Water the seedlings');
     await expect(group('Today')).toContainText('Sow radishes');
     await expect(group('Coming up')).toHaveCount(0);
+  });
+
+  test('moves an entry from Today to Yesterday while Activity history stays open', async ({
+    page,
+  }) => {
+    await installMorningClock(page);
+    await startGarden(page, ['Raised bed']);
+    await page.getByRole('button', { name: 'Log work here' }).click();
+    const logWork = page.getByRole('dialog', { name: 'Log work' });
+    await logWork.getByRole('option', { name: 'Weeding' }).click();
+    await logWork.getByRole('button', { name: 'Save' }).click();
+    await expect(logWork).toBeHidden();
+
+    await openHistory(page);
+    const day = page.locator('.day').filter({ hasText: 'Weeding' }).getByRole('heading');
+    await expect(day).toHaveText(/^Today · /);
+
+    await crossMidnight(page);
+    await expect(day).toHaveText(/^Yesterday · /);
   });
 });
 

@@ -395,7 +395,8 @@ export class Tasks {
       }
       return;
     }
-    this.ticked.set({ task, done: true });
+    const ticked: TickedTask = { task, done: true };
+    this.ticked.set(ticked);
     const result = await this.write(task, () => this.taskService.complete(gardenId, task.id));
     if (!result.ok) {
       this.clearTicked(task);
@@ -416,7 +417,8 @@ export class Tasks {
     if (this.undoMessage?.ref === message) {
       this.undoMessage = null;
     }
-    if (this.isTicked(task)) {
+    // Only this completion's tick: after Undo, the task may already be ticked again.
+    if (this.ticked() === ticked) {
       this.taskLeaving(task);
       this.ticked.set(null);
     }

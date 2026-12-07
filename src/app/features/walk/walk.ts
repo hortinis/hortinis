@@ -410,7 +410,8 @@ export class Walk {
       return;
     }
     const index = this.dueTasks().findIndex(({ id }) => id === task.id);
-    this.ticked.set({ task, index, done: true });
+    const ticked: TickedTask = { task, index, done: true };
+    this.ticked.set(ticked);
     const result = await this.write(task, () => this.taskService.complete(gardenId, task.id));
     if (!result.ok) {
       this.clearTicked(task);
@@ -431,7 +432,8 @@ export class Walk {
     if (this.undoMessage?.ref === message) {
       this.undoMessage = null;
     }
-    if (this.isTicked(task)) {
+    // Only this completion's tick: after Undo, the task may already be ticked again.
+    if (this.ticked() === ticked) {
       // The completed row leaves Due here; focus stays on the card if it was on that row.
       this.spaceWork()?.taskLeaving(task.id);
       this.ticked.set(null);

@@ -28,7 +28,8 @@ import { PlantingService } from '../planting/planting-service';
 import { PlantingPersistence } from '../../persistence/features/planting-persistence';
 import { TaskPersistence } from '../../persistence/features/task-persistence';
 import { TaskService } from '../task/task-service';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatSnackBar, type MatSnackBarDismiss } from '@angular/material/snack-bar';
+import { from } from 'rxjs';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7 } from '../../utils/uuid-v7';
 
@@ -943,6 +944,44 @@ describe('Walk', () => {
       await until(() => snackBar() === 'Could not update the task.', 'failure message');
       expect(checkbox('Water the seedlings').checked).toBe(false);
       expect(await openTitles()).toEqual(['Water the seedlings']);
+    });
+
+    it('keeps a task ticked again after Undo when the first message closes late', async () => {
+      // The first Done message closes only when the test says so.
+      const snackBars = TestBed.inject(MatSnackBar);
+      const openMessage = snackBars.open.bind(snackBars);
+      let closeFirst!: () => void;
+      const firstClosed = new Promise<MatSnackBarDismiss>(
+        (resolve) => (closeFirst = () => resolve({ dismissedByAction: true })),
+      );
+      vi.spyOn(snackBars, 'open').mockImplementationOnce((...args) => {
+        const ref = openMessage(...args);
+        ref.afterDismissed = () => from(firstClosed);
+        return ref;
+      });
+      await task('Water the seedlings', '2026-12-04', { kind: 'space', spaceId: patio.id });
+      await visit(patio);
+      await until(() => lines('.task').length === 1, 'task shown');
+
+      checkbox('Water the seedlings').click();
+      await until(() => snackBar() === 'Done: Water the seedlings Undo', 'done message');
+      undoButton().click();
+      await until(
+        () => document.activeElement === checkbox('Water the seedlings'),
+        'reopened and focused',
+      );
+
+      // The second completion waits while the first message finishes closing.
+      const held = holdComplete();
+      checkbox('Water the seedlings').click();
+      closeFirst();
+      await harness.fixture.whenStable();
+      held.release();
+
+      await until(() => snackBar() === 'Done: Water the seedlings Undo', 'second done message');
+      expect(lines('.task--done')).toHaveLength(1);
+      expect(checkbox('Water the seedlings').checked).toBe(true);
+      expect(await openTitles()).toEqual([]);
     });
 
     it('lets a task completed elsewhere after Undo leave Due here', async () => {

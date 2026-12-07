@@ -94,7 +94,8 @@ break existing installs, whose owner then deletes the local database. Update
 `hortinis-database.spec.ts` with the table list. Each domain has its own persistence class
 that owns its tables and explicit `transaction('rw', ...)` boundaries:
 
-- `features/garden-persistence.ts`: `garden`.
+- `features/garden-persistence.ts`: `garden`. It also clears the garden's `walkPreference` and,
+  when it names that garden, the `current-garden` `appPreference` when a garden is removed.
 - `features/space-persistence.ts`: `space`.
 - `features/walk-preference-persistence.ts`: `walkPreference` and `appPreference`.
 - `features/planting-persistence.ts`: `planting`. A planting belongs to a garden and one of its
