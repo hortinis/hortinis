@@ -4,9 +4,10 @@ import { TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
 import { By } from '@angular/platform-browser';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatSnackBar, type MatSnackBarDismiss } from '@angular/material/snack-bar';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { from } from 'rxjs';
 import { routes } from '../../app.routes';
 import { AppLanguage } from '../../localization/app-language';
 import { ActivityPersistence } from '../../persistence/features/activity-persistence';
@@ -26,6 +27,7 @@ import { type Space } from '../space';
 import { SpaceService } from '../space/space-service';
 import { type Task } from '../task';
 import { DueDateField } from './due-date-field';
+import { TaskService } from './task-service';
 
 describe('Tasks', () => {
   let database: HortinisDatabase;
@@ -277,6 +279,51 @@ describe('Tasks', () => {
       TestBed.inject(MatSnackBar).dismiss();
 
       await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'row gone');
+      expect(await openTitles()).toEqual([]);
+    });
+
+    it('keeps a task ticked again after Undo when the first message closes late', async () => {
+      // The first Done message closes only when the test says so.
+      const snackBars = TestBed.inject(MatSnackBar);
+      const openMessage = snackBars.open.bind(snackBars);
+      let closeFirst!: () => void;
+      const firstClosed = new Promise<MatSnackBarDismiss>(
+        (resolve) => (closeFirst = () => resolve({ dismissedByAction: true })),
+      );
+      vi.spyOn(snackBars, 'open').mockImplementationOnce((...args) => {
+        const ref = openMessage(...args);
+        ref.afterDismissed = () => from(firstClosed);
+        return ref;
+      });
+      await task('Water the seedlings', '2026-06-16');
+      await open();
+      await until(() => !!row('Water the seedlings'), 'task shown');
+
+      await click(checkbox('Water the seedlings'));
+      await until(() => snackBar() === 'Done: Water the seedlings Undo', 'done message');
+      await click(snackButton());
+      await until(
+        () => document.activeElement === checkbox('Water the seedlings'),
+        'reopened and focused',
+      );
+
+      // The second completion waits while the first message finishes closing.
+      const service = TestBed.inject(TaskService);
+      const complete = service.complete.bind(service);
+      let releaseWrite!: () => void;
+      const written = new Promise<void>((resolve) => (releaseWrite = resolve));
+      vi.spyOn(service, 'complete').mockImplementationOnce(async (gardenId, id) => {
+        await written;
+        return complete(gardenId, id);
+      });
+      checkbox('Water the seedlings').click();
+      closeFirst();
+      await stable();
+      releaseWrite();
+
+      await until(() => snackBar() === 'Done: Water the seedlings Undo', 'second done message');
+      expect(row('Water the seedlings')!.classList).toContain('task--done');
+      expect(checkbox('Water the seedlings').checked).toBe(true);
       expect(await openTitles()).toEqual([]);
     });
 

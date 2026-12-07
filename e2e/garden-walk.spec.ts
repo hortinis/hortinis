@@ -1,119 +1,16 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
-
-const phone = { width: 360, height: 760 };
-
-const english = {
-  createGarden: 'Create a garden',
-  create: 'Create',
-  addSpace: 'Add a space',
-  spaceName: 'Space name',
-  add: 'Add',
-  spaces: 'Spaces',
-  nextSpace: 'Next space',
-  nextSpaceTo: 'Next space: ',
-  menu: 'Menu',
-  walk: 'Garden walk',
-  tasks: 'Tasks',
-  history: 'Activity history',
-  addTask: 'Add a task',
-  noTasks: 'No tasks yet',
-};
-type Words = typeof english;
-const french: Words = {
-  createGarden: 'Créer un jardin',
-  create: 'Créer',
-  addSpace: 'Ajouter un espace',
-  spaceName: 'Nom de l’espace',
-  add: 'Ajouter',
-  spaces: 'Espaces',
-  nextSpace: 'Espace suivant',
-  nextSpaceTo: 'Espace suivant : ',
-  menu: 'Menu',
-  walk: 'Tour du jardin',
-  tasks: 'Tâches',
-  history: 'Historique des travaux',
-  addTask: 'Ajouter une tâche',
-  noTasks: 'Aucune tâche pour l’instant',
-};
-
-async function createGarden(
-  page: Page,
-  trigger: Locator,
-  name: string,
-  words: Words = english,
-): Promise<void> {
-  await trigger.click();
-  const dialog = page.getByRole('dialog', { name: words.createGarden });
-  await dialog.getByRole('textbox').fill(name);
-  await dialog.getByRole('button', { name: words.create, exact: true }).click();
-  await expect(dialog).toBeHidden();
-}
-
-async function addSpace(page: Page, name: string, words: Words = english): Promise<void> {
-  await page.getByRole('button', { name: words.addSpace }).last().click();
-  const dialog = page.getByRole('dialog', { name: words.addSpace });
-  await dialog.getByRole('textbox', { name: words.spaceName }).fill(name);
-  await dialog.getByRole('button', { name: words.add, exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(spaceName(page)).toHaveText(name);
-}
-
-function spaceName(page: Page): Locator {
-  return page.locator('.space__name');
-}
-
-/** Opens the phone drawer, or uses the sidebar on desktop. */
-async function navigation(page: Page): Promise<Locator> {
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  const menu = page.getByRole('button', { name: 'Menu' });
-  if (await menu.isVisible()) {
-    await menu.click();
-  }
-  return page.locator('mat-sidenav');
-}
-
-async function waitForServiceWorker(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-  });
-  await page.reload();
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-  await page.waitForFunction(async () => {
-    const name = (await caches.keys()).find((key) => key.includes(':assets:app:cache'));
-    if (!name) {
-      return false;
-    }
-    const paths = (await (await caches.open(name)).keys()).map(
-      (request) => new URL(request.url).pathname,
-    );
-    return paths.includes('/index.html') && paths.includes('/icons/navigation/walk.svg');
-  });
-}
-
-/** Checks that each label's text lines stay inside its button or link. */
-async function expectLabelsToFit(labels: Locator[]): Promise<void> {
-  for (const label of labels) {
-    await expect(label).toBeVisible();
-    const fits = await label.evaluate((element) => {
-      const bounds = element.closest('button, a')!.getBoundingClientRect();
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      return [...range.getClientRects()].every(
-        (line) => line.left >= bounds.left - 0.5 && line.right <= bounds.right + 0.5,
-      );
-    });
-    expect(fits, `${await label.textContent()} should fit within its control`).toBe(true);
-  }
-}
-
-async function expectNoHorizontalScroll(page: Page): Promise<void> {
-  const overflow = await page.evaluate(() =>
-    [document.documentElement, ...document.querySelectorAll('main, .page')].some(
-      (element) => element.scrollWidth > element.clientWidth + 1,
-    ),
-  );
-  expect(overflow, 'no horizontal scroll').toBe(false);
-}
+import { expect, type Page, test } from '@playwright/test';
+import {
+  addSpace,
+  createGarden,
+  english,
+  expectLabelsToFit,
+  expectNoHorizontalScroll,
+  french,
+  navigation,
+  phone,
+  spaceName,
+  waitForServiceWorker,
+} from './helpers';
 
 test('walks two spaces in two gardens on a phone and resumes them offline', async ({
   page,
