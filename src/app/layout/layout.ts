@@ -28,6 +28,9 @@ import { LanguageSelect } from '../localization/language-select';
 import { Device } from '../utils/device';
 import { destinations, keepsFocus } from '../utils/routing';
 
+/** Pages whose URL names their garden. */
+const gardenPages = new Set(['walk', 'tasks', 'history']);
+
 /**
  * The navigation shell: a bottom bar and a left drawer below 760 px, a permanent sidebar from
  * 760 px. Both show the same garden switcher, destinations and language toggle.
@@ -86,18 +89,25 @@ export class Layout {
     ),
   );
 
+  /** The page and garden ID in the URL: `walk`, `tasks` or `history` name their garden. */
+  private readonly urlGarden = computed(() => {
+    const url = this.navigationEnd()?.url ?? this.router.url;
+    const [page, gardenId] = this.router.parseUrl(url).root.children['primary']?.segments ?? [];
+    return { page: page?.path, gardenId: gardenId?.path };
+  });
+
   /**
-   * The garden the switcher shows. On a walk page it is the garden in the URL, like the walk
-   * beside it; elsewhere it is the stored current garden, which every tab shares.
+   * The garden the switcher shows. On the walk, Tasks and Activity history it is the garden in
+   * the URL, like the page beside it; elsewhere it is the stored current garden, which every
+   * tab shares.
    */
   protected readonly shownGarden = computed(() => {
-    const url = this.navigationEnd()?.url ?? this.router.url;
-    const [walk, gardenId] = this.router.parseUrl(url).root.children['primary']?.segments ?? [];
-    const walkGarden =
-      walk?.path === 'walk'
-        ? this.currentGarden.list()?.find(({ id }) => id === gardenId?.path)
+    const { page, gardenId } = this.urlGarden();
+    const urlGarden =
+      page && gardenPages.has(page)
+        ? this.currentGarden.list()?.find(({ id }) => id === gardenId)
         : undefined;
-    return walkGarden ?? this.currentGarden.current();
+    return urlGarden ?? this.currentGarden.current();
   });
 
   constructor() {
@@ -138,26 +148,36 @@ export class Layout {
 
   protected async selectGarden(garden: Garden): Promise<void> {
     this.closeDrawer();
-    await this.router.navigate(['/walk', garden.id]);
+    await this.router.navigate([this.gardenPage(), garden.id]);
   }
 
   /**
-   * Creates a garden and opens its walk, which makes it the current garden. On "Create your first
-   * garden" (`/walk`) the walk's own stale-URL correction opens the new garden and replaces the
-   * entry, so the layout only moves focus to the page heading once the drawer has closed.
+   * Creates a garden and opens it on Tasks or Activity history when one of them is shown, and
+   * on the walk otherwise; the page's guard makes it the current garden. A page without a
+   * garden (`/walk`, `/tasks`, `/history`) opens the new garden through its own stale-URL
+   * correction and replaces the entry, so the layout only moves focus to the page heading once
+   * the drawer has closed.
    */
   protected async createGarden(): Promise<void> {
-    const fromEmptyWalk = this.router.url === '/walk';
+    const { page, gardenId } = this.urlGarden();
+    const fromEmptyPage = !!page && gardenPages.has(page) && !gardenId;
+    const target = this.gardenPage();
     const garden = await this.createGardenHandler.createGarden();
     if (!garden) {
       return;
     }
     this.closeDrawer();
-    if (fromEmptyWalk) {
+    if (fromEmptyPage) {
       afterNextRender(() => this.focusHeading(), { injector: this.injector });
     } else {
-      await this.router.navigate(['/walk', garden.id]);
+      await this.router.navigate([target, garden.id]);
     }
+  }
+
+  /** Tasks and Activity history stay shown when the garden changes; other pages open the walk. */
+  private gardenPage(): string {
+    const { page } = this.urlGarden();
+    return page === 'tasks' || page === 'history' ? `/${page}` : '/walk';
   }
 
   private focusHeading(): void {

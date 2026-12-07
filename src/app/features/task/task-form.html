@@ -1,0 +1,89 @@
+@let submitting = taskForm().submitting();
+@let changing = !!task();
+<form class="form" [formRoot]="taskForm">
+  <mat-form-field class="field" subscriptSizing="dynamic">
+    <mat-label>{{ language.text('taskTitle') }}</mat-label>
+    <input matInput #titleInput autocomplete="off" [formField]="taskForm.title" />
+    @if (taskForm.title().touched() && taskForm.title().invalid()) {
+      <mat-error>{{ language.text('taskTitleBlank') }}</mat-error>
+    } @else if (!changing) {
+      <mat-hint>{{ language.text('taskTitleHint') }}</mat-hint>
+    }
+  </mat-form-field>
+
+  <hortinis-due-date-field [formField]="taskForm.due" />
+
+  <mat-form-field class="field target" subscriptSizing="dynamic">
+    <mat-label>{{ language.text('taskFor') }}</mat-label>
+    <mat-select [value]="taskForm.target().value()" (selectionChange)="chooseTarget($event.value)">
+      <mat-select-trigger>{{ targetLabel() }}</mat-select-trigger>
+      <mat-option value="">{{ language.text('noTarget') }}</mat-option>
+      @for (group of groups(); track group.space.id) {
+        <mat-optgroup [label]="group.space.name">
+          <mat-option [value]="targetValue('space', group.space.id)">
+            {{ language.text('wholeSpace') }}
+          </mat-option>
+          @for (planting of group.plantings; track planting.id) {
+            <mat-option [value]="targetValue('planting', planting.id)">
+              @for (part of nameParts(planting); track $index) {
+                @if (!$first) {
+                  ·
+                }
+                <span [attr.lang]="part.language">{{ part.text }}</span>
+                @if (part.language; as tagLanguage) {
+                  <span class="tag">
+                    <span aria-hidden="true">{{ tagLanguage.toUpperCase() }}</span>
+                    <span class="cdk-visually-hidden">{{ tagLabel(tagLanguage) }}</span>
+                  </span>
+                }
+              }
+            </mat-option>
+          }
+        </mat-optgroup>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  @if (alertKey(); as alert) {
+    <p class="alert" role="alert" tabindex="-1" #alert>
+      <mat-icon svgIcon="hortinis:error" />
+      {{ language.text(alert) }}
+    </p>
+  }
+
+  <div class="buttons">
+    @if (changing) {
+      <button
+        matButton
+        class="delete"
+        type="button"
+        [disabled]="submitting"
+        (click)="deleted.emit()">
+        <mat-icon svgIcon="hortinis:delete" />
+        {{ language.text('delete') }}
+      </button>
+    }
+    <div class="buttons__end">
+      @if (cancellable()) {
+        <button matButton type="button" [disabled]="submitting" (click)="cancelled.emit()">
+          {{ language.text('cancel') }}
+        </button>
+      }
+      <button matButton="filled" class="submit" type="submit" [disabled]="submitting">
+        {{
+          language.text(
+            submitting
+              ? changing
+                ? 'saving'
+                : 'adding'
+              : failure() === 'failed'
+                ? 'saveAgain'
+                : changing
+                  ? 'save'
+                  : 'add'
+          )
+        }}
+      </button>
+    </div>
+  </div>
+</form>

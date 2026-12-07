@@ -1,0 +1,192 @@
+@let saving = submitting();
+@if (step() === 'work') {
+  @let work = workForm;
+  <form class="sheet" [formRoot]="workForm">
+    <div class="sheet__head">
+      @if (!device.wide()) {
+        <button
+          matIconButton
+          type="button"
+          [attr.aria-label]="language.text('close')"
+          [disabled]="saving"
+          (click)="close()">
+          <mat-icon svgIcon="hortinis:close" />
+        </button>
+      }
+      <h2 mat-dialog-title>{{ language.text('logWork') }}</h2>
+    </div>
+    <mat-dialog-content class="sheet__body">
+      <p class="sheet__context">{{ language.text('inSpace', { space: data.space.name }) }}</p>
+
+      <p class="group-label" id="activity-label">{{ language.text('activity') }}</p>
+      <mat-chip-listbox
+        class="activities"
+        aria-labelledby="activity-label"
+        [attr.aria-invalid]="work.activity().touched() && work.activity().invalid()">
+        @for (activity of activityKinds; track activity.kind) {
+          <mat-chip-option
+            [selected]="work.activity().value() === activity.kind"
+            (selectionChange)="chooseActivity(activity.kind, $event)">
+            @if (work.activity().value() !== activity.kind) {
+              <mat-icon matChipAvatar [svgIcon]="'hortinis:' + activity.icon" />
+            }
+            {{ language.text(activity.kind) }}
+          </mat-chip-option>
+        }
+      </mat-chip-listbox>
+      @if (work.activity().touched() && work.activity().invalid()) {
+        <p class="error">
+          <mat-icon svgIcon="hortinis:error" />
+          {{ language.text('activityRequired') }}
+        </p>
+      }
+
+      @if (!work.otherName().hidden()) {
+        <mat-form-field class="field" subscriptSizing="dynamic">
+          <mat-label>{{ language.text('otherName') }}</mat-label>
+          <input matInput [formField]="work.otherName" />
+          @if (work.otherName().touched() && work.otherName().invalid()) {
+            <mat-error>{{ language.text('otherNameBlank') }}</mat-error>
+          } @else {
+            <mat-hint>{{ language.text('otherNameHint') }}</mat-hint>
+          }
+        </mat-form-field>
+      }
+
+      <mat-form-field class="field" subscriptSizing="dynamic">
+        <mat-label>{{ language.text('workFor') }}</mat-label>
+        <mat-select [value]="work.target().value()" (selectionChange)="chooseTarget($event)">
+          <mat-option [value]="wholeSpace">{{ language.text('wholeSpace') }}</mat-option>
+          @for (planting of plantings(); track planting.id) {
+            <mat-option [value]="planting.id">{{ plantingName(planting.id) }}</mat-option>
+          }
+          <mat-option class="add-option" [value]="addPlanting">
+            <mat-icon svgIcon="hortinis:plus" />
+            {{ language.text('addPlantingOption') }}
+          </mat-option>
+        </mat-select>
+        @if (newPlantingId() && newPlantingId() === work.target().value()) {
+          <mat-hint class="added">
+            <mat-icon svgIcon="hortinis:check" />
+            {{ language.text('newPlantingAdded') }}
+          </mat-hint>
+        }
+      </mat-form-field>
+
+      <hortinis-past-date-field [formField]="work.date" [label]="language.text('date')" />
+
+      @if (!work.litres().hidden()) {
+        <mat-form-field class="field" subscriptSizing="dynamic">
+          <mat-label>{{ language.text('litres') }}</mat-label>
+          <input matInput inputmode="decimal" autocomplete="off" [formField]="work.litres" />
+          <span matTextSuffix>L</span>
+          @if (work.litres().touched() && work.litres().invalid()) {
+            <mat-error>{{ language.text('litresInvalid') }}</mat-error>
+          }
+        </mat-form-field>
+      }
+
+      <mat-form-field class="field" subscriptSizing="dynamic">
+        <mat-label>{{ language.text('note') }}</mat-label>
+        <textarea matInput rows="2" [formField]="work.note"></textarea>
+      </mat-form-field>
+    </mat-dialog-content>
+    <mat-dialog-actions class="sheet__foot">
+      @if (gone(); as gone) {
+        <p class="sheet__alert" role="alert">
+          <mat-icon svgIcon="hortinis:error" />
+          {{ language.text(gone) }}
+        </p>
+        <div class="sheet__buttons">
+          <button matButton="filled" type="button" (click)="close()">
+            {{ language.text('close') }}
+          </button>
+        </div>
+      } @else {
+        @if (failed() || plantingGone()) {
+          <p class="sheet__alert" role="alert" tabindex="-1" #alert>
+            <mat-icon svgIcon="hortinis:error" />
+            {{ language.text(plantingGone() ? 'plantingUnavailable' : 'workSaveFailed') }}
+          </p>
+        }
+        @if (summary(); as summary) {
+          <div class="summary" aria-live="polite">
+            <mat-icon [svgIcon]="'hortinis:' + summaryIcon()" />
+            <span>
+              <span class="summary__label">{{ language.text('summaryLabel') }}</span>
+              {{ summary }}
+            </span>
+          </div>
+        } @else {
+          <div class="summary summary--none" aria-live="polite">
+            <mat-icon svgIcon="hortinis:info" />
+            <span>{{ language.text('summaryNone') }}</span>
+          </div>
+        }
+        <div class="sheet__buttons">
+          <button matButton type="button" [disabled]="saving" (click)="close()">
+            {{ language.text('cancel') }}
+          </button>
+          <button matButton="filled" class="sheet__submit" type="submit" [disabled]="saving">
+            @if (failed() && !saving) {
+              <mat-icon svgIcon="hortinis:retry" />
+            }
+            {{ language.text(saving ? 'saving' : failed() ? 'saveAgain' : 'save') }}
+          </button>
+        </div>
+      }
+    </mat-dialog-actions>
+  </form>
+} @else {
+  <form class="sheet" [formRoot]="plantingForm">
+    <div class="sheet__head">
+      <button
+        matIconButton
+        type="button"
+        [attr.aria-label]="language.text('backToLogWork')"
+        [disabled]="saving"
+        (click)="leaveStep()">
+        <mat-icon svgIcon="hortinis:back" />
+      </button>
+      <h2 mat-dialog-title tabindex="-1" #stepTitle>{{ language.text('addPlanting') }}</h2>
+    </div>
+    <mat-dialog-content class="sheet__body">
+      @if (activityName(); as activity) {
+        <p class="sheet__note">
+          <mat-icon svgIcon="hortinis:info" />
+          {{ language.text('pendingWorkKept', { activity }) }}
+        </p>
+      }
+      <p class="sheet__context">{{ language.text('inSpace', { space: data.space.name }) }}</p>
+      <hortinis-planting-fields [fields]="plantingForm" [catalog]="catalogState()" />
+    </mat-dialog-content>
+    <mat-dialog-actions class="sheet__foot">
+      @if (gone(); as gone) {
+        <p class="sheet__alert" role="alert">
+          <mat-icon svgIcon="hortinis:error" />
+          {{ language.text(gone) }}
+        </p>
+        <div class="sheet__buttons">
+          <button matButton="filled" type="button" (click)="close()">
+            {{ language.text('close') }}
+          </button>
+        </div>
+      } @else {
+        @if (failed()) {
+          <p class="sheet__alert" role="alert">
+            <mat-icon svgIcon="hortinis:error" />
+            {{ language.text('plantingSaveFailed') }}
+          </p>
+        }
+        <div class="sheet__buttons">
+          <button matButton type="button" [disabled]="saving" (click)="leaveStep()">
+            {{ language.text('cancel') }}
+          </button>
+          <button matButton="filled" class="sheet__submit" type="submit" [disabled]="saving">
+            {{ language.text(saving ? 'adding' : 'addPlantingButton') }}
+          </button>
+        </div>
+      }
+    </mat-dialog-actions>
+  </form>
+}

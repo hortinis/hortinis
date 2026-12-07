@@ -1,0 +1,317 @@
+import 'fake-indexeddb/auto';
+import { ApplicationRef, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { MatIconTestingModule } from '@angular/material/icon/testing';
+import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../../app.routes';
+import { ActivityPersistence } from '../../persistence/features/activity-persistence';
+import { PlantingPersistence } from '../../persistence/features/planting-persistence';
+import { TaskPersistence } from '../../persistence/features/task-persistence';
+import { HortinisDatabase } from '../../persistence/hortinis-database';
+import { CLOCK, fixedClock } from '../../utils/clock';
+import { Device } from '../../utils/device';
+import { type LocalDate } from '../../utils/local-date.rule';
+import { generateUuidV7 } from '../../utils/uuid-v7';
+import { type LogWorkInput } from '../activity';
+import { type Garden } from '../garden';
+import { GardenService } from '../garden/garden-service';
+import { type Planting } from '../planting';
+import { PlantingService } from '../planting/planting-service';
+import { type Space } from '../space';
+import { SpaceService } from '../space/space-service';
+import { TaskService } from '../task/task-service';
+import { ActivityService } from './activity-service';
+
+describe('History', () => {
+  let database: HortinisDatabase;
+  let harness: RouterTestingHarness | undefined;
+  let garden: Garden;
+  let patio: Space;
+  let bed: Space;
+  let basil: Planting;
+  const wide = signal(false);
+
+  const body = () => document.body;
+  const text = (element: Element | null | undefined) =>
+    element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const all = (selector: string, root: ParentNode = body()) =>
+    Array.from(root.querySelectorAll<HTMLElement>(selector));
+  const page = () => body().querySelector<HTMLElement>('hortinis-history')!;
+  const snackBar = () =>
+    text(body().querySelector('mat-snack-bar-container .mat-mdc-snack-bar-label'));
+  const snackButton = () =>
+    body().querySelector<HTMLButtonElement>('mat-snack-bar-container button')!;
+  const days = () =>
+    all('.day', page()).map((day) => ({
+      heading: text(day.querySelector('h2')),
+      entries: all('.entry', day).map((entry) =>
+        all('.entry__text > span', entry).map(text).join(' / '),
+      ),
+    }));
+  const entry = (title: string) =>
+    all('[data-entry]', page()).find((element) => text(element).startsWith(title));
+  const more = (title: string) => entry(title)!.querySelector<HTMLButtonElement>('.more')!;
+  const menuItems = () => all('.mat-mdc-menu-panel [mat-menu-item]').map(text);
+  const menuNote = () => text(body().querySelector('.mat-mdc-menu-panel .menu-note'));
+  const menuItem = (name: string) =>
+    all('.mat-mdc-menu-panel [mat-menu-item]').find((element) => text(element) === name)!;
+  const dialog = () => body().querySelector<HTMLElement>('mat-dialog-container');
+
+  async function stable(): Promise<void> {
+    for (let index = 0; index < 3; index++) {
+      await TestBed.inject(ApplicationRef).whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+
+  async function until(check: () => boolean, description: string): Promise<void> {
+    const passes = () => {
+      try {
+        return check();
+      } catch {
+        return false;
+      }
+    };
+    for (let attempt = 0; attempt < 100 && !passes(); attempt++) {
+      await stable();
+    }
+    expect(passes(), description).toBe(true);
+  }
+
+  async function click(element: HTMLElement | undefined): Promise<void> {
+    element!.click();
+    await stable();
+  }
+
+  async function open(path = `/history/${garden.id}`): Promise<void> {
+    harness ??= await RouterTestingHarness.create();
+    await harness.navigateByUrl(path);
+  }
+
+  async function log(input: Omit<LogWorkInput, 'date'> & { date: string }): Promise<void> {
+    const result = await TestBed.inject(ActivityService).logWork(garden.id, generateUuidV7(), {
+      ...input,
+      date: input.date as LocalDate,
+    });
+    if (!result.ok) throw new Error(result.failure);
+  }
+
+  async function space(name: string): Promise<Space> {
+    const result = await TestBed.inject(SpaceService).createSpace(garden.id, { name });
+    if (!result.ok) throw new Error(result.failure);
+    return result.value;
+  }
+
+  beforeEach(async () => {
+    wide.set(false);
+    database = new HortinisDatabase(`hortinis-history-${crypto.randomUUID()}`);
+    TestBed.configureTestingModule({
+      imports: [MatIconTestingModule],
+      providers: [
+        { provide: HortinisDatabase, useValue: database },
+        { provide: Device, useValue: { wide } },
+        { provide: CLOCK, useValue: fixedClock(new Date(2026, 5, 16, 9, 0)) },
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+        provideRouter(routes, withComponentInputBinding()),
+      ],
+    });
+  });
+
+  afterEach(async () => {
+    harness?.fixture.destroy();
+    harness = undefined;
+    database.close();
+    await database.delete();
+  });
+
+  describe('with a garden', () => {
+    beforeEach(async () => {
+      garden = await TestBed.inject(GardenService).createGarden({ name: 'Home' });
+      patio = await space('Patio container');
+      bed = await space('East bed');
+      const result = await TestBed.inject(PlantingService).add(garden.id, generateUuidV7(), {
+        spaceId: patio.id,
+        crop: { source: 'own', name: 'Basil' },
+        start: 'sown',
+        date: '2026-06-03' as LocalDate,
+      });
+      if (!result.ok) throw new Error(result.failure);
+      basil = result.value;
+    });
+
+    it('groups the entries by day, newest first, with their targets and notes', async () => {
+      await log({
+        work: { kind: 'weeding' },
+        target: { kind: 'space', spaceId: bed.id },
+        date: '2026-06-15',
+      });
+      await log({
+        work: { kind: 'watering', litres: 2 },
+        target: { kind: 'planting', plantingId: basil.id },
+        date: '2026-06-16',
+        note: 'Soil was dry 3 cm down',
+      });
+      await log({
+        work: { kind: 'other', name: 'Mulching' },
+        target: { kind: 'space', spaceId: patio.id },
+        date: '2026-06-13',
+      });
+      await open();
+
+      await until(() => days().length === 4, 'four days');
+      expect(days()).toEqual([
+        {
+          heading: 'Today · Tuesday 16 June',
+          entries: ['Watering · 2 L / Basil · Patio container / Soil was dry 3 cm down'],
+        },
+        { heading: 'Yesterday · Monday 15 June', entries: ['Weeding / East bed'] },
+        { heading: 'Saturday 13 June', entries: ['Mulching / Patio container'] },
+        { heading: 'Wednesday 3 June', entries: ['Sown / Basil · Patio container'] },
+      ]);
+      expect(more('Watering').getAttribute('aria-label')).toBe('More for Watering');
+      expect(text(page().querySelector('h1'))).toBe('Activity history');
+    });
+
+    it('shows a table with day rows on a desktop', async () => {
+      wide.set(true);
+      await log({
+        work: { kind: 'watering', litres: 0.5 },
+        target: { kind: 'planting', plantingId: basil.id },
+        date: '2026-06-16',
+      });
+      await open();
+
+      await until(() => all('tbody tr', page()).length === 4, 'table rows');
+      expect(all('thead th', page()).map(text)).toEqual(['Activity', 'For', 'Water', 'Note']);
+      expect(
+        all('tbody tr', page()).map((row) => all('th, td', row).map(text).join(' / ')),
+      ).toEqual([
+        'Today · Tuesday 16 June',
+        'Watering / Basil · Patio container / 0.5 L /  / ',
+        'Wednesday 3 June',
+        'Sown / Basil · Patio container /  /  / ',
+      ]);
+    });
+
+    it('deletes an entry at once and restores it with Undo', async () => {
+      await log({
+        work: { kind: 'weeding' },
+        target: { kind: 'space', spaceId: bed.id },
+        date: '2026-06-16',
+      });
+      await open();
+      await until(() => !!entry('Weeding'), 'entry shown');
+
+      await click(more('Weeding'));
+      expect(menuItems()).toEqual(['Delete']);
+      expect(menuNote()).toBe('');
+      await click(menuItem('Delete'));
+
+      await until(() => snackBar() === 'Entry deleted. Undo', 'message');
+      await until(() => !entry('Weeding'), 'entry gone');
+      expect(document.activeElement).toBe(more('Sown'));
+
+      await click(snackButton());
+      await until(() => !!entry('Weeding'), 'entry back');
+      await until(() => document.activeElement === more('Weeding'), 'focus on its ⋮');
+    });
+
+    it('opens the task again when its Done entry is deleted, and Undo completes it again', async () => {
+      const tasks = TestBed.inject(TaskService);
+      const id = generateUuidV7();
+      await tasks.add(garden.id, id, { title: 'Thin the lettuce' });
+      await tasks.complete(garden.id, id);
+      const openTitles = async () =>
+        (await TestBed.inject(TaskPersistence).listOpen(garden.id)).map(({ title }) => title);
+      await open();
+      await until(() => !!entry('Done: Thin the lettuce'), 'Done entry shown');
+
+      await click(more('Done: Thin the lettuce'));
+      expect(menuItems()).toEqual(['Delete']);
+      expect(menuNote()).toBe('Its task opens again.');
+      await click(menuItem('Delete'));
+
+      await until(() => snackBar() === 'Entry deleted. The task is open again. Undo', 'message');
+      expect(await openTitles()).toEqual(['Thin the lettuce']);
+
+      await click(snackButton());
+      await until(() => !!entry('Done: Thin the lettuce'), 'entry back');
+      expect(await openTitles()).toEqual([]);
+    });
+
+    it('changes the planting from its Sown entry and stays on History', async () => {
+      await open();
+      await until(() => !!entry('Sown'), 'Sown entry shown');
+
+      await click(more('Sown'));
+      expect(menuItems()).toEqual(['Change the planting']);
+      expect(menuNote()).toBe('This entry follows its planting.');
+      await click(menuItem('Change the planting'));
+      await until(() => text(dialog()?.querySelector('h2')) === 'Change planting', 'dialog');
+      await click(dialog()!.querySelectorAll<HTMLElement>('mat-button-toggle button')[1]!);
+      await click(dialog()!.querySelector<HTMLElement>('button[type="submit"]')!);
+
+      await until(() => dialog() === null, 'dialog closed');
+      await until(() => !!entry('Planted'), 'entry follows the planting');
+      expect(TestBed.inject(Router).url).toBe(`/history/${garden.id}`);
+      expect(await TestBed.inject(PlantingPersistence).listBySpace(patio.id)).toMatchObject([
+        { id: basil.id, start: 'planted' },
+      ]);
+      await until(() => document.activeElement === more('Planted'), 'focus on its ⋮');
+    });
+
+    it('shows the empty state', async () => {
+      await TestBed.inject(PlantingService).remove(basil.id);
+      await open();
+
+      await until(
+        () => text(page().querySelector('.empty h2')) === 'No work recorded yet',
+        'empty state',
+      );
+      expect(text(page().querySelector('.empty p'))).toBe(
+        'Work you log on the garden walk and tasks you complete appear here, newest first.',
+      );
+    });
+
+    it('shows loading, then an error with Try again', async () => {
+      const persistence = TestBed.inject(ActivityPersistence);
+      const history = persistence.history.bind(persistence);
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const spy = vi.spyOn(persistence, 'history').mockImplementation(async () => {
+        await held;
+        throw new Error('Read failed.');
+      });
+      await open();
+
+      await until(
+        () => text(page().querySelector('.loading')) === 'Loading history…',
+        'loading state',
+      );
+      release();
+      await until(
+        () => text(page().querySelector('.empty h2')) === 'Could not load the history.',
+        'error state',
+      );
+      spy.mockImplementation(history);
+      await click(all('button', page()).find((element) => text(element) === 'Try again'));
+      await until(() => !!entry('Sown'), 'loaded');
+    });
+  });
+
+  it('invites the gardener to create a first garden', async () => {
+    wide.set(true);
+    harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/history');
+
+    await until(
+      () => text(page()?.querySelector('.empty h2')) === 'Create your first garden',
+      'no-garden state',
+    );
+    expect(text(page().querySelector('.empty p'))).toBe(
+      'Activity history belongs to a garden. Create one to start.',
+    );
+  });
+});

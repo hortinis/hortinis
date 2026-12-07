@@ -1,0 +1,50 @@
+@let submitting = plantingForm().submitting();
+<form class="sheet" [formRoot]="plantingForm">
+  <div class="sheet__head">
+    @if (!device.wide()) {
+      <button
+        matIconButton
+        type="button"
+        [attr.aria-label]="language.text('close')"
+        [disabled]="submitting"
+        [matDialogClose]="undefined">
+        <mat-icon svgIcon="hortinis:close" />
+      </button>
+    }
+    <h2 mat-dialog-title>{{ language.text('changePlanting') }}</h2>
+  </div>
+  <mat-dialog-content class="sheet__body">
+    <hortinis-planting-fields
+      [fields]="plantingForm"
+      [catalog]="catalogState()"
+      [spaces]="spaces()" />
+  </mat-dialog-content>
+  <mat-dialog-actions class="sheet__foot">
+    @if (gone(); as gone) {
+      <p class="sheet__alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text(gone) }}
+      </p>
+      <div class="sheet__buttons">
+        <button matButton="filled" type="button" [matDialogClose]="undefined">
+          {{ language.text('close') }}
+        </button>
+      </div>
+    } @else {
+      @if (spaceGone() || failed()) {
+        <p class="sheet__alert" role="alert">
+          <mat-icon svgIcon="hortinis:error" />
+          {{ language.text(spaceGone() ? 'spaceUnavailable' : 'plantingSaveFailed') }}
+        </p>
+      }
+      <div class="sheet__buttons">
+        <button matButton type="button" [disabled]="submitting" [matDialogClose]="undefined">
+          {{ language.text('cancel') }}
+        </button>
+        <button matButton="filled" class="sheet__submit" type="submit" [disabled]="submitting">
+          {{ language.text(submitting ? 'saving' : failed() ? 'saveAgain' : 'save') }}
+        </button>
+      </div>
+    }
+  </mat-dialog-actions>
+</form>

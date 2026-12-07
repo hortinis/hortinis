@@ -1,0 +1,30 @@
+:host {
+  display: block;
+}
+
+.field {
+  width: 100%;
+
+  input {
+    cursor: pointer;
+  }
+}
+
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0 4px;
+}
+
+// Date shortcuts look like filter chips: outlined, tonal with a check when chosen.
+.shortcut {
+  height: 40px;
+  border-radius: 20px;
+
+  &--on {
+    border-color: transparent;
+    background: var(--hortinis-selection);
+    color: var(--mat-sys-on-primary-container);
+  }
+}

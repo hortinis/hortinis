@@ -1,7 +1,10 @@
 import { Inject, Injectable, InjectionToken } from '@angular/core';
 import Dexie, { type Table } from 'dexie';
+import type { ActivityRecord } from './features/activity-record';
 import type { GardenRecord } from './features/garden-record';
+import type { PlantingRecord } from './features/planting-record';
 import type { SpaceRecord } from './features/space-record';
+import type { TaskRecord } from './features/task-record';
 import type { AppPreferenceRecord, WalkPreferenceRecord } from './features/walk-preference-record';
 import type {
   CatalogImage,
@@ -20,6 +23,9 @@ export const HORTINIS_DATABASE_NAME = new InjectionToken<string>('Hortinis datab
 export class HortinisDatabase extends Dexie {
   readonly garden!: Table<GardenRecord, string>;
   readonly space!: Table<SpaceRecord, string>;
+  readonly planting!: Table<PlantingRecord, string>;
+  readonly task!: Table<TaskRecord, string>;
+  readonly activity!: Table<ActivityRecord, string>;
   readonly walkPreference!: Table<WalkPreferenceRecord, string>;
   readonly appPreference!: Table<AppPreferenceRecord, AppPreferenceRecord['id']>;
   readonly catalogImages!: Table<CatalogImage, [string, string]>;
@@ -35,6 +41,9 @@ export class HortinisDatabase extends Dexie {
     this.version(1).stores({
       garden: 'id',
       space: 'id, gardenId',
+      planting: 'id, gardenId, spaceId',
+      task: 'id, gardenId, plantingId',
+      activity: 'id, gardenId, plantingId, taskId',
       walkPreference: 'gardenId',
       appPreference: 'id',
       catalogRecords: '[snapshotId+id], snapshotId, [snapshotId+kind], [snapshotId+subjectId]',

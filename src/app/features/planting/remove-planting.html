@@ -1,0 +1,12 @@
+<h2 mat-dialog-title>{{ language.text('removePlantingTitle', { name: data.name }) }}</h2>
+<mat-dialog-content>
+  <p>{{ data.text }}</p>
+</mat-dialog-content>
+<mat-dialog-actions>
+  <button matButton type="button" [matDialogClose]="false">
+    {{ language.text('cancel') }}
+  </button>
+  <button matButton="filled" class="danger" type="button" [matDialogClose]="true">
+    {{ language.text('remove') }}
+  </button>
+</mat-dialog-actions>

@@ -1,111 +1,16 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
-
-const phone = { width: 360, height: 760 };
-
-const english = {
-  createGarden: 'Create a garden',
-  create: 'Create',
-  addSpace: 'Add a space',
-  spaceName: 'Space name',
-  add: 'Add',
-  spaces: 'Spaces',
-  nextSpace: 'Next space',
-  nextSpaceTo: 'Next space: ',
-  menu: 'Menu',
-  walk: 'Garden walk',
-};
-type Words = typeof english;
-const french: Words = {
-  createGarden: 'Créer un jardin',
-  create: 'Créer',
-  addSpace: 'Ajouter un espace',
-  spaceName: 'Nom de l’espace',
-  add: 'Ajouter',
-  spaces: 'Espaces',
-  nextSpace: 'Espace suivant',
-  nextSpaceTo: 'Espace suivant : ',
-  menu: 'Menu',
-  walk: 'Tour du jardin',
-};
-
-async function createGarden(
-  page: Page,
-  trigger: Locator,
-  name: string,
-  words: Words = english,
-): Promise<void> {
-  await trigger.click();
-  const dialog = page.getByRole('dialog', { name: words.createGarden });
-  await dialog.getByRole('textbox').fill(name);
-  await dialog.getByRole('button', { name: words.create, exact: true }).click();
-  await expect(dialog).toBeHidden();
-}
-
-async function addSpace(page: Page, name: string, words: Words = english): Promise<void> {
-  await page.getByRole('button', { name: words.addSpace }).last().click();
-  const dialog = page.getByRole('dialog', { name: words.addSpace });
-  await dialog.getByRole('textbox', { name: words.spaceName }).fill(name);
-  await dialog.getByRole('button', { name: words.add, exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(spaceName(page)).toHaveText(name);
-}
-
-function spaceName(page: Page): Locator {
-  return page.locator('.space__name');
-}
-
-/** Opens the phone drawer, or uses the sidebar on desktop. */
-async function navigation(page: Page): Promise<Locator> {
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  const menu = page.getByRole('button', { name: 'Menu' });
-  if (await menu.isVisible()) {
-    await menu.click();
-  }
-  return page.locator('mat-sidenav');
-}
-
-async function waitForServiceWorker(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-  });
-  await page.reload();
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-  await page.waitForFunction(async () => {
-    const name = (await caches.keys()).find((key) => key.includes(':assets:app:cache'));
-    if (!name) {
-      return false;
-    }
-    const paths = (await (await caches.open(name)).keys()).map(
-      (request) => new URL(request.url).pathname,
-    );
-    return paths.includes('/index.html') && paths.includes('/icons/navigation/walk.svg');
-  });
-}
-
-/** Checks that each label's text lines stay inside its button or link. */
-async function expectLabelsToFit(labels: Locator[]): Promise<void> {
-  for (const label of labels) {
-    await expect(label).toBeVisible();
-    const fits = await label.evaluate((element) => {
-      const bounds = element.closest('button, a')!.getBoundingClientRect();
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      return [...range.getClientRects()].every(
-        (line) => line.left >= bounds.left - 0.5 && line.right <= bounds.right + 0.5,
-      );
-    });
-    expect(fits, `${await label.textContent()} should fit within its control`).toBe(true);
-  }
-}
-
-async function expectNoHorizontalScroll(page: Page): Promise<void> {
-  const overflow = await page.evaluate(() =>
-    [document.documentElement, ...document.querySelectorAll('main, .page')].some(
-      (element) => element.scrollWidth > element.clientWidth + 1,
-    ),
-  );
-  expect(overflow, 'no horizontal scroll').toBe(false);
-}
+import { expect, type Page, test } from '@playwright/test';
+import {
+  addSpace,
+  createGarden,
+  english,
+  expectLabelsToFit,
+  expectNoHorizontalScroll,
+  french,
+  navigation,
+  phone,
+  spaceName,
+  waitForServiceWorker,
+} from './helpers';
 
 test('walks two spaces in two gardens on a phone and resumes them offline', async ({
   page,
@@ -191,14 +96,57 @@ test('switches between the phone bar and the sidebar at 760 px', async ({ page }
   await page.goto('/');
   const sidenav = page.locator('mat-sidenav');
 
+  const bar = page.getByRole('navigation', { name: 'Shortcuts' });
   await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
+  await expect(bar.getByRole('link')).toHaveText(['Garden walk', 'Tasks']);
   await expect(sidenav.getByRole('link', { name: 'Gardens' })).toBeHidden();
 
   await page.setViewportSize({ width: 760, height: 700 });
   await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
-  await expect(sidenav.getByRole('link', { name: 'Gardens' })).toBeVisible();
+  await expect(bar).toBeHidden();
+  await expect(sidenav.getByRole('link')).toHaveText([
+    'Garden walk',
+    'Tasks',
+    'Activity history',
+    'Gardens',
+    'Internal catalog preview',
+  ]);
   await expect(sidenav.getByRole('button', { name: 'Close' })).toBeHidden();
 });
+
+for (const viewport of [phone, { width: 1366, height: 900 }]) {
+  test(`keeps Tasks and Activity history open when switching garden at ${viewport.width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await createGarden(page, page.getByRole('button', { name: 'Create a garden' }), 'Orchard');
+    let nav = await navigation(page);
+    await nav.getByRole('button', { name: /Orchard/ }).click();
+    await createGarden(page, page.getByRole('menuitem', { name: 'Create a garden' }), 'Allotment');
+    await expect(page).toHaveURL(/\/walk\/[^/]+$/);
+
+    nav = await navigation(page);
+    await nav.getByRole('link', { name: 'Tasks' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'No tasks yet' })).toBeVisible();
+    const allotment = page.url();
+
+    nav = await navigation(page);
+    await expect(nav.getByRole('link', { name: 'Tasks' })).toHaveAttribute('aria-current', 'page');
+    await nav.getByRole('button', { name: /Allotment/ }).click();
+    await page.getByRole('menuitem', { name: /Orchard/ }).click();
+    await expect(page).not.toHaveURL(allotment);
+    await expect(page).toHaveURL(/\/tasks\/[^/]+$/);
+    await expect(page.getByRole('button', { name: 'Garden: Orchard' }).first()).toBeVisible();
+
+    nav = await navigation(page);
+    await nav.getByRole('link', { name: 'Activity history' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Activity history' })).toBeFocused();
+    await expect(page).toHaveURL(/\/history\/[^/]+$/);
+    await expect(page.getByRole('heading', { name: 'No work recorded yet' })).toBeVisible();
+  });
+}
 
 /** Box of the first element matching `selector`. */
 async function box(page: Page, selector: string): Promise<DOMRect> {
@@ -311,7 +259,7 @@ test('deletes an empty garden at once and a garden in use after confirming, in F
   const dialog = page.getByRole('alertdialog', {
     name: 'Supprimer Potager des Quatre-Saisons ?',
   });
-  await expect(dialog).toContainText('Ses espaces n’apparaîtront plus non plus.');
+  await expect(dialog).toContainText('Tout ce qu’il contient n’apparaîtra plus non plus.');
   const cancel = dialog.getByRole('button', { name: 'Annuler' });
   const confirm = dialog.getByRole('button', { name: 'Supprimer', exact: true });
   await expect(cancel).toBeFocused();
@@ -427,6 +375,7 @@ for (const [language, words] of [
     await expectLabelsToFit([
       bar.getByText(words.menu, { exact: true }),
       bar.getByText(words.walk, { exact: true }),
+      bar.getByText(words.tasks, { exact: true }),
       page.locator('.spaces-button .mdc-button__label'),
       page.locator('.next__label'),
     ]);
@@ -437,6 +386,14 @@ for (const [language, words] of [
 
     const drawer = await navigation(page);
     await expectLabelsToFit(await drawer.locator('.destinations a [matListItemTitle]').all());
+    await expectNoHorizontalScroll(page);
+    await drawer.getByRole('link', { name: words.history }).click();
+    await expect(page.getByRole('heading', { level: 1, name: words.history })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+
+    await bar.getByRole('link', { name: words.tasks }).click();
+    await expect(page.getByRole('heading', { name: words.noTasks })).toBeVisible();
+    await expectLabelsToFit([page.getByRole('button', { name: words.addTask })]);
     await expectNoHorizontalScroll(page);
   });
 }

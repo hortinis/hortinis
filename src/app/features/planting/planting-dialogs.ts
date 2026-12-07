@@ -1,0 +1,129 @@
+import { inject, Service } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { firstValueFrom } from 'rxjs';
+import { AppLanguage } from '../../localization/app-language';
+import { Device, phoneDialogTop } from '../../utils/device';
+import { type Planting, type PlantingUsage } from '../planting';
+import { type Space } from '../space';
+import { type AddPlanting, type AddPlantingData } from './add-planting';
+import {
+  type ChangePlanting,
+  type ChangePlantingData,
+  type ChangePlantingResult,
+} from './change-planting';
+import { plantingText } from './planting-form/planting-model';
+import { sheetDialogConfig } from './planting-form/sheet-dialog';
+import { PlantingService } from './planting-service';
+import { type RemovePlanting, type RemovePlantingData } from './remove-planting';
+
+/** How long a plain message stays, in milliseconds. */
+const messageDuration = 5000;
+
+/**
+ * Adding, changing and removing a planting from any page, with the same dialogs and
+ * messages. Dialogs load on demand, so the pages that open them do not carry the form code.
+ */
+@Service()
+export class PlantingDialogs {
+  private readonly dialog = inject(MatDialog);
+  private readonly device = inject(Device);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly language = inject(AppLanguage);
+  private readonly plantings = inject(PlantingService);
+
+  /** Opens Add a planting for a space and resolves with the new planting, if any. */
+  async add(space: Space): Promise<Planting | undefined> {
+    const { AddPlanting: component } = await import('./add-planting');
+    const dialog = this.dialog.open<AddPlanting, AddPlantingData, Planting>(
+      component,
+      sheetDialogConfig(this.device.wide(), { space }),
+    );
+    return firstValueFrom(dialog.afterClosed());
+  }
+
+  /**
+   * Opens Change planting for a planting in the space named `spaceName`. A planting moved to
+   * another space is announced with the name of that space; the page that opened it stays
+   * where it is.
+   */
+  async change(planting: Planting, spaceName: string): Promise<Planting | undefined> {
+    const { ChangePlanting: component } = await import('./change-planting');
+    const dialog = this.dialog.open<ChangePlanting, ChangePlantingData, ChangePlantingResult>(
+      component,
+      sheetDialogConfig(this.device.wide(), { planting, spaceName }),
+    );
+    const result = await firstValueFrom(dialog.afterClosed());
+    if (result && result.planting.spaceId !== planting.spaceId && result.spaceName) {
+      this.message(
+        this.language.text('plantingMoved', {
+          name: plantingText(result.planting, this.language.language()),
+          space: result.spaceName,
+        }),
+      );
+    }
+    return result?.planting;
+  }
+
+  /**
+   * Removes a planting at once when only its Sown or Planted entry goes with it, and after a
+   * confirmation when history entries or tasks do. Resolves with whether it was removed.
+   */
+  async remove(planting: Planting): Promise<boolean> {
+    const name = plantingText(planting, this.language.language());
+    let usage: PlantingUsage;
+    try {
+      usage = await this.plantings.usage(planting.id);
+    } catch {
+      this.message(this.language.text('plantingRemoveFailed'));
+      return false;
+    }
+    if (usage.historyEntries > 0 || usage.openTasks > 0) {
+      const { RemovePlanting: component } = await import('./remove-planting');
+      const dialog = this.dialog.open<RemovePlanting, RemovePlantingData, boolean>(component, {
+        data: { name, text: this.usageText(usage) },
+        panelClass: 'hortinis-dialog',
+        position: this.device.wide() ? undefined : { top: phoneDialogTop },
+      });
+      if (!(await firstValueFrom(dialog.afterClosed()))) {
+        return false;
+      }
+    }
+    const result = await this.plantings.remove(planting.id);
+    // A planting another tab already removed is gone all the same.
+    const removed = result.ok || result.failure === 'planting-unavailable';
+    this.message(
+      this.language.text(removed ? 'plantingRemoved' : 'plantingRemoveFailed', { name }),
+    );
+    return removed;
+  }
+
+  /** "Its 3 history entries and 1 task will be removed too." */
+  private usageText({ historyEntries, openTasks }: PlantingUsage): string {
+    const text = this.language;
+    if (historyEntries + openTasks === 1) {
+      return text.text(historyEntries ? 'removeOneEntry' : 'removeOneTask');
+    }
+    const entries = text.text(
+      text.plural(historyEntries, 'historyEntryCountOne', 'historyEntryCountOther'),
+      { count: text.number(historyEntries) },
+    );
+    const tasks = text.text(text.plural(openTasks, 'taskCountOne', 'taskCountOther'), {
+      count: text.number(openTasks),
+    });
+    const items =
+      historyEntries && openTasks
+        ? text.text('bothItems', { first: entries, second: tasks })
+        : historyEntries
+          ? entries
+          : tasks;
+    return text.text('removeItems', { items });
+  }
+
+  private message(text: string): void {
+    this.snackBar.open(text, undefined, {
+      duration: messageDuration,
+      panelClass: 'hortinis-snackbar',
+    });
+  }
+}
