@@ -92,20 +92,40 @@ development and local data is not migrated: the schema is a single `this.version
 edited in place, with no upgrade code and no tolerance for older rows. A schema change may
 break existing installs, whose owner then deletes the local database. Update
 `hortinis-database.spec.ts` with the table list. Each domain has its own persistence class
-(`features/garden-persistence.ts`, `features/space-persistence.ts`,
-`features/walk-preference-persistence.ts`, `catalog/catalog-persistence.ts`) that owns its tables and explicit `transaction('rw', ...)`
-boundaries. IDs are UUIDv7 (`utils/uuid-v7.ts`).
+that owns its tables and explicit `transaction('rw', ...)` boundaries:
+
+- `features/garden-persistence.ts`: `garden`.
+- `features/space-persistence.ts`: `space`.
+- `features/walk-preference-persistence.ts`: `walkPreference` and `appPreference`.
+- `features/planting-persistence.ts`: `planting`. A planting belongs to a garden and one of its
+  spaces and names its crop and optional variety from the catalog (subject ID and release) or
+  as the gardener's own name.
+- `features/task-persistence.ts`: `task`. A task targets nothing, a whole space or a planting.
+  Mark done and its Undo write the task and its "Done" `activity` row in one transaction.
+- `features/activity-persistence.ts`: `activity` and the Activity history. History adds each
+  planting's Sown or Planted entry, which is read from the planting itself, not stored.
+  Deleting a "Done" entry reopens its task in the same transaction.
+- `catalog/catalog-persistence.ts`: `catalogRecords`, `catalogState` and `catalogImages`.
+
+Writes that span tables, such as removing a planting with its history and tasks, stay in one
+transaction. IDs are UUIDv7 (`utils/uuid-v7.ts`).
 
 **App flow:** every route in `app.routes.ts` is a lazy child of `Layout`: `walk` (the start
-page; `''` and unknown paths redirect to it), `gardens` and `catalog-preview`. Walk URLs name
-the garden and space shown (`/walk/:gardenId/:spaceId`, `/walk/:gardenId` for a garden without
-spaces, `/walk` with no garden). `walkGuard` in `features/walk/walk-navigation.ts` stores a valid
-requested garden and space as the current garden and its last space, and redirects anything
-else to the remembered or first one. There is no first-run setup step; gardens are created from
-the walk, the garden switcher or the Gardens page. `Layout` builds both shells from the
-`destinations` list in `utils/routing.ts`. Below 760 CSS px (`Device.wide` in `utils/device.ts`)
-it shows a bottom bar with Menu and Garden walk and a left drawer; from 760 px a permanent
-sidebar. After each route change focus moves to the page's `h1`.
+page; `''` and unknown paths redirect to it), `tasks`, `history`, `gardens` and
+`catalog-preview`. Walk URLs name the garden and space shown (`/walk/:gardenId/:spaceId`,
+`/walk/:gardenId` for a garden without spaces, `/walk` with no garden). `walkGuard` in
+`features/walk/walk-navigation.ts` stores a valid requested garden and space as the current
+garden and its last space, and redirects anything else to the remembered or first one. Tasks
+(`/tasks/:gardenId`) and Activity history (`/history/:gardenId`) name their garden the same
+way; `gardenPageGuard` in `features/garden/garden-page-guard.ts` stores it as the current
+garden or redirects to the current one, and switching garden there reloads the page for that
+garden. There is no first-run setup step; gardens are created from the walk, the garden switcher
+or the Gardens page. The walk's space card lists the space's due tasks and plantings and opens
+Log work (`features/activity/log-work/`), which can add a planting as a step in the same dialog.
+`Layout` builds both shells from the `destinations` list in `utils/routing.ts`. Below 760 CSS px
+(`Device.wide` in `utils/device.ts`) it shows a bottom bar with Menu, Garden walk and Tasks and a
+left drawer; from 760 px a permanent sidebar. After each route change focus moves to the page's
+`h1`.
 
 **Catalog preview (`features/catalog-preview/`):** this is the most complex area. The user
 selects a release file set locally. The importer verifies SHA-256 digests against the manifest,
@@ -137,6 +157,7 @@ and evidence-backed recommendations, and is delivered milestone by milestone in
 offline maquette are in `docs/design/garden-walk/`. The maquette is a rough draft to challenge,
 not a specification. Each feature's owner-approved design replaces it: mobile first, with a
 desktop version that may be completely different. Scope features with `/feature-session`. The full site maquette is in
-`work/Hortinis-Garden-and-Planning.zip`. Git does not track it, but keep it. Milestone 1
-(spaces, the walk screen and the navigation shell) is in place; Tasks and Activity history
-arrive with milestone 2. Start each later milestone only when the owner asks for it.
+`work/Hortinis-Garden-and-Planning.zip`. Git does not track it, but keep it. Milestones 1
+(spaces, the walk screen and the navigation shell) and 2 (plantings, Log work, Tasks and
+Activity history) are in place; `e2e/garden-work.spec.ts` holds the milestone 2 acceptance
+test. Start each later milestone only when the owner asks for it.

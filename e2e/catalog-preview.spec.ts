@@ -754,16 +754,12 @@ async function importDirectory(
 }
 
 async function openPreview(page: Page): Promise<void> {
+  // There is no first-run setup: the desktop sidebar always links to the preview.
   await page.goto('/');
-  const preview = page.getByRole('link', { name: 'Internal catalog preview' });
-  const setup = page.getByRole('button', { name: 'New garden' });
-  await expect(preview.or(setup)).toBeVisible();
-  if (await setup.isVisible()) {
-    await setup.click();
-    await page.getByRole('textbox').fill('Playwright preview test garden');
-    await page.getByRole('button', { name: 'Create', exact: true }).click();
-  }
-  await preview.click();
+  await page.getByRole('link', { name: 'Internal catalog preview' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Internal catalog preview' }),
+  ).toBeFocused();
 }
 
 async function importFixture(page: Page, version: string, bilingual = false): Promise<void> {
