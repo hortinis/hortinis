@@ -1,0 +1,170 @@
+@let wide = device.wide();
+@let current = state();
+<div class="tasks-page">
+  <hortinis-garden-switcher
+    look="inline"
+    [gardens]="gardens() ?? []"
+    [current]="garden()"
+    (selectGarden)="selectGarden($event)"
+    (createGarden)="createGarden()"
+    (manageGardens)="manageGardens()" />
+  <h1 tabindex="-1" #heading>{{ language.text('tasks') }}</h1>
+
+  @switch (current) {
+    @case ('error') {
+      <div class="empty" [class.card]="wide" role="alert">
+        <div class="empty__art empty__art--error"><mat-icon svgIcon="hortinis:error" /></div>
+        <h2>{{ language.text(gardensFailed() ? 'gardensFailed' : 'tasksFailed') }}</h2>
+        <button matButton="outlined" type="button" (click)="retry()">
+          <mat-icon svgIcon="hortinis:retry" />
+          {{ language.text('tryAgain') }}
+        </button>
+      </div>
+    }
+    @case ('no-garden') {
+      <div class="empty" [class.card]="wide">
+        <div class="empty__art"><mat-icon svgIcon="hortinis:tasks" /></div>
+        <h2>{{ language.text('createFirstGarden') }}</h2>
+        <p>{{ language.text('tasksNoGardenText') }}</p>
+        <button matButton="filled" type="button" (click)="createGarden()">
+          <mat-icon svgIcon="hortinis:plus" />
+          {{ language.text('createGarden') }}
+        </button>
+      </div>
+    }
+    @default {
+      <div class="split">
+        <div class="list">
+          @switch (current) {
+            @case ('loading') {
+              <div class="card skeletons" aria-hidden="true">
+                <div class="skeleton"></div>
+                <div class="skeleton"></div>
+                <div class="skeleton"></div>
+                <div class="skeleton"></div>
+              </div>
+              <p class="loading" aria-live="polite">{{ language.text('tasksLoading') }}</p>
+            }
+            @case ('empty') {
+              <div class="empty" [class.card]="wide">
+                <div class="empty__art"><mat-icon svgIcon="hortinis:tasks" /></div>
+                <h2>{{ language.text('noTasks') }}</h2>
+                <p>{{ language.text('noTasksText') }}</p>
+              </div>
+            }
+            @default {
+              @for (group of groups(); track group.key) {
+                <section class="group" [attr.aria-labelledby]="'group-' + group.key">
+                  <div class="group__head" [class.group__head--overdue]="group.key === 'overdue'">
+                    <h2 [id]="'group-' + group.key">{{ language.text(group.label) }}</h2>
+                    <span>{{ language.number(group.tasks.length) }}</span>
+                  </div>
+                  <ul class="card rows">
+                    @for (task of group.tasks; track task.id) {
+                      @let done = doneIds().has(task.id);
+                      @let due = dueText(task);
+                      @let target = targetText(task);
+                      <li
+                        class="task"
+                        [class.task--done]="done"
+                        [class.task--selected]="wide && selected()?.id === task.id"
+                        [attr.data-task]="task.id">
+                        <mat-checkbox
+                          [value]="task.id"
+                          [checked]="done"
+                          [disabled]="pendingIds().has(task.id)"
+                          disabledInteractive
+                          [aria-label]="language.text('markDone', { title: task.title })"
+                          (change)="toggled(task, $event)" />
+                        <button
+                          type="button"
+                          class="task__open"
+                          [attr.aria-current]="wide && selected()?.id === task.id ? 'true' : null"
+                          (click)="openTask(task)">
+                          <span class="task__text">
+                            <span class="task__title">{{ task.title }}</span>
+                            @if (wide) {
+                              @if (target) {
+                                <span class="task__meta">{{ target }}</span>
+                              }
+                            } @else if (due || target) {
+                              <span class="task__meta">
+                                @if (due) {
+                                  <span class="task__due" [class.task__overdue]="overdue(task)">
+                                    {{ due }}
+                                  </span>
+                                }
+                                @if (due && target) {
+                                  ·
+                                }
+                                {{ target }}
+                              </span>
+                            }
+                          </span>
+                          @if (wide && due) {
+                            <span class="task__date" [class.task__overdue]="overdue(task)">
+                              {{ due }}
+                            </span>
+                          }
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                </section>
+              }
+            }
+          }
+        </div>
+
+        @if (wide) {
+          @let task = selected();
+          <aside class="card panel" aria-labelledby="panel-heading">
+            <h2 id="panel-heading" tabindex="-1" #panelHeading>
+              {{ language.text(task ? 'changeTask' : 'addTask') }}
+            </h2>
+            @if (current === 'loading') {
+              <div class="skeleton skeleton--field" aria-hidden="true"></div>
+              <div class="skeleton skeleton--field" aria-hidden="true"></div>
+            } @else {
+              @if (!task && current === 'tasks') {
+                <p class="panel__hint">{{ language.text('selectTask') }}</p>
+              }
+              <!-- A new key shows a fresh form for another task or the next new one. -->
+              @for (key of [panelKey()]; track key) {
+                <hortinis-task-form
+                  [task]="task"
+                  [spaces]="spaces()"
+                  [plantings]="plantings()"
+                  [save]="savePanel"
+                  [cancellable]="!!task"
+                  (cancelled)="cancelPanel()"
+                  (deleted)="task && deleteTask(task)" />
+              }
+            }
+          </aside>
+        }
+      </div>
+
+      @if (!wide) {
+        <div class="actions" [class.actions--block]="current !== 'tasks'">
+          @if (current === 'tasks') {
+            <button matFab extended type="button" class="add" (click)="addTask()">
+              <mat-icon svgIcon="hortinis:plus" />
+              {{ language.text('addTask') }}
+            </button>
+          } @else {
+            <button
+              matButton="filled"
+              type="button"
+              class="add"
+              [disabled]="current === 'loading'"
+              (click)="addTask()">
+              <mat-icon svgIcon="hortinis:plus" />
+              {{ language.text('addTask') }}
+            </button>
+          }
+        </div>
+      }
+    }
+  }
+</div>

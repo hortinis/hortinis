@@ -1,0 +1,596 @@
+import 'fake-indexeddb/auto';
+import { ApplicationRef, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { MatIconTestingModule } from '@angular/material/icon/testing';
+import { By } from '@angular/platform-browser';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../../app.routes';
+import { AppLanguage } from '../../localization/app-language';
+import { ActivityPersistence } from '../../persistence/features/activity-persistence';
+import { TaskPersistence } from '../../persistence/features/task-persistence';
+import { SpacePersistence } from '../../persistence/features/space-persistence';
+import { HortinisDatabase } from '../../persistence/hortinis-database';
+import { type Clock, CLOCK, fixedClock, systemClock } from '../../utils/clock';
+import { Device } from '../../utils/device';
+import { type LocalDate } from '../../utils/local-date.rule';
+import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
+import { type WorkTarget } from '../activity';
+import { type Garden } from '../garden';
+import { GardenService } from '../garden/garden-service';
+import { type Planting } from '../planting';
+import { PlantingService } from '../planting/planting-service';
+import { type Space } from '../space';
+import { SpaceService } from '../space/space-service';
+import { type Task } from '../task';
+import { DueDateField } from './due-date-field';
+
+describe('Tasks', () => {
+  let database: HortinisDatabase;
+  let harness: RouterTestingHarness | undefined;
+  let garden: Garden;
+  let patio: Space;
+  let herbs: Space;
+  let tomato: Planting;
+  let herbBasil: Planting;
+  const wide = signal(false);
+  let clock: Clock;
+
+  const body = () => document.body;
+  const text = (element: Element | null | undefined) =>
+    element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const all = (selector: string, root: ParentNode = body()) =>
+    Array.from(root.querySelectorAll<HTMLElement>(selector));
+  const page = () => body().querySelector<HTMLElement>('hortinis-tasks')!;
+  const dialog = () => body().querySelector<HTMLElement>('mat-dialog-container');
+  const panel = () => page().querySelector<HTMLElement>('.panel');
+  const form = () => (dialog() ?? panel())!;
+  const button = (name: string, root: ParentNode = body()) =>
+    all('button', root).find((element) => text(element) === name) as HTMLButtonElement | undefined;
+  const row = (title: string) =>
+    all('.task', page()).find((element) => text(element.querySelector('.task__title')) === title);
+  const checkbox = (title: string) =>
+    body().querySelector<HTMLInputElement>(`input[aria-label="Mark done: ${title}"]`)!;
+  const snackBar = () =>
+    text(body().querySelector('mat-snack-bar-container .mat-mdc-snack-bar-label'));
+  const snackButton = () =>
+    body().querySelector<HTMLButtonElement>('mat-snack-bar-container button')!;
+  const groups = () =>
+    all('.group', page()).map((group) => ({
+      heading: `${text(group.querySelector('h2'))} ${text(group.querySelector('.group__head span'))}`,
+      rows: all('.task', group).map((element) => text(element.querySelector('.task__open'))),
+    }));
+  const field = (label: string) =>
+    all('mat-form-field', form()).find(
+      (element) => text(element.querySelector('mat-label')) === label,
+    )!;
+  const openTitles = async () =>
+    (await TestBed.inject(TaskPersistence).listOpen(garden.id)).map(({ title }) => title);
+
+  async function stable(): Promise<void> {
+    for (let index = 0; index < 3; index++) {
+      await TestBed.inject(ApplicationRef).whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+
+  /** Waits for live queries, dialogs and navigation to settle until `check` passes. */
+  async function until(check: () => boolean, description: string): Promise<void> {
+    const passes = () => {
+      try {
+        return check();
+      } catch {
+        return false;
+      }
+    };
+    for (let attempt = 0; attempt < 100 && !passes(); attempt++) {
+      await stable();
+    }
+    expect(passes(), description).toBe(true);
+  }
+
+  async function open(): Promise<void> {
+    harness ??= await RouterTestingHarness.create();
+    await harness.navigateByUrl(`/tasks/${garden.id}`);
+  }
+
+  async function click(element: HTMLElement | undefined): Promise<void> {
+    element!.click();
+    await stable();
+  }
+
+  async function typeTitle(value: string): Promise<void> {
+    const input = field('Task').querySelector<HTMLInputElement>('input')!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await stable();
+  }
+
+  async function plant(where: Space, name: string, variety?: string): Promise<Planting> {
+    const result = await TestBed.inject(PlantingService).add(garden.id, generateUuidV7(), {
+      spaceId: where.id,
+      crop: { source: 'own', name },
+      ...(variety ? { variety: { source: 'own', name: variety } } : {}),
+      start: 'sown',
+      date: '2026-05-12' as LocalDate,
+    });
+    if (!result.ok) throw new Error(result.failure);
+    return result.value;
+  }
+
+  /** Adds an open task, created on an earlier day so that it can already be overdue. */
+  async function task(title: string, due?: string, target?: WorkTarget): Promise<HortinisUuid> {
+    const id = generateUuidV7();
+    await TestBed.inject(TaskPersistence).add(
+      garden.id,
+      id,
+      { title, ...(due ? { due: due as LocalDate } : {}), ...(target ? { target } : {}) },
+      '2026-06-01' as LocalDate,
+    );
+    return id;
+  }
+
+  async function storedTask(title: string): Promise<Task | undefined> {
+    return (await TestBed.inject(TaskPersistence).listOpen(garden.id)).find(
+      (stored) => stored.title === title,
+    );
+  }
+
+  beforeEach(async () => {
+    wide.set(false);
+    clock = fixedClock(new Date(2026, 5, 16, 9, 0));
+    database = new HortinisDatabase(`hortinis-tasks-${crypto.randomUUID()}`);
+    TestBed.configureTestingModule({
+      imports: [MatIconTestingModule],
+      providers: [
+        { provide: HortinisDatabase, useValue: database },
+        { provide: Device, useValue: { wide } },
+        { provide: CLOCK, useValue: { now: () => clock.now(), today: () => clock.today() } },
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+        provideRouter(routes, withComponentInputBinding()),
+      ],
+    });
+  });
+
+  async function seed(): Promise<void> {
+    garden = await TestBed.inject(GardenService).createGarden({ name: 'Home' });
+    const spaces = TestBed.inject(SpaceService);
+    const container = await spaces.createSpace(garden.id, { name: 'Patio container' });
+    if (!container.ok) throw new Error(container.failure);
+    patio = container.value;
+    const spiral = await spaces.createSpace(garden.id, { name: 'Herb spiral' });
+    if (!spiral.ok) throw new Error(spiral.failure);
+    herbs = spiral.value;
+    await plant(patio, 'Basil');
+    tomato = await plant(patio, 'Tomato', 'Sun Gold');
+    herbBasil = await plant(herbs, 'Basil');
+  }
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    harness?.fixture.destroy();
+    harness = undefined;
+    TestBed.inject(AppLanguage).select('en');
+    database.close();
+    await database.delete();
+  });
+
+  describe('with a garden', () => {
+    beforeEach(seed);
+
+    it('groups open tasks into Overdue, Today, Coming up and No date with counts', async () => {
+      await task('Fix the hose reel');
+      await task('Feed tomatoes', '2026-06-20', { kind: 'planting', plantingId: tomato.id });
+      await task('Water the seedlings', '2026-06-16', { kind: 'space', spaceId: patio.id });
+      await task('Pinch out basil flowers', '2026-06-16', {
+        kind: 'planting',
+        plantingId: herbBasil.id,
+      });
+      await task('Stake tomatoes', '2026-06-14', { kind: 'planting', plantingId: tomato.id });
+      await open();
+
+      await until(() => groups().length === 4, 'four groups');
+      expect(groups()).toEqual([
+        {
+          heading: 'Overdue 1',
+          rows: ['Stake tomatoes 14 June · Tomato · Sun Gold · Patio container'],
+        },
+        {
+          heading: 'Today 2',
+          rows: [
+            'Water the seedlings Patio container',
+            'Pinch out basil flowers Basil · Herb spiral',
+          ],
+        },
+        {
+          heading: 'Coming up 1',
+          rows: ['Feed tomatoes Sat 20 June · Tomato · Sun Gold · Patio container'],
+        },
+        { heading: 'No date 1', rows: ['Fix the hose reel'] },
+      ]);
+      expect(row('Stake tomatoes')!.querySelector('.task__overdue')).not.toBeNull();
+      expect(text(page().querySelector('h1'))).toBe('Tasks');
+      expect(text(page().querySelector('hortinis-garden-switcher .name'))).toBe('Home');
+    });
+
+    it('hides empty groups and shows the date in its own column on a desktop', async () => {
+      wide.set(true);
+      await task('Stake tomatoes', '2026-06-14', { kind: 'planting', plantingId: tomato.id });
+      await open();
+
+      await until(() => groups().length === 1, 'one group');
+      expect(groups()[0]!.heading).toBe('Overdue 1');
+      expect(text(row('Stake tomatoes')!.querySelector('.task__meta'))).toBe(
+        'Tomato · Sun Gold · Patio container',
+      );
+      expect(text(row('Stake tomatoes')!.querySelector('.task__date'))).toBe('14 June');
+    });
+
+    it('marks done with Undo, records the Done entry and undoes by unticking', async () => {
+      await task('Water the seedlings', '2026-06-16', { kind: 'space', spaceId: patio.id });
+      await task('Weed the edges', '2026-06-16');
+      await open();
+      await until(() => !!row('Weed the edges'), 'tasks shown');
+
+      await click(checkbox('Water the seedlings'));
+      await until(() => snackBar() === 'Done: Water the seedlings Undo', 'done message');
+      expect(text(snackButton())).toBe('Undo');
+      expect(row('Water the seedlings')!.classList).toContain('task--done');
+      expect(await openTitles()).toEqual(['Weed the edges']);
+      const doneEntries = async () =>
+        (await TestBed.inject(ActivityPersistence).history(garden.id)).filter(
+          ({ type }) => type === 'activity',
+        );
+      expect(await doneEntries()).toMatchObject([
+        {
+          type: 'activity',
+          activity: { work: { kind: 'task-done', taskTitle: 'Water the seedlings' } },
+          target: { kind: 'space', spaceName: 'Patio container' },
+        },
+      ]);
+
+      await click(snackButton());
+      await until(
+        () => document.activeElement === checkbox('Water the seedlings'),
+        'focus back on the reopened task',
+      );
+      expect(await openTitles()).toEqual(['Water the seedlings', 'Weed the edges']);
+      expect(await doneEntries()).toEqual([]);
+
+      await click(checkbox('Weed the edges'));
+      await until(() => snackBar() === 'Done: Weed the edges Undo', 'second done message');
+      await click(checkbox('Weed the edges'));
+      await until(() => snackBar() === '', 'message closed by unticking');
+      await until(() => !row('Weed the edges')!.classList.contains('task--done'), 'unticked');
+      expect(await openTitles()).toEqual(['Water the seedlings', 'Weed the edges']);
+    });
+
+    it('lets a completed task leave once its message closes', async () => {
+      await task('Water the seedlings', '2026-06-16');
+      await open();
+      await until(() => !!row('Water the seedlings'), 'task shown');
+
+      await click(checkbox('Water the seedlings'));
+      await until(() => snackBar() === 'Done: Water the seedlings Undo', 'done message');
+      TestBed.inject(MatSnackBar).dismiss();
+
+      await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'row gone');
+      expect(await openTitles()).toEqual([]);
+    });
+
+    it('moves a Today task to Overdue at midnight while the page is open', async () => {
+      vi.useFakeTimers({
+        now: new Date(2026, 5, 16, 23, 59, 0),
+        shouldAdvanceTime: true,
+        toFake: ['setTimeout', 'clearTimeout', 'Date'],
+      });
+      clock = systemClock;
+      await task('Water the seedlings', '2026-06-16');
+      await open();
+      await until(() => groups()[0]?.heading === 'Today 1', 'today group');
+
+      vi.advanceTimersByTime(60 * 1000);
+      await until(() => groups()[0]?.heading === 'Overdue 1', 'overdue after midnight');
+      expect(groups()[0]!.rows).toEqual(['Water the seedlings 16 June']);
+    });
+
+    it('adds a task in the phone dialog, with a target that tells two Basils apart', async () => {
+      await task('Weed the edges');
+      await open();
+      await until(() => !!row('Weed the edges'), 'task shown');
+      const add = button('Add a task', page())!;
+      add.focus();
+
+      await click(add);
+      await until(() => text(dialog()?.querySelector('h2')) === 'Add a task', 'dialog open');
+      await click(button('Add', dialog()!));
+      expect(text(field('Task').querySelector('mat-error'))).toBe('Enter a task.');
+      expect(document.activeElement).toBe(field('Task').querySelector('input'));
+
+      await typeTitle('Pinch out basil flowers');
+      await click(field('For (optional)').querySelector<HTMLElement>('.mat-mdc-select-trigger')!);
+      expect(
+        all('mat-optgroup').map((group) => [
+          text(group.querySelector('.mat-mdc-optgroup-label')),
+          all('mat-option', group).map(text),
+        ]),
+      ).toEqual([
+        ['Patio container', ['Whole space', 'Basil', 'Tomato · Sun Gold']],
+        ['Herb spiral', ['Whole space', 'Basil']],
+      ]);
+      await click(
+        all('mat-option', all('mat-optgroup')[1]).find((element) => text(element) === 'Basil'),
+      );
+      expect(text(field('For (optional)').querySelector('mat-select-trigger'))).toBe(
+        'Basil · Herb spiral',
+      );
+
+      await click(button('Add', dialog()!));
+      await until(() => dialog() === null, 'dialog closed');
+      expect(await storedTask('Pinch out basil flowers')).toMatchObject({
+        target: { kind: 'planting', plantingId: herbBasil.id, spaceName: 'Herb spiral' },
+      });
+      expect(await storedTask('Pinch out basil flowers')).not.toHaveProperty('due');
+      await until(() => document.activeElement === add, 'focus back on Add a task');
+    });
+
+    it('opens the calendar on Enter in the due date without submitting the form', async () => {
+      await open();
+      await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'empty');
+      await click(button('Add a task', page()));
+      await until(() => !!dialog(), 'dialog open');
+      await typeTitle('Thin the carrots');
+
+      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      field('Due date (optional)').querySelector('input')!.dispatchEvent(enter);
+      await stable();
+
+      expect(enter.defaultPrevented).toBe(true);
+      await until(() => !!body().querySelector('mat-calendar'), 'calendar open');
+      expect(dialog()).not.toBeNull();
+      expect(await openTitles()).toEqual([]);
+    });
+
+    it('adds one task on a double submit', async () => {
+      await open();
+      await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'empty');
+      await click(button('Add a task', page()));
+      await until(() => !!dialog(), 'dialog open');
+      await typeTitle('Thin the carrots');
+
+      const submit = dialog()!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      submit.click();
+      submit.click();
+      await until(() => dialog() === null, 'dialog closed');
+      expect(await openTitles()).toEqual(['Thin the carrots']);
+    });
+
+    it('changes an overdue task and keeps its past date when unchanged', async () => {
+      await task('Stake tomatoes', '2026-06-14', { kind: 'planting', plantingId: tomato.id });
+      await open();
+      await until(() => !!row('Stake tomatoes'), 'task shown');
+
+      await click(row('Stake tomatoes')!.querySelector<HTMLElement>('.task__open')!);
+      await until(() => text(dialog()?.querySelector('h2')) === 'Change task', 'dialog open');
+      expect(field('Due date (optional)').querySelector('input')!.value).toBe('Sunday 14 June');
+      expect(text(field('For (optional)').querySelector('mat-select-trigger'))).toBe(
+        'Tomato · Sun Gold · Patio container',
+      );
+      await typeTitle('Stake the tomatoes');
+      await click(button('Save', dialog()!));
+
+      await until(() => dialog() === null, 'dialog closed');
+      expect(await storedTask('Stake the tomatoes')).toMatchObject({
+        due: '2026-06-14',
+        target: { plantingId: tomato.id },
+      });
+    });
+
+    it('deletes a task from the phone dialog at once with a plain message', async () => {
+      await task('Fix the hose reel');
+      await task('Weed the edges');
+      await open();
+      await until(() => !!row('Fix the hose reel'), 'task shown');
+
+      await click(row('Fix the hose reel')!.querySelector<HTMLElement>('.task__open')!);
+      await until(() => !!dialog(), 'dialog open');
+      await click(button('Delete', dialog()!));
+
+      await until(() => snackBar() === 'Task deleted.', 'message');
+      expect(body().querySelector('mat-snack-bar-container button')).toBeNull();
+      expect(await openTitles()).toEqual(['Weed the edges']);
+      await until(() => !row('Fix the hose reel'), 'row gone');
+      await until(() => document.activeElement === page().querySelector('h1'), 'focus on heading');
+    });
+
+    describe('on a desktop', () => {
+      beforeEach(() => wide.set(true));
+
+      const dueField = () =>
+        harness!.fixture.debugElement.query(By.directive(DueDateField))
+          .componentInstance as DueDateField;
+
+      it('adds from the panel, refusing a past date, and keeps the panel ready', async () => {
+        await open();
+        await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'empty');
+        expect(text(panel()?.querySelector('h2'))).toBe('Add a task');
+        expect(button('Cancel', panel()!)).toBeUndefined();
+
+        await typeTitle('Thin the carrots');
+        dueField().value.set('2026-06-15' as LocalDate);
+        await click(button('Add', panel()!));
+        await until(
+          () =>
+            text(field('Due date (optional)').querySelector('mat-error')) ===
+            'Choose today or a later day.',
+          'past date refused',
+        );
+        expect(await openTitles()).toEqual([]);
+
+        dueField().value.set('2026-06-18' as LocalDate);
+        await click(button('Add', panel()!));
+        await until(() => !!row('Thin the carrots'), 'task added');
+        expect(await storedTask('Thin the carrots')).toMatchObject({ due: '2026-06-18' });
+        await until(
+          () => document.activeElement === field('Task').querySelector('input'),
+          'focus in a fresh form',
+        );
+        expect(field('Task').querySelector('input')!.value).toBe('');
+      });
+
+      it('shows a fresh Add a task form after switching garden', async () => {
+        const allotment = await TestBed.inject(GardenService).createGarden({ name: 'Allotment' });
+        await TestBed.inject(SpaceService).createSpace(allotment.id, { name: 'North bed' });
+        await open();
+        await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'empty');
+        await typeTitle('Weed');
+        await click(field('For (optional)').querySelector<HTMLElement>('.mat-mdc-select-trigger')!);
+        await click(all('mat-option').find((element) => text(element) === 'Whole space'));
+        expect(text(field('For (optional)').querySelector('mat-select-trigger'))).toBe(
+          'Patio container',
+        );
+
+        await harness!.navigateByUrl(`/tasks/${allotment.id}`);
+        await until(
+          () => text(page().querySelector('hortinis-garden-switcher .name')) === 'Allotment',
+          'garden B shown',
+        );
+        await until(() => field('Task').querySelector('input')!.value === '', 'empty title');
+        expect(text(field('For (optional)').querySelector('mat-select-trigger'))).toBe(
+          'Nothing in particular',
+        );
+
+        await typeTitle('Weed');
+        await click(button('Add', panel()!));
+        await until(() => !!row('Weed'), 'task added');
+        expect(
+          (await TestBed.inject(TaskPersistence).listOpen(allotment.id)).map(({ title }) => title),
+        ).toEqual(['Weed']);
+        expect(await openTitles()).toEqual([]);
+      });
+
+      it('shows the due date and its calendar in the app language after a switch', async () => {
+        await task('Stake tomatoes', '2026-06-14');
+        await open();
+        await until(() => !!row('Stake tomatoes'), 'task shown');
+        await click(row('Stake tomatoes')!.querySelector<HTMLElement>('.task__open')!);
+        const date = () => field(dueLabel()).querySelector('input')!.value;
+        let dueLabel = () => 'Due date (optional)';
+        await until(() => date() === 'Sunday 14 June', 'English date');
+
+        TestBed.inject(AppLanguage).select('fr');
+        dueLabel = () => 'Échéance (facultatif)';
+        await until(() => date() === 'Dimanche 14 juin', 'French date');
+
+        await click(field(dueLabel()).querySelector('input')!);
+        await until(() => !!body().querySelector('mat-calendar'), 'calendar open');
+        expect(text(body().querySelector('.mat-calendar-period-button'))).toBe('JUIN 2026');
+      });
+
+      it('changes a selected task in the panel and goes back to Add a task', async () => {
+        await task('Stake tomatoes', '2026-06-14', { kind: 'planting', plantingId: tomato.id });
+        await task('Weed the edges');
+        await open();
+        await until(() => !!row('Stake tomatoes'), 'task shown');
+        const opener = () => row('Stake tomatoes')!.querySelector<HTMLElement>('.task__open')!;
+
+        await click(opener());
+        await until(() => text(panel()?.querySelector('h2')) === 'Change task', 'panel changes');
+        expect(document.activeElement).toBe(panel()!.querySelector('h2'));
+        expect(opener().getAttribute('aria-current')).toBe('true');
+        expect(field('Task').querySelector('input')!.value).toBe('Stake tomatoes');
+
+        await click(button('Cancel', panel()!));
+        await until(() => text(panel()?.querySelector('h2')) === 'Add a task', 'back to Add');
+        await until(() => document.activeElement === opener(), 'focus back on the task');
+
+        await click(opener());
+        await until(() => field('Task').querySelector('input')!.value === 'Stake tomatoes', 'form');
+        await typeTitle('Stake the tomatoes');
+        await click(button('Save', panel()!));
+
+        await until(() => !!row('Stake the tomatoes'), 'task changed');
+        expect(text(panel()!.querySelector('h2'))).toBe('Add a task');
+        expect(await storedTask('Stake the tomatoes')).toMatchObject({ due: '2026-06-14' });
+      });
+
+      it('deletes the selected task from the panel', async () => {
+        await task('Fix the hose reel');
+        await open();
+        await until(() => !!row('Fix the hose reel'), 'task shown');
+
+        await click(row('Fix the hose reel')!.querySelector<HTMLElement>('.task__open')!);
+        await until(() => !!button('Delete', panel()!), 'Change task');
+        await click(button('Delete', panel()!));
+
+        await until(() => snackBar() === 'Task deleted.', 'message');
+        await until(() => text(panel()?.querySelector('h2')) === 'Add a task', 'back to Add');
+        expect(await openTitles()).toEqual([]);
+      });
+    });
+
+    it('shows an error with Try again when the spaces for the target cannot be read', async () => {
+      const persistence = TestBed.inject(SpacePersistence);
+      const listSpaces = persistence.listSpaces.bind(persistence);
+      const spy = vi.spyOn(persistence, 'listSpaces').mockRejectedValue(new Error('Read failed.'));
+      await task('Weed the edges');
+      await open();
+
+      await until(
+        () => text(page().querySelector('.empty h2')) === 'Could not load the tasks.',
+        'error',
+      );
+      spy.mockImplementation(listSpaces);
+      await click(button('Try again', page()));
+      await until(() => !!row('Weed the edges'), 'loaded');
+
+      await click(button('Add a task', page()));
+      await until(() => !!dialog(), 'dialog open');
+      await click(field('For (optional)').querySelector<HTMLElement>('.mat-mdc-select-trigger')!);
+      expect(all('mat-optgroup .mat-mdc-optgroup-label').map(text)).toEqual([
+        'Patio container',
+        'Herb spiral',
+      ]);
+    });
+
+    it('shows loading, then an error with Try again', async () => {
+      const persistence = TestBed.inject(TaskPersistence);
+      const listOpen = persistence.listOpen.bind(persistence);
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const spy = vi.spyOn(persistence, 'listOpen').mockImplementation(async () => {
+        await held;
+        throw new Error('Read failed.');
+      });
+      await open();
+
+      await until(() => text(page().querySelector('.loading')) === 'Loading tasks…', 'loading');
+      expect(button('Add a task', page())?.disabled).toBe(true);
+
+      release();
+      await until(
+        () => text(page().querySelector('.empty h2')) === 'Could not load the tasks.',
+        'error',
+      );
+      spy.mockImplementation(listOpen);
+      await click(button('Try again', page()));
+      await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'loaded');
+    });
+  });
+
+  it('invites the gardener to create a first garden', async () => {
+    harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/tasks');
+
+    await until(
+      () => text(page()?.querySelector('.empty h2')) === 'Create your first garden',
+      'no-garden state',
+    );
+    expect(text(page().querySelector('.empty p'))).toBe(
+      'Tasks belong to a garden. Create one to start.',
+    );
+    expect(TestBed.inject(Router).url).toBe('/tasks');
+  });
+});

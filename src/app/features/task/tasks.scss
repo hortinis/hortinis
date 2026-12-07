@@ -1,0 +1,325 @@
+@use '@angular/material' as mat;
+
+// Sizes follow the approved Garden walk milestone 2 design (work/designs/garden-walk-m2).
+$wide: '(min-width: 760px)';
+// Narrowest content box that keeps the panel beside the list.
+$two-columns: 760px;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.tasks-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 12px 16px 0;
+
+  @media #{$wide} {
+    container: tasks / inline-size;
+    max-width: 1240px;
+    padding: 40px 56px;
+  }
+
+  @media #{$wide} and (max-width: 1099px) {
+    padding: 32px 24px;
+  }
+}
+
+h1 {
+  margin: -4px 0 16px;
+  font: 400 1.375rem/1.75rem system-ui;
+
+  @media #{$wide} {
+    margin: 4px 0 24px;
+    font-size: 2rem;
+    line-height: 2.5rem;
+  }
+}
+
+.card {
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--hortinis-card);
+}
+
+// The panel goes beside the list when the content box allows it, and above it otherwise.
+.split {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+  margin-bottom: 24px;
+
+  @container tasks (min-width: #{$two-columns}) {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+
+    > .panel {
+      position: sticky;
+      top: 24px;
+    }
+  }
+
+  @container tasks (max-width: #{$two-columns - 1px}) {
+    > .panel {
+      grid-row: 1;
+    }
+  }
+}
+
+.group {
+  & + & {
+    margin-top: 24px;
+  }
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0 4px 8px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.9375rem;
+
+    h2 {
+      margin: 0;
+      color: var(--mat-sys-on-surface);
+      font: 600 1rem/1.5rem system-ui;
+    }
+
+    &--overdue h2 {
+      color: var(--mat-sys-error);
+    }
+  }
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+
+.task {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px 8px 4px 4px;
+
+  & + & {
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  mat-checkbox {
+    flex: none;
+    margin-top: 4px;
+  }
+
+  &--selected {
+    background: var(--hortinis-selection);
+  }
+
+  &__open {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+    min-height: 56px;
+    padding: 8px 4px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--hortinis-focus);
+      outline-offset: -2px;
+    }
+  }
+
+  &__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__title {
+    font-size: 1.0625rem;
+    line-height: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  &__meta {
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+    overflow-wrap: anywhere;
+  }
+
+  &__date {
+    flex: none;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.9375rem;
+  }
+
+  &__overdue {
+    color: var(--mat-sys-error);
+  }
+
+  &--done .task__title {
+    color: var(--mat-sys-on-surface-variant);
+    text-decoration: line-through;
+  }
+}
+
+.panel {
+  padding: 24px;
+
+  h2 {
+    margin: 0 0 16px;
+    font: 400 1.5rem/2rem system-ui;
+  }
+
+  &__hint {
+    margin: -8px 0 16px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.875rem;
+  }
+}
+
+.loading {
+  margin: 12px 4px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.skeletons {
+  padding: 12px 8px;
+}
+
+.skeleton {
+  height: 20px;
+  margin: 14px 12px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--mat-sys-surface-container-highest),
+    var(--hortinis-field)
+  );
+
+  &--field {
+    height: 56px;
+    margin: 0 0 16px;
+  }
+}
+
+// On a phone, Add a task stays above the bottom bar: an extended button at the right over the
+// list, or a full-width button in the thumb row for an empty or loading list. It takes its own
+// space at the end of the list, so it never hides the last task.
+.actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  margin: auto -16px 0;
+  padding: 16px;
+  pointer-events: none;
+
+  .add {
+    pointer-events: auto;
+
+    @include mat.fab-overrides(
+      (
+        container-color: var(--mat-sys-primary),
+        foreground-color: var(--mat-sys-on-primary),
+        state-layer-color: var(--mat-sys-on-primary),
+      )
+    );
+  }
+
+  &--block {
+    background: linear-gradient(to bottom, transparent, var(--mat-sys-background) 14px);
+
+    .add {
+      width: 100%;
+      height: auto;
+      min-height: 56px;
+      border-radius: 28px;
+    }
+  }
+
+  @media (max-height: 479px) {
+    position: static;
+  }
+}
+
+.empty {
+  margin-bottom: 24px;
+  padding: 0 8px;
+  text-align: center;
+
+  &.card {
+    padding: 56px 32px 48px;
+  }
+
+  &__art {
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    background: var(--hortinis-selection);
+    color: var(--mat-sys-on-primary-container);
+
+    mat-icon {
+      width: 36px;
+      height: 36px;
+    }
+
+    @media #{$wide} {
+      width: 96px;
+      height: 96px;
+      margin: 8px auto 20px;
+
+      mat-icon {
+        width: 48px;
+        height: 48px;
+      }
+    }
+
+    &--error {
+      background: color-mix(in srgb, var(--mat-sys-error) 14%, var(--mat-sys-background));
+      color: var(--mat-sys-error);
+    }
+  }
+
+  h2 {
+    margin: 0 0 8px;
+    font: 400 1.375rem/1.75rem system-ui;
+
+    @media #{$wide} {
+      font-size: 1.5rem;
+      line-height: 2rem;
+    }
+  }
+
+  p {
+    max-width: 420px;
+    margin: 0 auto 8px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+
+  button {
+    min-width: 200px;
+    min-height: 56px;
+    margin-top: 16px;
+    border-radius: 28px;
+  }
+}

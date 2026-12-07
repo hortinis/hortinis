@@ -1,0 +1,293 @@
+// Sizes follow the approved Garden walk milestone 2 design (work/designs/garden-walk-m2).
+$wide: '(min-width: 760px)';
+
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.history-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 12px 16px 24px;
+
+  @media #{$wide} {
+    max-width: 1240px;
+    padding: 40px 56px;
+  }
+
+  @media #{$wide} and (max-width: 1099px) {
+    padding: 32px 24px;
+  }
+}
+
+h1 {
+  margin: -4px 0 16px;
+  font: 400 1.375rem/1.75rem system-ui;
+
+  @media #{$wide} {
+    margin: 4px 0 24px;
+    font-size: 2rem;
+    line-height: 2.5rem;
+  }
+}
+
+.card {
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--hortinis-card);
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--hortinis-selection);
+  color: var(--mat-sys-on-primary-container);
+
+  mat-icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.note {
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+.day {
+  & + & {
+    margin-top: 24px;
+  }
+
+  &__head {
+    margin: 0 4px 8px;
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 1rem/1.5rem system-ui;
+
+    b {
+      color: var(--mat-sys-on-surface);
+      font-weight: 600;
+    }
+  }
+
+  &__date {
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.entries {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+
+.entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 4px 12px 14px;
+
+  & + & {
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  &__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding-top: 6px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+
+  &__title {
+    color: var(--mat-sys-on-surface);
+    font-size: 1.0625rem;
+    line-height: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+
+  &__target {
+    overflow-wrap: anywhere;
+  }
+
+  .more {
+    flex: none;
+  }
+}
+
+.table {
+  width: 100%;
+  overflow: hidden;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9375rem;
+
+  th,
+  td {
+    padding: 8px 12px;
+    border-top: 1px solid var(--mat-sys-outline-variant);
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  thead th,
+  thead td {
+    border-top: 0;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+
+  td:first-child,
+  th:first-child {
+    padding-left: 16px;
+  }
+
+  &__day th {
+    background: var(--hortinis-navigation);
+    color: var(--mat-sys-on-surface);
+    font-weight: 600;
+  }
+
+  &__date {
+    color: var(--mat-sys-on-surface-variant);
+    font-weight: 400;
+  }
+
+  &__water {
+    width: 64px;
+    text-align: right !important;
+    white-space: nowrap;
+  }
+
+  &__more {
+    width: 48px;
+    padding-block: 4px !important;
+    text-align: right !important;
+  }
+}
+
+.activity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  &__name {
+    overflow-wrap: anywhere;
+  }
+}
+
+.danger {
+  color: var(--mat-sys-error);
+
+  mat-icon {
+    color: var(--mat-sys-error);
+  }
+}
+
+.menu-note {
+  max-width: 260px;
+  margin: 0;
+  padding: 4px 16px 12px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.loading {
+  margin: 12px 4px;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.skeletons {
+  padding: 12px 8px;
+}
+
+.skeleton {
+  height: 20px;
+  margin: 14px 12px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--mat-sys-surface-container-highest),
+    var(--hortinis-field)
+  );
+}
+
+.empty {
+  margin-bottom: 24px;
+  padding: 0 8px;
+  text-align: center;
+
+  &.card {
+    padding: 56px 32px 48px;
+  }
+
+  &__art {
+    display: grid;
+    place-items: center;
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    background: var(--hortinis-selection);
+    color: var(--mat-sys-on-primary-container);
+
+    mat-icon {
+      width: 36px;
+      height: 36px;
+    }
+
+    @media #{$wide} {
+      width: 96px;
+      height: 96px;
+      margin: 8px auto 20px;
+
+      mat-icon {
+        width: 48px;
+        height: 48px;
+      }
+    }
+
+    &--error {
+      background: color-mix(in srgb, var(--mat-sys-error) 14%, var(--mat-sys-background));
+      color: var(--mat-sys-error);
+    }
+  }
+
+  h2 {
+    margin: 0 0 8px;
+    font: 400 1.375rem/1.75rem system-ui;
+
+    @media #{$wide} {
+      font-size: 1.5rem;
+      line-height: 2rem;
+    }
+  }
+
+  p {
+    max-width: 420px;
+    margin: 0 auto 8px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+
+  button {
+    min-width: 200px;
+    min-height: 56px;
+    margin-top: 16px;
+    border-radius: 28px;
+  }
+}

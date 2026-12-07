@@ -55,6 +55,11 @@ export class TaskPersistence {
       .map((record) => toTask(record, names.details(record)));
   }
 
+  /** Whether a garden has at least one task, open or done. */
+  async hasTasks(gardenId: HortinisUuid): Promise<boolean> {
+    return (await this.database.task.where('gardenId').equals(gardenId).count()) > 0;
+  }
+
   /** Open tasks due on or before `today` for a space or a planting in it. */
   async listDueHere(
     gardenId: HortinisUuid,

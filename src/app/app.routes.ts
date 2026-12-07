@@ -1,4 +1,5 @@
 import { type Routes } from '@angular/router';
+import { gardenPageGuard, gardenPageMatcher } from './features/garden/garden-page-guard';
 import { walkGuard, walkMatcher } from './features/walk/walk-navigation';
 import { Layout } from './layout/layout';
 
@@ -15,6 +16,19 @@ export const routes: Routes = [
         canActivate: [walkGuard],
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',
         loadComponent: walk,
+      },
+      {
+        matcher: gardenPageMatcher('tasks'),
+        canActivate: [gardenPageGuard],
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+        loadComponent: async () => import('./features/task/tasks').then(({ Tasks }) => Tasks),
+      },
+      {
+        matcher: gardenPageMatcher('history'),
+        canActivate: [gardenPageGuard],
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+        loadComponent: async () =>
+          import('./features/activity/history').then(({ History }) => History),
       },
       {
         path: 'gardens',

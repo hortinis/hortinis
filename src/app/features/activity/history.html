@@ -1,0 +1,181 @@
+@let wide = device.wide();
+<div class="history-page">
+  <hortinis-garden-switcher
+    look="inline"
+    [gardens]="gardens() ?? []"
+    [current]="garden()"
+    (selectGarden)="selectGarden($event)"
+    (createGarden)="createGarden()"
+    (manageGardens)="manageGardens()" />
+  <h1 tabindex="-1" #heading>{{ language.text('activityHistory') }}</h1>
+
+  @switch (state()) {
+    @case ('error') {
+      <div class="empty" [class.card]="wide" role="alert">
+        <div class="empty__art empty__art--error"><mat-icon svgIcon="hortinis:error" /></div>
+        <h2>{{ language.text(gardensFailed() ? 'gardensFailed' : 'historyFailed') }}</h2>
+        <button matButton="outlined" type="button" (click)="retry()">
+          <mat-icon svgIcon="hortinis:retry" />
+          {{ language.text('tryAgain') }}
+        </button>
+      </div>
+    }
+    @case ('no-garden') {
+      <div class="empty" [class.card]="wide">
+        <div class="empty__art"><mat-icon svgIcon="hortinis:history" /></div>
+        <h2>{{ language.text('createFirstGarden') }}</h2>
+        <p>{{ language.text('historyNoGardenText') }}</p>
+        <button matButton="filled" type="button" (click)="createGarden()">
+          <mat-icon svgIcon="hortinis:plus" />
+          {{ language.text('createGarden') }}
+        </button>
+      </div>
+    }
+    @case ('loading') {
+      <div class="card skeletons" aria-hidden="true">
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+      </div>
+      <p class="loading" aria-live="polite">{{ language.text('historyLoading') }}</p>
+    }
+    @case ('empty') {
+      <div class="empty" [class.card]="wide">
+        <div class="empty__art"><mat-icon svgIcon="hortinis:history" /></div>
+        <h2>{{ language.text('noHistory') }}</h2>
+        <p>{{ language.text('noHistoryText') }}</p>
+      </div>
+    }
+    @default {
+      @if (wide) {
+        <table class="card table">
+          <thead>
+            <tr>
+              <th scope="col">{{ language.text('activity') }}</th>
+              <th scope="col">{{ language.text('workFor') }}</th>
+              <th scope="col" class="table__water">{{ language.text('waterColumn') }}</th>
+              <th scope="col">{{ language.text('noteColumn') }}</th>
+              <td></td>
+            </tr>
+          </thead>
+          @for (day of days(); track day.date) {
+            @let heading = dayHeading(day.date);
+            <tbody>
+              <tr class="table__day">
+                <th scope="colgroup" colspan="5">
+                  @if (heading.near) {
+                    <b>{{ heading.near }}</b>
+                    ·
+                  }
+                  <span [class.table__date]="heading.near">{{ heading.day }}</span>
+                </th>
+              </tr>
+              @for (entry of day.entries; track entry.id) {
+                <tr [attr.data-entry]="entry.id">
+                  <td>
+                    <span class="activity">
+                      <span class="icon"><mat-icon [svgIcon]="icon(entry)" /></span>
+                      <span class="activity__name">{{ title(entry) }}</span>
+                    </span>
+                  </td>
+                  <td>{{ target(entry) }}</td>
+                  <td class="table__water">{{ litres(entry) }}</td>
+                  <td class="note">{{ note(entry) }}</td>
+                  <td class="table__more">
+                    <ng-container
+                      [ngTemplateOutlet]="more"
+                      [ngTemplateOutletContext]="{ $implicit: entry }" />
+                  </td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+      } @else {
+        @for (day of days(); track day.date) {
+          @let heading = dayHeading(day.date);
+          <section class="day" [attr.aria-labelledby]="'day-' + day.date">
+            <h2 class="day__head" [id]="'day-' + day.date">
+              @if (heading.near) {
+                <b>{{ heading.near }}</b>
+                ·
+              }
+              <span [class.day__date]="heading.near">{{ heading.day }}</span>
+            </h2>
+            <ul class="card entries">
+              @for (entry of day.entries; track entry.id) {
+                @let amount = litres(entry);
+                @let where = target(entry);
+                @let entryNote = note(entry);
+                <li class="entry" [attr.data-entry]="entry.id">
+                  <span class="icon"><mat-icon [svgIcon]="icon(entry)" /></span>
+                  <div class="entry__text">
+                    <span class="entry__title">
+                      {{ title(entry) }}
+                      @if (amount) {
+                        · {{ amount }}
+                      }
+                    </span>
+                    @if (where) {
+                      <span class="entry__target">{{ where }}</span>
+                    }
+                    @if (entryNote) {
+                      <span class="note">{{ entryNote }}</span>
+                    }
+                  </div>
+                  <ng-container
+                    [ngTemplateOutlet]="more"
+                    [ngTemplateOutletContext]="{ $implicit: entry }" />
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      }
+    }
+  }
+</div>
+
+<ng-template #more let-entry>
+  <button
+    matIconButton
+    class="more"
+    type="button"
+    [disabled]="pendingIds().has(entry.id)"
+    disabledInteractive
+    [attr.aria-label]="language.text('moreFor', { name: title(entry) })"
+    [matMenuTriggerFor]="entryMenu"
+    [matMenuTriggerData]="{ entry }">
+    <mat-icon svgIcon="hortinis:more" />
+  </button>
+</ng-template>
+
+<mat-menu #entryMenu="matMenu" xPosition="before">
+  <ng-template matMenuContent let-entry="entry">
+    @if (entry.type === 'activity') {
+      @let done = isDone(entry);
+      <button
+        mat-menu-item
+        class="danger"
+        type="button"
+        [attr.aria-describedby]="done ? 'entry-menu-note' : null"
+        (click)="deleteEntry(entry)">
+        <mat-icon svgIcon="hortinis:delete" />
+        {{ language.text('delete') }}
+      </button>
+      @if (done) {
+        <p class="menu-note" id="entry-menu-note">{{ language.text('reopensTask') }}</p>
+      }
+    } @else {
+      <button
+        mat-menu-item
+        type="button"
+        aria-describedby="entry-menu-note"
+        (click)="changePlanting(entry)">
+        <mat-icon svgIcon="hortinis:edit" />
+        {{ language.text('changeThePlanting') }}
+      </button>
+      <p class="menu-note" id="entry-menu-note">{{ language.text('followsPlanting') }}</p>
+    }
+  </ng-template>
+</mat-menu>

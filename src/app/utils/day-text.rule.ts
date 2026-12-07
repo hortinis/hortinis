@@ -15,16 +15,19 @@ export function nearDay(date: LocalDate, today: LocalDate): 'today' | 'yesterday
 
 /**
  * "16 June", or "16 June 2025" when the year is not the year of `today` or `withYear` is set.
- * The day is formatted in UTC, so the time zone never shifts it.
+ * `weekday` adds the day of the week: "Tuesday 16 June" or "Tue 16 June". The day is formatted
+ * in UTC, so the time zone never shifts it.
  */
 export function dayText(
   date: LocalDate,
   locale: string,
   today: LocalDate,
   withYear = false,
+  weekday?: 'long' | 'short',
 ): string {
   const showYear = withYear || date.slice(0, 4) !== today.slice(0, 4);
   return new Intl.DateTimeFormat(locale, {
+    weekday,
     day: 'numeric',
     month: 'long',
     year: showYear ? 'numeric' : undefined,

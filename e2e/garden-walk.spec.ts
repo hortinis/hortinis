@@ -13,6 +13,10 @@ const english = {
   nextSpaceTo: 'Next space: ',
   menu: 'Menu',
   walk: 'Garden walk',
+  tasks: 'Tasks',
+  history: 'Activity history',
+  addTask: 'Add a task',
+  noTasks: 'No tasks yet',
 };
 type Words = typeof english;
 const french: Words = {
@@ -26,6 +30,10 @@ const french: Words = {
   nextSpaceTo: 'Espace suivant : ',
   menu: 'Menu',
   walk: 'Tour du jardin',
+  tasks: 'Tâches',
+  history: 'Historique des travaux',
+  addTask: 'Ajouter une tâche',
+  noTasks: 'Aucune tâche pour l’instant',
 };
 
 async function createGarden(
@@ -191,14 +199,57 @@ test('switches between the phone bar and the sidebar at 760 px', async ({ page }
   await page.goto('/');
   const sidenav = page.locator('mat-sidenav');
 
+  const bar = page.getByRole('navigation', { name: 'Shortcuts' });
   await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
+  await expect(bar.getByRole('link')).toHaveText(['Garden walk', 'Tasks']);
   await expect(sidenav.getByRole('link', { name: 'Gardens' })).toBeHidden();
 
   await page.setViewportSize({ width: 760, height: 700 });
   await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
-  await expect(sidenav.getByRole('link', { name: 'Gardens' })).toBeVisible();
+  await expect(bar).toBeHidden();
+  await expect(sidenav.getByRole('link')).toHaveText([
+    'Garden walk',
+    'Tasks',
+    'Activity history',
+    'Gardens',
+    'Internal catalog preview',
+  ]);
   await expect(sidenav.getByRole('button', { name: 'Close' })).toBeHidden();
 });
+
+for (const viewport of [phone, { width: 1366, height: 900 }]) {
+  test(`keeps Tasks and Activity history open when switching garden at ${viewport.width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    await createGarden(page, page.getByRole('button', { name: 'Create a garden' }), 'Orchard');
+    let nav = await navigation(page);
+    await nav.getByRole('button', { name: /Orchard/ }).click();
+    await createGarden(page, page.getByRole('menuitem', { name: 'Create a garden' }), 'Allotment');
+    await expect(page).toHaveURL(/\/walk\/[^/]+$/);
+
+    nav = await navigation(page);
+    await nav.getByRole('link', { name: 'Tasks' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'No tasks yet' })).toBeVisible();
+    const allotment = page.url();
+
+    nav = await navigation(page);
+    await expect(nav.getByRole('link', { name: 'Tasks' })).toHaveAttribute('aria-current', 'page');
+    await nav.getByRole('button', { name: /Allotment/ }).click();
+    await page.getByRole('menuitem', { name: /Orchard/ }).click();
+    await expect(page).not.toHaveURL(allotment);
+    await expect(page).toHaveURL(/\/tasks\/[^/]+$/);
+    await expect(page.getByRole('button', { name: 'Garden: Orchard' }).first()).toBeVisible();
+
+    nav = await navigation(page);
+    await nav.getByRole('link', { name: 'Activity history' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Activity history' })).toBeFocused();
+    await expect(page).toHaveURL(/\/history\/[^/]+$/);
+    await expect(page.getByRole('heading', { name: 'No work recorded yet' })).toBeVisible();
+  });
+}
 
 /** Box of the first element matching `selector`. */
 async function box(page: Page, selector: string): Promise<DOMRect> {
@@ -311,7 +362,7 @@ test('deletes an empty garden at once and a garden in use after confirming, in F
   const dialog = page.getByRole('alertdialog', {
     name: 'Supprimer Potager des Quatre-Saisons ?',
   });
-  await expect(dialog).toContainText('Ses espaces n’apparaîtront plus non plus.');
+  await expect(dialog).toContainText('Tout ce qu’il contient n’apparaîtra plus non plus.');
   const cancel = dialog.getByRole('button', { name: 'Annuler' });
   const confirm = dialog.getByRole('button', { name: 'Supprimer', exact: true });
   await expect(cancel).toBeFocused();
@@ -427,6 +478,7 @@ for (const [language, words] of [
     await expectLabelsToFit([
       bar.getByText(words.menu, { exact: true }),
       bar.getByText(words.walk, { exact: true }),
+      bar.getByText(words.tasks, { exact: true }),
       page.locator('.spaces-button .mdc-button__label'),
       page.locator('.next__label'),
     ]);
@@ -437,6 +489,14 @@ for (const [language, words] of [
 
     const drawer = await navigation(page);
     await expectLabelsToFit(await drawer.locator('.destinations a [matListItemTitle]').all());
+    await expectNoHorizontalScroll(page);
+    await drawer.getByRole('link', { name: words.history }).click();
+    await expect(page.getByRole('heading', { level: 1, name: words.history })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+
+    await bar.getByRole('link', { name: words.tasks }).click();
+    await expect(page.getByRole('heading', { name: words.noTasks })).toBeVisible();
+    await expectLabelsToFit([page.getByRole('button', { name: words.addTask })]);
     await expectNoHorizontalScroll(page);
   });
 }

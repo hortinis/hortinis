@@ -236,4 +236,17 @@ describe('TaskPersistence', () => {
     await expect(tasks.delete(open)).rejects.toBeInstanceOf(TaskUnavailable);
     await expect(tasks.delete(done)).rejects.toBeInstanceOf(TaskUnavailable);
   });
+
+  it('tells whether a garden has tasks, open or done', async () => {
+    const other = (await TestBed.inject(GardenPersistence).createGarden({ name: 'Allotment' })).id;
+    await expect(tasks.hasTasks(gardenId)).resolves.toBe(false);
+
+    const id = generateUuidV7();
+    await tasks.add(gardenId, id, { title: 'Weed' }, today);
+    await expect(tasks.hasTasks(gardenId)).resolves.toBe(true);
+    await expect(tasks.hasTasks(other)).resolves.toBe(false);
+
+    await tasks.complete(gardenId, id, today);
+    await expect(tasks.hasTasks(gardenId)).resolves.toBe(true);
+  });
 });
