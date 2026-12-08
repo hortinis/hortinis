@@ -8,8 +8,19 @@ import {
   toWorkTarget,
 } from './activity-target';
 import { type ActivityRecord } from './activity-record';
+import {
+  afterCheckDeleted,
+  afterCheckRestored,
+  settleByWatering,
+  unsettleByWatering,
+} from './suggestion-links';
 import { reopened, TaskUnavailable } from './task-persistence';
-import { type Activity, type HistoryEntry, type Work } from '../../features/activity';
+import {
+  type Activity,
+  type HistoryEntry,
+  type HistoryWork,
+  type Work,
+} from '../../features/activity';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 
@@ -18,10 +29,22 @@ export class EntryUnavailable extends Error {}
 
 function toWork(record: ActivityRecord): Work {
   switch (record.kind) {
-    case 'watering':
-      return record.litres === undefined
-        ? { kind: 'watering' }
-        : { kind: 'watering', litres: record.litres };
+    case 'watering': {
+      const work: Work = { kind: 'watering' };
+      if (record.litres !== undefined) {
+        work.litres = record.litres;
+      }
+      if (record.taskId) {
+        work.task = { id: record.taskId, title: record.taskTitle ?? '' };
+      }
+      return work;
+    }
+    case 'check':
+      return {
+        kind: 'check',
+        check: record.check ?? 'watering',
+        observation: record.observation ?? 'dry',
+      };
     case 'other':
       return { kind: 'other', name: record.name ?? '' };
     case 'task-done':
@@ -35,7 +58,7 @@ function toWork(record: ActivityRecord): Work {
   }
 }
 
-function toActivity(record: ActivityRecord): Activity {
+export function toActivity(record: ActivityRecord): Activity {
   const activity: Activity = {
     id: record.id,
     gardenId: record.gardenId,
@@ -49,10 +72,13 @@ function toActivity(record: ActivityRecord): Activity {
   if (record.note !== undefined) {
     activity.note = record.note;
   }
+  if (record.suggestionId !== undefined) {
+    activity.suggestionId = record.suggestionId;
+  }
   return activity;
 }
 
-function toRecord(activity: Activity): ActivityRecord {
+export function toActivityRecord(activity: Activity): ActivityRecord {
   const { work } = activity;
   const record: ActivityRecord = {
     id: activity.id,
@@ -64,8 +90,19 @@ function toRecord(activity: Activity): ActivityRecord {
   if (activity.note !== undefined) {
     record.note = activity.note;
   }
+  if (activity.suggestionId !== undefined) {
+    record.suggestionId = activity.suggestionId;
+  }
   if (work.kind === 'watering' && work.litres !== undefined) {
     record.litres = work.litres;
+  }
+  if (work.kind === 'watering' && work.task) {
+    record.taskId = work.task.id;
+    record.taskTitle = work.task.title;
+  }
+  if (work.kind === 'check') {
+    record.check = work.check;
+    record.observation = work.observation;
   }
   if (work.kind === 'other') {
     record.name = work.name;
@@ -81,18 +118,22 @@ function toRecord(activity: Activity): ActivityRecord {
 export class ActivityPersistence {
   private readonly database = inject(HortinisDatabase);
 
-  /** A garden's activities and its plantings' Sown or Planted entries, targets named. */
+  /**
+   * A garden's activities and its plantings' Sown or Planted entries, targets named. Check
+   * entries stay out until history has labels for them (`HistoryWork`).
+   */
   async history(gardenId: HortinisUuid): Promise<HistoryEntry[]> {
     const [records, names] = await Promise.all([
       this.database.activity.where('gardenId').equals(gardenId).toArray(),
       targetNames(this.database, gardenId),
     ]);
-    const activities = records.map((record): HistoryEntry => {
+    const shown = records.filter((record) => record.kind !== 'check');
+    const activities = shown.map((record): HistoryEntry => {
       const entry: HistoryEntry = {
         type: 'activity',
         id: record.id,
         date: record.date as LocalDate,
-        activity: toActivity(record),
+        activity: toActivity(record) as Activity & { work: HistoryWork },
       };
       const target = names.details(record);
       if (target) {
@@ -110,47 +151,61 @@ export class ActivityPersistence {
     return [...activities, ...starts];
   }
 
-  /** Records an activity once: a retry with the same ID succeeds without writing again. */
+  /**
+   * Records an activity once: a retry with the same ID succeeds without writing again. A
+   * watering settles the open watering suggestions it answers.
+   */
   async log(activity: Activity): Promise<void> {
-    const { garden, space, planting } = this.database;
+    const { garden, space, planting, task, suggestion } = this.database;
     await this.database.transaction(
       'rw',
-      garden,
-      space,
-      planting,
-      this.database.activity,
+      [garden, space, planting, task, this.database.activity, suggestion],
       async () => {
         if (await this.database.activity.get(activity.id)) {
           return;
         }
         await requireEnabledGarden(this.database, activity.gardenId);
         await requireTarget(this.database, activity.gardenId, activity.target);
-        await this.database.activity.add(toRecord(activity));
+        const record = toActivityRecord(activity);
+        await this.database.activity.add(record);
+        await settleByWatering(this.database, record);
       },
     );
   }
 
   /**
    * Deletes an entry; Undo restores the activity its history entry shows. Deleting a Done
-   * entry opens its task again. An entry that is already gone stays gone.
+   * entry, or the Watering entry of a suggested task, opens its task again. Deleting a
+   * watering undoes what it settled; deleting the last Dry check of an unanswered suggestion
+   * closes it. An entry that is already gone stays gone.
    */
   async delete(gardenId: HortinisUuid, id: HortinisUuid): Promise<void> {
-    const { garden, task, activity } = this.database;
-    await this.database.transaction('rw', garden, task, activity, async () => {
-      const record = await activity.get(id);
-      if (record && record.gardenId !== gardenId) {
-        throw new EntryUnavailable('Entry unavailable.');
-      }
-      await requireEnabledGarden(this.database, gardenId);
-      if (!record) {
-        return;
-      }
-      const done = record.taskId && (await task.get(record.taskId));
-      if (record.kind === 'task-done' && done) {
-        await task.put(reopened(done));
-      }
-      await activity.delete(id);
-    });
+    const { garden, planting, task, activity, suggestion } = this.database;
+    await this.database.transaction(
+      'rw',
+      [garden, planting, task, activity, suggestion],
+      async () => {
+        const record = await activity.get(id);
+        if (record && record.gardenId !== gardenId) {
+          throw new EntryUnavailable('Entry unavailable.');
+        }
+        await requireEnabledGarden(this.database, gardenId);
+        if (!record) {
+          return;
+        }
+        const done = record.taskId && (await task.get(record.taskId));
+        if ((record.kind === 'task-done' || record.kind === 'watering') && done) {
+          await task.put(reopened(done));
+        }
+        await activity.delete(id);
+        if (record.kind === 'watering') {
+          await unsettleByWatering(this.database, record);
+        }
+        if (record.kind === 'check') {
+          await afterCheckDeleted(this.database, record);
+        }
+      },
+    );
   }
 
   /**
@@ -158,27 +213,46 @@ export class ActivityPersistence {
    * takes the task's current title and target, so the entry and its task always match.
    */
   async restore(entry: Activity): Promise<void> {
-    const { garden, space, planting, task, activity } = this.database;
-    await this.database.transaction('rw', garden, space, planting, task, activity, async () => {
+    const { garden, space, planting, task, activity, suggestion } = this.database;
+    const tables = [garden, space, planting, task, activity, suggestion];
+    await this.database.transaction('rw', tables, async () => {
       if (await activity.get(entry.id)) {
         return;
       }
       await requireEnabledGarden(this.database, entry.gardenId);
       let restored = entry;
-      if (entry.work.kind === 'task-done') {
-        const done = await task.get(entry.work.taskId);
+      const work = entry.work;
+      const taskId =
+        work.kind === 'task-done'
+          ? work.taskId
+          : work.kind === 'watering'
+            ? work.task?.id
+            : undefined;
+      if (taskId) {
+        const done = await task.get(taskId);
         if (done?.gardenId !== entry.gardenId || done.completedOn) {
           throw new TaskUnavailable('Task unavailable.');
         }
         await task.put({ ...done, completedOn: entry.date });
+        const title = done.title;
         restored = {
           ...entry,
-          work: { ...entry.work, taskTitle: done.title },
+          work:
+            work.kind === 'task-done'
+              ? { ...work, taskTitle: title }
+              : work.kind === 'watering'
+                ? { ...work, task: { id: taskId, title } }
+                : work,
           target: toWorkTarget(done),
         };
       }
       await requireTarget(this.database, restored.gardenId, restored.target);
-      await activity.add(toRecord(restored));
+      const record = toActivityRecord(restored);
+      await activity.add(record);
+      await settleByWatering(this.database, record);
+      if (record.kind === 'check') {
+        await afterCheckRestored(this.database, record);
+      }
     });
   }
 }

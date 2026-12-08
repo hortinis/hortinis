@@ -1,0 +1,346 @@
+import 'fake-indexeddb/auto';
+import { ApplicationRef, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { previewFixture } from '../../../../test/catalog-preview-fixture';
+import { GardenPersistence } from '../../persistence/features/garden-persistence';
+import { PlantingPersistence } from '../../persistence/features/planting-persistence';
+import { SpacePersistence } from '../../persistence/features/space-persistence';
+import { SuggestionPersistence } from '../../persistence/features/suggestion-persistence';
+import { TaskPersistence } from '../../persistence/features/task-persistence';
+import { HortinisDatabase } from '../../persistence/hortinis-database';
+import { CLOCK, fixedClock } from '../../utils/clock';
+import { type LocalDate } from '../../utils/local-date.rule';
+import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
+import { ActivityService } from '../activity/activity-service';
+import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
+import { type Planting } from '../planting';
+import { type Suggestion } from '../suggestion';
+import { SuggestionService } from './suggestion-service';
+
+const today = '2026-06-16' as LocalDate;
+const tomorrow = '2026-06-17' as LocalDate;
+const yesterday = '2026-06-15' as LocalDate;
+
+describe('SuggestionService', () => {
+  let database: HortinisDatabase;
+  let service: SuggestionService;
+  let gardenId: HortinisUuid;
+  let bedId: HortinisUuid;
+  let patioId: HortinisUuid;
+  let carrot: Planting;
+  let lettuce: Planting;
+
+  beforeEach(async () => {
+    database = new HortinisDatabase(`hortinis-suggestion-service-${crypto.randomUUID()}`);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: HortinisDatabase, useValue: database },
+        { provide: CLOCK, useValue: fixedClock(new Date(2026, 5, 16, 9)) },
+      ],
+    });
+    service = TestBed.inject(SuggestionService);
+    const spaces = TestBed.inject(SpacePersistence);
+    const plantings = TestBed.inject(PlantingPersistence);
+    gardenId = (await TestBed.inject(GardenPersistence).createGarden({ name: 'Home' })).id;
+    bedId = (await spaces.createSpace(gardenId, { name: 'East bed' })).id;
+    patioId = (await spaces.createSpace(gardenId, { name: 'Patio container' })).id;
+    carrot = await plantings.add(gardenId, generateUuidV7(), {
+      spaceId: bedId,
+      crop: {
+        source: 'catalog',
+        subjectId: 'check_growing_type',
+        release: '1.0.0',
+        names: { en: 'Check growing type' },
+      },
+      variety: {
+        source: 'catalog',
+        subjectId: 'check_cultivar',
+        release: '1.0.0',
+        names: { en: 'Check cultivar', fr: 'Check cultivar' },
+      },
+      start: 'sown',
+      date: '2026-05-12' as LocalDate,
+    });
+    lettuce = await plantings.add(gardenId, generateUuidV7(), {
+      spaceId: patioId,
+      crop: { source: 'own', name: 'Lettuce' },
+      start: 'planted',
+      date: '2026-05-20' as LocalDate,
+    });
+  });
+
+  afterEach(async () => {
+    database.close();
+    await database.delete();
+  });
+
+  function install(files: Map<string, Buffer>): Promise<void> {
+    return TestBed.inject(CatalogPreviewService).import(
+      [...files].map(([name, bytes]) => ({
+        name,
+        size: bytes.length,
+        arrayBuffer: () => Promise.resolve(Uint8Array.from(bytes).buffer),
+      })),
+      new AbortController().signal,
+    );
+  }
+
+  async function settled(read: () => boolean): Promise<void> {
+    for (let attempt = 0; attempt < 100 && !read(); attempt++) {
+      await TestBed.inject(ApplicationRef).whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(read()).toBe(true);
+  }
+
+  async function dry(planting = carrot, date = today): Promise<string> {
+    const result = await service.recordCheck(gardenId, generateUuidV7(), {
+      plantingId: planting.id,
+      observation: 'dry',
+      date,
+    });
+    if (!result.ok || !result.value) {
+      throw new Error('No suggestion opened.');
+    }
+    return result.value;
+  }
+
+  describe('recordCheck', () => {
+    it('returns the suggestion a Dry check opens, and none for Moist', async () => {
+      await expect(
+        service.recordCheck(gardenId, generateUuidV7(), {
+          plantingId: carrot.id,
+          observation: 'moist',
+          date: yesterday,
+        }),
+      ).resolves.toEqual({ ok: true, value: undefined });
+      await expect(dry()).resolves.toBe(`${gardenId}:${carrot.id}:watering:1`);
+    });
+
+    it('saves work of the same save on the check date with the note', async () => {
+      const workId = generateUuidV7();
+      const result = await service.recordCheck(
+        gardenId,
+        generateUuidV7(),
+        { plantingId: carrot.id, observation: 'dry', date: yesterday, note: '  Hot day ' },
+        {
+          id: workId,
+          work: { kind: 'other', name: ' Mulching ' },
+          target: { kind: 'planting', plantingId: carrot.id },
+        },
+      );
+
+      expect(result.ok).toBe(true);
+      await expect(database.activity.get(workId)).resolves.toMatchObject({
+        kind: 'other',
+        name: 'Mulching',
+        note: 'Hot day',
+        date: yesterday,
+      });
+    });
+
+    it.each<[string, Parameters<SuggestionService['recordCheck']>, string]>([
+      [
+        'a date in the future',
+        [
+          'garden' as HortinisUuid,
+          generateUuidV7(),
+          { plantingId: 'p' as HortinisUuid, observation: 'dry', date: tomorrow },
+        ],
+        'date-in-future',
+      ],
+      [
+        'a blank other work name',
+        [
+          'garden' as HortinisUuid,
+          generateUuidV7(),
+          { plantingId: 'p' as HortinisUuid, observation: 'dry', date: today },
+          {
+            id: generateUuidV7(),
+            work: { kind: 'other', name: ' ' },
+            target: { kind: 'space', spaceId: 's' as HortinisUuid },
+          },
+        ],
+        'other-name-blank',
+      ],
+      [
+        'invalid litres',
+        [
+          'garden' as HortinisUuid,
+          generateUuidV7(),
+          { plantingId: 'p' as HortinisUuid, observation: 'dry', date: today },
+          {
+            id: generateUuidV7(),
+            work: { kind: 'watering', litres: -1 },
+            target: { kind: 'space', spaceId: 's' as HortinisUuid },
+          },
+        ],
+        'litres-invalid',
+      ],
+      [
+        'a garden that does not exist',
+        [
+          'garden' as HortinisUuid,
+          generateUuidV7(),
+          { plantingId: 'p' as HortinisUuid, observation: 'dry', date: today },
+        ],
+        'garden-unavailable',
+      ],
+    ])('refuses %s', async (_, args, failure) => {
+      await expect(service.recordCheck(...args)).resolves.toEqual({ ok: false, failure });
+    });
+
+    it('refuses a planting of another garden', async () => {
+      const other = (await TestBed.inject(GardenPersistence).createGarden({ name: 'Plot' })).id;
+
+      await expect(
+        service.recordCheck(other, generateUuidV7(), {
+          plantingId: carrot.id,
+          observation: 'dry',
+          date: today,
+        }),
+      ).resolves.toEqual({ ok: false, failure: 'planting-unavailable' });
+    });
+  });
+
+  describe('responses', () => {
+    it('records watering from the latest Dry day to today, with valid litres', async () => {
+      const id = await dry(carrot, yesterday);
+      const record = (date: LocalDate, litres?: number) =>
+        service.recordWatering(gardenId, id, generateUuidV7(), { date, litres });
+
+      await expect(record(today, 0)).resolves.toEqual({ ok: false, failure: 'litres-invalid' });
+      await expect(record(tomorrow)).resolves.toEqual({ ok: false, failure: 'date-in-future' });
+      await expect(record('2026-06-14' as LocalDate)).resolves.toEqual({
+        ok: false,
+        failure: 'date-before-observation',
+      });
+      await expect(record(yesterday, 2.5)).resolves.toEqual({ ok: true });
+      await expect(record(today)).resolves.toEqual({ ok: false, failure: 'suggestion-answered' });
+      await expect(
+        service.recordWatering(gardenId, 'missing', generateUuidV7(), { date: today }),
+      ).resolves.toEqual({ ok: false, failure: 'suggestion-unavailable' });
+    });
+
+    it('accepts with a copy of the evidence that outlives catalog changes', async () => {
+      await install(previewFixture({ gardenChecks: true }));
+      const id = await dry();
+      const taskId = generateUuidV7();
+      const why = TestBed.runInInjectionContext(() =>
+        service.taskSuggestion(
+          () => gardenId,
+          () => taskId,
+        ),
+      );
+
+      await expect(
+        service.accept(gardenId, id, taskId, 'Water Check growing type'),
+      ).resolves.toEqual({ ok: true });
+      await expect(service.accept(gardenId, id, generateUuidV7(), 'Again')).resolves.toEqual({
+        ok: false,
+        failure: 'suggestion-answered',
+      });
+      await settled(() => why.value()?.evidence !== undefined);
+      const copy = why.value()?.evidence;
+      expect(copy).toMatchObject({
+        observation: { check: 'watering', observation: 'dry', date: today },
+        savedOn: today,
+        catalog: {
+          status: 'evidence',
+          release: '1.0.0',
+          items: [
+            { scope: 'variety', factId: 'check_cultivar_watering' },
+            { scope: 'broader-crop', factId: 'check_crop_watering' },
+          ],
+        },
+      });
+
+      await install(previewFixture({ version: '2.0.0' }));
+      await TestBed.inject(CatalogPreviewService).rollback();
+      await install(previewFixture({ version: '3.0.0' }));
+      await expect(service.accept(gardenId, id, taskId, 'Water')).resolves.toEqual({ ok: true });
+      expect((await TestBed.inject(TaskPersistence).listOpen(gardenId))[0]?.suggestionId).toBe(id);
+      const reread = TestBed.runInInjectionContext(() =>
+        service.taskSuggestion(
+          () => gardenId,
+          () => taskId,
+        ),
+      );
+      await settled(() => reread.value() !== undefined);
+      expect(reread.value()?.evidence).toEqual(copy);
+    });
+
+    it('saves the evidence of a crop named by the gardener and with no catalog', async () => {
+      const id = await dry(lettuce);
+      await service.dismiss(gardenId, id);
+      const lists = TestBed.runInInjectionContext(() => service.gardenSuggestions(() => gardenId));
+
+      await settled(() => lists.value()?.dismissed.length === 1);
+      expect(lists.value()?.dismissed[0]?.evidence.catalog).toEqual({ status: 'own-crop' });
+
+      const carrotId = await dry();
+      await service.accept(gardenId, carrotId, generateUuidV7(), 'Water');
+      await expect(
+        TestBed.inject(SuggestionPersistence).get(gardenId, carrotId),
+      ).resolves.toMatchObject({
+        evidence: { catalog: { status: 'no-catalog' } },
+      });
+    });
+
+    it('reminds only after today, and Undo responses reopen', async () => {
+      const id = await dry();
+      const taskId = generateUuidV7();
+
+      await expect(service.remind(gardenId, id, today)).resolves.toEqual({
+        ok: false,
+        failure: 'reminder-not-future',
+      });
+      await expect(service.remind(gardenId, id, tomorrow)).resolves.toEqual({ ok: true });
+      await expect(service.showNow(gardenId, id)).resolves.toEqual({ ok: true });
+      await expect(service.accept(gardenId, id, taskId, 'Water')).resolves.toEqual({ ok: true });
+      await expect(service.undoAccept(gardenId, id, taskId)).resolves.toEqual({ ok: true });
+      await expect(service.dismiss(gardenId, id)).resolves.toEqual({ ok: true });
+      await expect(service.undoDismiss(gardenId, id)).resolves.toEqual({ ok: true });
+      await expect(service.dismiss(gardenId, id)).resolves.toEqual({ ok: true });
+      await expect(service.restore(gardenId, carrot.id, 'watering')).resolves.toEqual({ ok: true });
+    });
+  });
+
+  it('keeps live lists in step with checks, responses and plain watering', async () => {
+    const space = signal<HortinisUuid | undefined>(bedId);
+    const lists = TestBed.runInInjectionContext(() => service.gardenSuggestions(() => gardenId));
+    const walk = TestBed.runInInjectionContext(() =>
+      service.spaceSuggestions(() => gardenId, space),
+    );
+    const ids = (items: Suggestion[] | undefined) => items?.map(({ id }) => id);
+    await settled(() => lists.value()?.open.length === 0);
+
+    const carrotId = await dry();
+    const lettuceId = await dry(lettuce, yesterday);
+    await settled(() => lists.value()?.open.length === 2);
+    expect(ids(lists.value()?.open)).toEqual([carrotId, lettuceId]);
+    await settled(() => ids(walk.value())?.join() === carrotId);
+
+    await service.remind(gardenId, lettuceId, tomorrow);
+    await settled(() => lists.value()?.reminders.length === 1);
+    expect(ids(lists.value()?.open)).toEqual([carrotId]);
+
+    space.set(patioId);
+    await settled(() => walk.value()?.length === 0);
+
+    await TestBed.inject(ActivityService).logWork(gardenId, generateUuidV7(), {
+      work: { kind: 'watering' },
+      target: { kind: 'space', spaceId: bedId },
+      date: today,
+    });
+    await settled(() => lists.value()?.open.length === 0);
+
+    const one = TestBed.runInInjectionContext(() =>
+      service.suggestion(
+        () => gardenId,
+        () => carrotId,
+      ),
+    );
+    await settled(() => one.value()?.state.kind === 'settled');
+  });
+});

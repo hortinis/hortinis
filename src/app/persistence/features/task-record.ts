@@ -14,4 +14,6 @@ export interface TaskRecord {
   plantingId?: HortinisUuid;
   /** Local day of completion. Set while the task is done. */
   completedOn?: string;
+  /** The suggestion the task was accepted from. */
+  suggestionId?: string;
 }
