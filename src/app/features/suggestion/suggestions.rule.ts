@@ -30,21 +30,22 @@ export function active(episode: Episode): boolean {
 
 /**
  * What a Dry check dated `date` does: it joins the active episode, or opens a new one unless
- * the check is dismissed for the planting or a watering of the planting or its space is
- * already recorded on or after that day. Either way the check itself is saved.
+ * the check is dismissed for the planting, or a watering of the planting or its space or a
+ * Moist check of the planting is already recorded on or after that day. Either way the check
+ * itself is saved.
  */
 export function afterDry(
-  latest: Episode | undefined,
+  current: Episode | undefined,
   date: LocalDate,
-  context: { dismissed: boolean; lastWateredOn?: LocalDate },
+  context: { dismissed: boolean; lastWateredOn?: LocalDate; lastMoistOn?: LocalDate },
 ): 'join' | 'open' | 'none' {
-  if (latest && active(latest)) {
+  if (current && active(current)) {
     return 'join';
   }
-  if (context.dismissed || (context.lastWateredOn !== undefined && context.lastWateredOn >= date)) {
-    return 'none';
-  }
-  return 'open';
+  const answeredLater = [context.lastWateredOn, context.lastMoistOn].some(
+    (later) => later !== undefined && later >= date,
+  );
+  return context.dismissed || answeredLater ? 'none' : 'open';
 }
 
 /** A Moist check closes an unanswered episode when dated on or after its latest Dry check. */

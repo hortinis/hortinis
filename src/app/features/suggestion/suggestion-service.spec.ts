@@ -111,7 +111,7 @@ describe('SuggestionService', () => {
         service.recordCheck(gardenId, generateUuidV7(), {
           plantingId: carrot.id,
           observation: 'moist',
-          date: today,
+          date: yesterday,
         }),
       ).resolves.toEqual({ ok: true, value: undefined });
       await expect(dry()).resolves.toBe(`${gardenId}:${carrot.id}:watering:1`);

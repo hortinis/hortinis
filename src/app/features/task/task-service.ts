@@ -105,14 +105,18 @@ export class TaskService {
   }
 
   /**
-   * Completes a task and records "Done: <title>" on its target today, undone by `reopen`.
-   * Completing a done task again succeeds without a second entry.
+   * Completes a task and records "Done: <title>" on its target today, undone by `reopen`. A
+   * task made from a suggestion records a Watering entry instead, which settles the
+   * suggestion. Completing a done task again succeeds without a second entry.
    */
   complete(gardenId: HortinisUuid, id: HortinisUuid): Promise<CommandResult<TaskFailure>> {
     return this.run(() => this.persistence.complete(gardenId, id, this.clock.today()));
   }
 
-  /** Opens a done task again and removes its Done entry. An open task stays as it is. */
+  /**
+   * Opens a done task again and removes its Done or Watering entry. An open task stays as it
+   * is.
+   */
   reopen(gardenId: HortinisUuid, id: HortinisUuid): Promise<CommandResult<TaskFailure>> {
     return this.run(() => this.persistence.reopen(gardenId, id));
   }

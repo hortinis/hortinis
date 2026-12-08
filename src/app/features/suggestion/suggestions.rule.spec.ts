@@ -33,9 +33,7 @@ const noDryLeft: Episode = { state: { kind: 'open' } };
 describe('suggestion rules', () => {
   describe('afterDry', () => {
     const allowed = { dismissed: false };
-    it.each<
-      [string, Episode | undefined, { dismissed: boolean; lastWateredOn?: LocalDate }, string]
-    >([
+    it.each<[string, Episode | undefined, Parameters<typeof afterDry>[2], string]>([
       ['opens the first episode', undefined, allowed, 'open'],
       ['joins an open episode', open, allowed, 'join'],
       ['joins a reminded episode', reminded, allowed, 'join'],
@@ -56,6 +54,30 @@ describe('suggestion rules', () => {
         undefined,
         { dismissed: false, lastWateredOn: day('2026-06-16') },
         'none',
+      ],
+      [
+        'opens none before a later Moist check',
+        undefined,
+        { dismissed: false, lastMoistOn: day('2026-06-18') },
+        'none',
+      ],
+      [
+        'opens none after a Moist check the same day',
+        settled,
+        { dismissed: false, lastMoistOn: day('2026-06-16') },
+        'none',
+      ],
+      [
+        'opens one after a Moist check the day before',
+        settled,
+        { dismissed: false, lastMoistOn: day('2026-06-15') },
+        'open',
+      ],
+      [
+        'joins an open episode despite a later Moist check',
+        open,
+        { dismissed: false, lastMoistOn: day('2026-06-18') },
+        'join',
       ],
       [
         'opens one after watering the day before',

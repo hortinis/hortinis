@@ -150,6 +150,12 @@ describe('catalog evidence rules', () => {
       { id: 's', name: 'Seed packet' },
       { label: 'Seed packet' },
     ],
+    [
+      'drops trailing punctuation from the URL',
+      { id: 's', name: 'Review evidence: https://www.x.com/a).' },
+      { label: 'x.com', url: 'https://www.x.com/a' },
+    ],
+    ['falls back to the ID of a source with no name', { id: 'source_7' }, { label: 'source_7' }],
   ])('%s', (_, source, label) => {
     expect(sourceLabel(source)).toEqual(label);
   });

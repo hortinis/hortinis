@@ -14,14 +14,17 @@ export interface SuggestionRecord {
   check: CheckKind;
   episode: number;
   state: 'open' | 'reminded' | 'accepted' | 'settled' | 'closed';
-  /** Reminded only: local day the suggestion comes back. */
+  /** Reminded: local day the suggestion comes back. Kept through settling and closing. */
   remindOn?: string;
   /** Accepted, or settled by marking that task done. */
   taskId?: HortinisUuid;
   /** Settled only: the watering entry that settled it. */
   settledBy?: HortinisUuid;
-  /** Closed only. */
-  closedBy?: 'moist' | 'dismissal' | 'entry-deleted' | 'task-deleted';
+  /**
+   * Closed only. `task-reopened`: a task of an earlier episode opened again and covers this
+   * one. Moist closing keeps `remindOn` so that deleting the Moist check can restore it.
+   */
+  closedBy?: 'moist' | 'dismissal' | 'entry-deleted' | 'task-deleted' | 'task-reopened';
   /** Saved with a task or a watering. The copy is stored as the domain shape it explains. */
   evidence?: EvidenceCopy;
 }

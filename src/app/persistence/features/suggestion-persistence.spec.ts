@@ -359,7 +359,15 @@ describe('SuggestionPersistence', () => {
     it('closes an accepted suggestion when its task is deleted', async () => {
       const taskId = generateUuidV7();
       await suggestions.accept(gardenId, id, taskId, 'Water Carrot', today, evidence);
-      await tasks.change(taskId, { title: 'Water the carrots', due: today }, today);
+      await tasks.change(
+        taskId,
+        {
+          title: 'Water the carrots',
+          due: today,
+          target: { kind: 'planting', plantingId: carrot.id },
+        },
+        today,
+      );
       await expect(database.task.get(taskId)).resolves.toMatchObject({ suggestionId: id });
 
       await tasks.delete(taskId);
@@ -553,6 +561,164 @@ describe('SuggestionPersistence', () => {
         observedOn: today,
         dryChecks: 0,
       });
+    });
+  });
+
+  describe('review fixes', () => {
+    /** The Activity a history entry holds, for Undo; check entries are built from storage. */
+    async function entry(id: string): Promise<Activity> {
+      const record = await database.activity.get(id);
+      if (!record) {
+        throw new Error('Missing entry.');
+      }
+      const history = await activities.history(gardenId);
+      const shown = history.find((item) => item.id === id);
+      if (shown?.type === 'activity') {
+        return shown.activity;
+      }
+      return {
+        id: record.id,
+        gardenId,
+        work: {
+          kind: 'check',
+          check: 'watering',
+          observation: record.observation ?? 'dry',
+        },
+        target: { kind: 'planting', plantingId: carrot.id },
+        date: record.date as LocalDate,
+        ...(record.suggestionId ? { suggestionId: record.suggestionId } : {}),
+      };
+    }
+
+    async function moistEntry(): Promise<Activity> {
+      const record = await database.activity
+        .filter(({ observation }) => observation === 'moist')
+        .first();
+      return entry(record?.id ?? '');
+    }
+
+    it('opens nothing for a Dry check dated before a later Moist check', async () => {
+      await check('moist', today);
+
+      await expect(check('dry', yesterday)).resolves.toBeUndefined();
+      await expect(database.suggestion.count()).resolves.toBe(0);
+      await expect(check('dry', '2026-06-17' as LocalDate)).resolves.toBeDefined();
+    });
+
+    it('closes a later episode when undoing its task watering, and Undo restores both', async () => {
+      const first = (await check('dry', twoDaysAgo)) ?? '';
+      const taskId = generateUuidV7();
+      await suggestions.accept(gardenId, first, taskId, 'Water Carrot', twoDaysAgo, evidence);
+      await tasks.complete(gardenId, taskId, yesterday);
+      const second = await check('dry', today);
+      expect(second).toBe(`${gardenId}:${carrot.id}:watering:2`);
+      const watering = await database.activity.where('taskId').equals(taskId).first();
+      const done = await entry(watering?.id ?? '');
+
+      await activities.delete(gardenId, done.id);
+      expect(await state(first)).toEqual({ kind: 'accepted', taskId });
+      await expect(database.suggestion.get(second ?? '')).resolves.toMatchObject({
+        state: 'closed',
+        closedBy: 'task-reopened',
+      });
+      await expect(suggestions.listGarden(gardenId)).resolves.toMatchObject({ suggestions: [] });
+      await expect(check('dry', today)).resolves.toBe(first);
+
+      await activities.restore(done);
+      expect(await state(first)).toEqual({ kind: 'settled', activityId: done.id });
+      expect(await state(second)).toEqual({ kind: 'open' });
+    });
+
+    it('opens what a Moist check closed when it is deleted, and Undo closes it again', async () => {
+      const id = await check('dry', yesterday);
+      await check('moist', today);
+      const moist = await moistEntry();
+      expect(moist.suggestionId).toBe(id);
+
+      await activities.delete(gardenId, moist.id);
+      expect(await state(id)).toEqual({ kind: 'open' });
+      await activities.restore(moist);
+      expect(await state(id)).toEqual({ kind: 'closed' });
+    });
+
+    it('brings a reminder back when the Moist check that closed it is deleted', async () => {
+      const id = (await check('dry', yesterday)) ?? '';
+      await suggestions.remind(gardenId, id, '2026-06-20' as LocalDate);
+      await check('moist', today);
+
+      await activities.delete(gardenId, (await moistEntry()).id);
+      expect(await state(id)).toEqual({ kind: 'reminded', on: '2026-06-20' });
+    });
+
+    it('keeps a suggestion closed while another Moist check is on or after its Dry', async () => {
+      const id = await check('dry', twoDaysAgo);
+      await check('moist', yesterday);
+      const first = await moistEntry();
+      await check('moist', today);
+
+      await activities.delete(gardenId, first.id);
+      expect(await state(id)).toEqual({ kind: 'closed' });
+    });
+
+    it('drops the evidence copy when the watering recorded from a suggestion is deleted', async () => {
+      const id = (await check('dry')) ?? '';
+      const watered = watering({ kind: 'planting', plantingId: carrot.id });
+      await suggestions.recordWatering(gardenId, id, watered, evidence);
+
+      await activities.delete(gardenId, watered.id);
+      const reopened = await suggestions.get(gardenId, id);
+      expect(reopened?.state).toEqual({ kind: 'open' });
+      expect(reopened).not.toHaveProperty('evidence');
+    });
+
+    it('keeps the reminder date when a watering that settled it is deleted', async () => {
+      const id = (await check('dry', yesterday)) ?? '';
+      await suggestions.remind(gardenId, id, '2026-06-20' as LocalDate);
+      const watered = watering({ kind: 'space', spaceId: bedId });
+      await activities.log(watered);
+      expect(await state(id)).toEqual({ kind: 'settled', activityId: watered.id });
+
+      await activities.delete(gardenId, watered.id);
+      expect(await state(id)).toEqual({ kind: 'reminded', on: '2026-06-20' });
+    });
+
+    it('drops the link of a suggested task moved to another target', async () => {
+      const id = (await check('dry')) ?? '';
+      const taskId = generateUuidV7();
+      await suggestions.accept(gardenId, id, taskId, 'Water Carrot', today, evidence);
+
+      await tasks.change(
+        taskId,
+        { title: 'Water Carrot', due: today, target: { kind: 'planting', plantingId: lettuce.id } },
+        today,
+      );
+      await expect(database.task.get(taskId)).resolves.not.toHaveProperty('suggestionId');
+      expect(await state(id)).toEqual({ kind: 'closed' });
+
+      await tasks.complete(gardenId, taskId, today);
+      await expect(database.activity.where('taskId').equals(taskId).toArray()).resolves.toEqual([
+        expect.objectContaining({ kind: 'task-done', plantingId: lettuce.id }),
+      ]);
+      expect(await state(id)).toEqual({ kind: 'closed' });
+    });
+
+    it('lets an accepted suggestion wait for its task despite a plain watering', async () => {
+      const id = (await check('dry')) ?? '';
+      const taskId = generateUuidV7();
+      await suggestions.accept(gardenId, id, taskId, 'Water Carrot', today, evidence);
+
+      await water({ kind: 'space', spaceId: bedId });
+      expect(await state(id)).toEqual({ kind: 'accepted', taskId });
+    });
+
+    it('refuses a retried check ID from another garden', async () => {
+      const checkId = generateUuidV7();
+      const input = { plantingId: carrot.id, observation: 'dry', date: today } as const;
+      await suggestions.recordCheck(gardenId, checkId, input);
+
+      await expect(suggestions.recordCheck(otherGardenId, checkId, input)).rejects.toThrow(
+        PlantingUnavailable,
+      );
     });
   });
 

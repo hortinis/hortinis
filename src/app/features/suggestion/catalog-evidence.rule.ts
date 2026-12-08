@@ -81,11 +81,12 @@ export function sourceIdOf(reference: CatalogRecord | undefined): string | undef
 
 /**
  * The link text of a source: the host of the URL its name holds, without `www.`, or else
- * its real name. The URL is the one in the name, or the source's homepage.
+ * its real name, or its ID when it has no name. The URL is the one in the name without
+ * trailing punctuation, or the source's homepage.
  */
 export function sourceLabel(source: CatalogRecord, locator?: string): EvidenceSource {
-  const name = String(source['name']);
-  const url = /https?:\/\/\S+/.exec(name)?.[0];
+  const name = typeof source['name'] === 'string' ? source['name'] : source.id;
+  const url = /https?:\/\/\S+/.exec(name)?.[0].replace(/[.,;:!?)\]}'"]+$/, '');
   const host = url && hostOf(url);
   const homepage = source['homepage'];
   const label: EvidenceSource = { label: host || name };

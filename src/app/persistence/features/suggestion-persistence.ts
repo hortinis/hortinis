@@ -6,8 +6,10 @@ import { requireEnabledGarden, requireTarget, targetNames } from './activity-tar
 import { PlantingUnavailable } from './planting-persistence';
 import { type PlantingRecord } from './planting-record';
 import {
+  currentEpisode,
   dryChecks,
   episodeOf,
+  lastMoistOn,
   latestEpisode,
   settleByWatering,
   toState,
@@ -79,6 +81,9 @@ export class SuggestionPersistence {
     const tables = [garden, space, planting, task, activity, suggestion, dismissal];
     return this.database.transaction('rw', tables, async () => {
       const retried = await activity.get(checkId);
+      if (retried && retried.gardenId !== gardenId) {
+        throw new PlantingUnavailable('Planting unavailable.');
+      }
       if (retried) {
         return retried.suggestionId;
       }
@@ -102,28 +107,25 @@ export class SuggestionPersistence {
       if (input.note !== undefined && !work) {
         check.note = input.note;
       }
-      const latest = await latestEpisode(this.database, input.plantingId, 'watering');
-      const episode = latest && (await episodeOf(this.database, latest));
+      const current = await currentEpisode(this.database, input.plantingId, 'watering');
       if (input.observation === 'moist') {
-        await activity.add(check);
-        if (latest && closesOnMoist(episode, input.date)) {
-          const closed: SuggestionRecord = {
-            ...withoutResponse(latest),
-            state: 'closed',
-            closedBy: 'moist',
-          };
-          await suggestion.put(closed);
+        if (current && closesOnMoist(current.episode, input.date)) {
+          check.suggestionId = current.record.id;
+          await suggestion.put({ ...current.record, state: 'closed', closedBy: 'moist' });
         }
+        await activity.add(check);
         return undefined;
       }
-      const outcome = afterDry(episode, input.date, {
+      const outcome = afterDry(current?.episode, input.date, {
         dismissed: (await dismissal.get(dismissalKey(input.plantingId, 'watering'))) !== undefined,
         lastWateredOn: await this.lastWateredOn(plantingRecord),
+        lastMoistOn: await lastMoistOn(this.database, input.plantingId),
       });
-      if (outcome === 'join' && latest) {
-        check.suggestionId = latest.id;
+      if (outcome === 'join' && current) {
+        check.suggestionId = current.record.id;
       }
       if (outcome === 'open') {
+        const latest = await latestEpisode(this.database, input.plantingId, 'watering');
         const number = (latest?.episode ?? 0) + 1;
         const id = suggestionKey(gardenId, input.plantingId, 'watering', number);
         await suggestion.add({
@@ -177,12 +179,17 @@ export class SuggestionPersistence {
           suggestionId,
         });
         await activity.add(entry);
-        await suggestion.put({
+        const settled: SuggestionRecord = {
           ...withoutResponse(record),
           state: 'settled',
           settledBy: entry.id,
           evidence,
-        });
+        };
+        if (record.remindOn) {
+          // Kept so that deleting the watering brings the reminder back.
+          settled.remindOn = record.remindOn;
+        }
+        await suggestion.put(settled);
       },
     );
   }

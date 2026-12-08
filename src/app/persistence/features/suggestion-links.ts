@@ -4,7 +4,12 @@ import { type PlantingRecord } from './planting-record';
 import { type SuggestionRecord } from './suggestion-record';
 import { type CheckKind } from '../../features/activity';
 import { type SuggestionState } from '../../features/suggestion';
-import { type Episode, settles } from '../../features/suggestion/suggestions.rule';
+import {
+  active,
+  type Episode,
+  settles,
+  unanswered,
+} from '../../features/suggestion/suggestions.rule';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 
@@ -52,7 +57,7 @@ export async function episodeOf(
   return episode;
 }
 
-/** The latest episode of a check on a planting. Only the latest one can be active. */
+/** The highest-numbered episode of a check on a planting; a new one takes the next number. */
 export async function latestEpisode(
   database: HortinisDatabase,
   plantingId: HortinisUuid,
@@ -67,6 +72,52 @@ export async function latestEpisode(
     (latest, record) => (latest && latest.episode > record.episode ? latest : record),
     undefined,
   );
+}
+
+/**
+ * The episode a new check or watering of a planting applies to: the active one, or else the
+ * highest-numbered one. An accepted episode stays active while its task is open, even when a
+ * later episode exists.
+ */
+export async function currentEpisode(
+  database: HortinisDatabase,
+  plantingId: HortinisUuid,
+  check: CheckKind,
+): Promise<{ record: SuggestionRecord; episode: Episode } | undefined> {
+  const records = await database.suggestion
+    .where('plantingId')
+    .equals(plantingId)
+    .filter((record) => record.check === check)
+    .toArray();
+  records.sort((a, b) => b.episode - a.episode);
+  let current: { record: SuggestionRecord; episode: Episode } | undefined;
+  for (const record of records) {
+    const episode = await episodeOf(database, record);
+    current ??= { record, episode };
+    if (active(episode)) {
+      return { record, episode };
+    }
+  }
+  return current;
+}
+
+/** The latest Moist check of a planting, other than `except`. */
+export async function lastMoistOn(
+  database: HortinisDatabase,
+  plantingId: HortinisUuid,
+  except?: HortinisUuid,
+): Promise<LocalDate | undefined> {
+  const dates = (
+    await database.activity
+      .where('plantingId')
+      .equals(plantingId)
+      .filter(
+        (record) =>
+          record.kind === 'check' && record.observation === 'moist' && record.id !== except,
+      )
+      .toArray()
+  ).map(({ date }) => date as LocalDate);
+  return dates.length ? dates.reduce((a, b) => (a > b ? a : b)) : undefined;
 }
 
 /** Watering entries of a planting or of its whole space, other than `except`. */
@@ -99,11 +150,44 @@ async function plantingsWatered(
   return record.spaceId ? database.planting.where('spaceId').equals(record.spaceId).toArray() : [];
 }
 
+/** Settled by a watering entry. A reminder date is kept for when the watering is undone. */
 function settled(record: SuggestionRecord, by: HortinisUuid): SuggestionRecord {
   const result: SuggestionRecord = { ...record, state: 'settled', settledBy: by };
-  delete result.remindOn;
   delete result.closedBy;
   return result;
+}
+
+/**
+ * An unanswered suggestion opened again: settled by another watering on or after its latest
+ * Dry check when there is one, else reminded until its date, else open. It has no evidence
+ * copy, so its explanation is read live again.
+ */
+async function reopened(
+  database: HortinisDatabase,
+  record: SuggestionRecord,
+  exceptWatering?: HortinisUuid,
+): Promise<SuggestionRecord> {
+  const base: SuggestionRecord = {
+    ...record,
+    state: record.remindOn ? 'reminded' : 'open',
+  };
+  delete base.taskId;
+  delete base.settledBy;
+  delete base.closedBy;
+  delete base.evidence;
+  const planting = await database.planting.get(record.plantingId);
+  const episode = await episodeOf(database, base);
+  const other =
+    planting &&
+    (await wateringsOf(database, planting, exceptWatering)).find((watering) =>
+      settles(episode, watering.date as LocalDate),
+    );
+  return other ? settled(base, other.id) : base;
+}
+
+/** Whether no later episode exists for the suggestion's planting and check. */
+async function isLatest(database: HortinisDatabase, record: SuggestionRecord): Promise<boolean> {
+  return (await latestEpisode(database, record.plantingId, record.check))?.id === record.id;
 }
 
 /**
@@ -122,20 +206,35 @@ export async function settleByWatering(
     const linked = await database.suggestion.get(record.suggestionId);
     if (linked?.state === 'accepted' && linked.taskId === record.taskId) {
       await database.suggestion.put(settled(linked, record.id));
+      for (const later of await laterEpisodes(database, linked)) {
+        if (later.closedBy === 'task-reopened') {
+          await database.suggestion.put(await reopened(database, later));
+        }
+      }
     }
   }
   for (const planting of await plantingsWatered(database, record)) {
-    const latest = await latestEpisode(database, planting.id, 'watering');
-    if (latest && settles(await episodeOf(database, latest), record.date as LocalDate)) {
-      await database.suggestion.put(settled(latest, record.id));
+    const current = await currentEpisode(database, planting.id, 'watering');
+    if (current && settles(current.episode, record.date as LocalDate)) {
+      await database.suggestion.put(settled(current.record, record.id));
     }
   }
 }
 
+/** The episodes of the same planting and check numbered after `record`. */
+async function laterEpisodes(database: HortinisDatabase, record: SuggestionRecord) {
+  return database.suggestion
+    .where('plantingId')
+    .equals(record.plantingId)
+    .filter(({ check, episode }) => check === record.check && episode > record.episode)
+    .toArray();
+}
+
 /**
  * Undoes what a deleted watering entry settled. A suggestion settled by marking its task done
- * is accepted again, since the task opens again. Another settles the latest episode again with
- * another qualifying watering, or opens it again.
+ * is accepted again, since the task opens again; a later unanswered episode closes, so the
+ * planting never has two active suggestions, and restoring the entry opens it again. Another
+ * suggestion opens again if no later episode exists.
  */
 export async function unsettleByWatering(
   database: HortinisDatabase,
@@ -147,61 +246,74 @@ export async function unsettleByWatering(
     .filter(({ state, settledBy }) => state === 'settled' && settledBy === record.id)
     .toArray();
   for (const suggestion of settledByIt) {
-    const reopened: SuggestionRecord = { ...suggestion };
-    delete reopened.settledBy;
     if (suggestion.taskId) {
-      await database.suggestion.put({ ...reopened, state: 'accepted' });
-      continue;
+      const accepted: SuggestionRecord = { ...suggestion, state: 'accepted' };
+      delete accepted.settledBy;
+      await database.suggestion.put(accepted);
+      for (const later of await laterEpisodes(database, suggestion)) {
+        if (unanswered(await episodeOf(database, later))) {
+          await database.suggestion.put({ ...later, state: 'closed', closedBy: 'task-reopened' });
+        }
+      }
+    } else if (await isLatest(database, suggestion)) {
+      await database.suggestion.put(await reopened(database, suggestion, record.id));
     }
-    const [latest, planting] = await Promise.all([
-      latestEpisode(database, suggestion.plantingId, suggestion.check),
-      database.planting.get(suggestion.plantingId),
-    ]);
-    if (latest?.id !== suggestion.id || !planting) {
-      continue;
-    }
-    const episode = await episodeOf(database, { ...reopened, state: 'open' });
-    const other = (await wateringsOf(database, planting, record.id)).find((watering) =>
-      settles(episode, watering.date as LocalDate),
-    );
-    await database.suggestion.put(
-      other ? settled(reopened, other.id) : { ...reopened, state: 'open' },
-    );
   }
 }
 
-/** After a Dry check entry is deleted: an unanswered suggestion left with no Dry check closes. */
+/**
+ * After a check entry is deleted. An unanswered suggestion left with no Dry check closes. A
+ * suggestion its Moist check closed opens again while it is the latest episode, still has a
+ * Dry check and no other Moist check is dated on or after its latest Dry one.
+ */
 export async function afterCheckDeleted(
   database: HortinisDatabase,
   record: ActivityRecord,
 ): Promise<void> {
   const suggestion = record.suggestionId && (await database.suggestion.get(record.suggestionId));
-  if (
-    !suggestion ||
-    (suggestion.state !== 'open' && suggestion.state !== 'reminded') ||
-    (await dryChecks(database, suggestion.id)).length > 0
-  ) {
+  if (!suggestion) {
     return;
   }
-  const closed: SuggestionRecord = { ...suggestion, state: 'closed', closedBy: 'entry-deleted' };
-  delete closed.remindOn;
-  await database.suggestion.put(closed);
+  const episode = await episodeOf(database, suggestion);
+  if (record.observation === 'moist') {
+    const moist = await lastMoistOn(database, suggestion.plantingId, record.id);
+    if (
+      suggestion.closedBy === 'moist' &&
+      episode.observedOn !== undefined &&
+      (moist === undefined || moist < episode.observedOn) &&
+      (await isLatest(database, suggestion))
+    ) {
+      await database.suggestion.put(await reopened(database, suggestion));
+    }
+    return;
+  }
+  if (suggestion.state === 'open' || suggestion.state === 'reminded') {
+    if (episode.observedOn === undefined) {
+      await database.suggestion.put({ ...suggestion, state: 'closed', closedBy: 'entry-deleted' });
+    }
+  }
 }
 
-/** After a Dry check entry is restored: the suggestion its deletion closed opens again. */
+/**
+ * After a check entry is restored. A Dry check opens again the suggestion its deletion closed;
+ * a Moist check closes again the unanswered suggestion it had closed.
+ */
 export async function afterCheckRestored(
   database: HortinisDatabase,
   record: ActivityRecord,
 ): Promise<void> {
   const suggestion = record.suggestionId && (await database.suggestion.get(record.suggestionId));
-  if (!suggestion || suggestion.closedBy !== 'entry-deleted') {
+  if (!suggestion) {
     return;
   }
-  const latest = await latestEpisode(database, suggestion.plantingId, suggestion.check);
-  if (latest?.id === suggestion.id) {
-    const reopened: SuggestionRecord = { ...suggestion, state: 'open' };
-    delete reopened.closedBy;
-    await database.suggestion.put(reopened);
+  if (record.observation === 'moist') {
+    if (unanswered(await episodeOf(database, suggestion))) {
+      await database.suggestion.put({ ...suggestion, state: 'closed', closedBy: 'moist' });
+    }
+    return;
+  }
+  if (suggestion.closedBy === 'entry-deleted' && (await isLatest(database, suggestion))) {
+    await database.suggestion.put(await reopened(database, suggestion));
   }
 }
 

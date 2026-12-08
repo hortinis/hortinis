@@ -96,10 +96,14 @@ export class TaskPersistence {
     });
   }
 
-  /** Changes an open task. Its stored due date may stay in the past; a new one may not. */
+  /**
+   * Changes an open task. Its stored due date may stay in the past; a new one may not. A task
+   * made from a suggestion keeps its link while it targets the suggestion's planting; moved
+   * elsewhere, it becomes a plain task and the suggestion closes as if the task were deleted.
+   */
   async change(id: HortinisUuid, input: TaskInput, today: LocalDate): Promise<void> {
-    const { garden, space, planting, task } = this.database;
-    await this.database.transaction('rw', garden, space, planting, task, async () => {
+    const { garden, space, planting, task, suggestion } = this.database;
+    await this.database.transaction('rw', [garden, space, planting, task, suggestion], async () => {
       const existing = await this.openTask(id);
       await requireEnabledGarden(this.database, existing.gardenId);
       await requireTarget(this.database, existing.gardenId, input.target);
@@ -108,7 +112,12 @@ export class TaskPersistence {
       }
       const record = toRecord(id, existing.gardenId, input);
       if (existing.suggestionId) {
-        record.suggestionId = existing.suggestionId;
+        const linked = await suggestion.get(existing.suggestionId);
+        if (input.target?.kind === 'planting' && input.target.plantingId === linked?.plantingId) {
+          record.suggestionId = existing.suggestionId;
+        } else {
+          await afterTaskDeleted(this.database, existing.suggestionId, id);
+        }
       }
       await task.put(record);
     });

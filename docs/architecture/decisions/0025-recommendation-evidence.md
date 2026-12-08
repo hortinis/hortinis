@@ -66,6 +66,10 @@ after such changes, so that a cleared release can replace it later.
   second task.
 - A dismissal is stored per planting and check, with its evidence copy, until the gardener
   restores it.
+- An episode is open, reminded, accepted, settled or closed. A watering of the planting or its
+  whole space dated on or after the latest Dry check settles an unanswered episode. An accepted
+  episode waits for its task: only Mark done on that task settles it, and a plain watering does
+  not. While the task is open, a new Dry check counts in that episode instead of opening another.
 - The check itself is an `activity` entry of the planting, so history, delete and Undo work as
   for other entries. Dry entries, the watering that settles a suggestion and the task made from
   one name the suggestion.
