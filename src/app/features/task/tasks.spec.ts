@@ -26,6 +26,8 @@ import { PlantingService } from '../planting/planting-service';
 import { type Space } from '../space';
 import { SpaceService } from '../space/space-service';
 import { type Task } from '../task';
+import { SuggestionPersistence } from '../../persistence/features/suggestion-persistence';
+import { SuggestionService } from '../suggestion/suggestion-service';
 import { DueDateField } from './due-date-field';
 import { TaskService } from './task-service';
 
@@ -278,7 +280,10 @@ describe('Tasks', () => {
       await until(() => snackBar() === 'Done: Water the seedlings Undo', 'done message');
       TestBed.inject(MatSnackBar).dismiss();
 
-      await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'row gone');
+      await until(
+        () => text(page().querySelector('.empty h2')) === 'No tasks or suggestions yet',
+        'row gone',
+      );
       expect(await openTitles()).toEqual([]);
     });
 
@@ -385,7 +390,10 @@ describe('Tasks', () => {
 
     it('opens the calendar on Enter in the due date without submitting the form', async () => {
       await open();
-      await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'empty');
+      await until(
+        () => text(page().querySelector('.empty h2')) === 'No tasks or suggestions yet',
+        'empty',
+      );
       await click(button('Add a task', page()));
       await until(() => !!dialog(), 'dialog open');
       await typeTitle('Thin the carrots');
@@ -402,7 +410,10 @@ describe('Tasks', () => {
 
     it('adds one task on a double submit', async () => {
       await open();
-      await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'empty');
+      await until(
+        () => text(page().querySelector('.empty h2')) === 'No tasks or suggestions yet',
+        'empty',
+      );
       await click(button('Add a task', page()));
       await until(() => !!dialog(), 'dialog open');
       await typeTitle('Thin the carrots');
@@ -461,7 +472,10 @@ describe('Tasks', () => {
 
       it('adds from the panel, refusing a past date, and keeps the panel ready', async () => {
         await open();
-        await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'empty');
+        await until(
+          () => text(page().querySelector('.empty h2')) === 'No tasks or suggestions yet',
+          'empty',
+        );
         expect(text(panel()?.querySelector('h2'))).toBe('Add a task');
         expect(button('Cancel', panel()!)).toBeUndefined();
 
@@ -491,7 +505,10 @@ describe('Tasks', () => {
         const allotment = await TestBed.inject(GardenService).createGarden({ name: 'Allotment' });
         await TestBed.inject(SpaceService).createSpace(allotment.id, { name: 'North bed' });
         await open();
-        await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'empty');
+        await until(
+          () => text(page().querySelector('.empty h2')) === 'No tasks or suggestions yet',
+          'empty',
+        );
         await typeTitle('Weed');
         await click(field('For (optional)').querySelector<HTMLElement>('.mat-mdc-select-trigger')!);
         await click(all('mat-option').find((element) => text(element) === 'Whole space'));
@@ -623,7 +640,10 @@ describe('Tasks', () => {
       );
       spy.mockImplementation(listOpen);
       await click(button('Try again', page()));
-      await until(() => text(page().querySelector('.empty h2')) === 'No tasks yet', 'loaded');
+      await until(
+        () => text(page().querySelector('.empty h2')) === 'No tasks or suggestions yet',
+        'loaded',
+      );
     });
   });
 
@@ -639,5 +659,163 @@ describe('Tasks', () => {
       'Tasks belong to a garden. Create one to start.',
     );
     expect(TestBed.inject(Router).url).toBe('/tasks');
+  });
+
+  describe('suggestions', () => {
+    beforeEach(seed);
+
+    const suggestionRows = () =>
+      all('[data-suggestion]', page()).map((element) => text(element.querySelector('.task__open')));
+
+    async function dry(planting: Planting, date = '2026-06-16'): Promise<string> {
+      const result = await TestBed.inject(SuggestionService).recordCheck(
+        garden.id,
+        generateUuidV7(),
+        { plantingId: planting.id, observation: 'dry', date: date as LocalDate },
+      );
+      if (!result.ok || !result.value) throw new Error('No suggestion.');
+      return result.value;
+    }
+
+    const state = async (id: string) =>
+      (await TestBed.inject(SuggestionPersistence).get(garden.id, id))?.state;
+
+    it('lists open suggestions first, with their reason, and opens one', async () => {
+      await dry(tomato, '2026-06-15');
+      await dry(herbBasil);
+      await task('Stake tomatoes', '2026-06-16');
+      await open();
+
+      await until(() => groups().length === 2, 'two groups');
+      expect(groups().map(({ heading }) => heading)).toEqual(['Suggestions 2', 'Today 1']);
+      expect(suggestionRows()).toEqual([
+        'Water Basil Basil · Herb spiral Soil dry today',
+        'Water Tomato Tomato · Sun Gold · Patio container Soil dry yesterday',
+      ]);
+
+      await click(all('[data-suggestion] .task__open', page())[0]);
+      await until(() => text(dialog()?.querySelector('h2')) === 'Water Basil', 'dialog');
+    });
+
+    it('turns a suggestion into a task that explains itself and records Watering', async () => {
+      const id = await dry(herbBasil);
+      await TestBed.inject(SuggestionService).accept(
+        garden.id,
+        id,
+        generateUuidV7(),
+        'Water Basil',
+      );
+      await open();
+
+      await until(() => !!row('Water Basil'), 'task row');
+      expect(text(row('Water Basil')?.querySelector('.from-suggestion'))).toBe(
+        'From a suggestion · Mark done records Watering',
+      );
+      expect(suggestionRows()).toEqual([]);
+
+      await click(row('Water Basil')!.querySelector<HTMLElement>('.task__open')!);
+      const why = () => form().querySelector<HTMLElement>('mat-expansion-panel-header');
+      await until(() => text(why()) === 'Why this task', 'why');
+      await click(why()!);
+      expect(text(form().querySelector('hortinis-why-task .note'))).toBe(
+        'Saved with the task on 16 June.',
+      );
+      expect(text(form().querySelector('.ev--observation .ev__say'))).toBe(
+        'Soil near the roots: Dry',
+      );
+      await click(button('Cancel', form()));
+
+      const box = body().querySelector<HTMLInputElement>(
+        'input[aria-label="Mark done: Water Basil. Records Watering."]',
+      )!;
+      await click(box);
+      await until(() => snackBar() === 'Watering recorded: Basil Undo', 'message');
+      const waterings = async () =>
+        (await TestBed.inject(ActivityPersistence).history(garden.id)).filter(
+          (entry) => entry.type === 'activity' && entry.activity.work.kind === 'watering',
+        );
+      expect(await waterings()).toHaveLength(1);
+      expect((await state(id))?.kind).toBe('settled');
+
+      await click(snackButton());
+      await until(() => !!checkbox('Water Basil. Records Watering.'), 'reopened');
+      expect(await waterings()).toHaveLength(0);
+      expect(await openTitles()).toEqual(['Water Basil']);
+    });
+
+    it('keeps reminders and dismissed checks in a collapsed panel at the end', async () => {
+      const reminded = await dry(tomato);
+      await TestBed.inject(SuggestionService).remind(
+        garden.id,
+        reminded,
+        '2026-06-18' as LocalDate,
+      );
+      const dismissed = await dry(herbBasil);
+      await TestBed.inject(SuggestionService).dismiss(garden.id, dismissed);
+      await open();
+
+      await until(() => !!page().querySelector('hortinis-reminders'), 'panel');
+      expect(text(page().querySelector('.empty h2'))).toBe('No tasks or suggestions yet');
+      await click(page().querySelector<HTMLElement>('mat-expansion-panel-header')!);
+      expect(
+        all('hortinis-reminders .row', page()).map((element) =>
+          text(element.querySelector('.row__text')),
+        ),
+      ).toEqual([
+        'Water Tomato Tomato · Sun Gold · Patio container Comes back Thursday 18 June',
+        'Watering suggestions Basil · Herb spiral Dismissed 16 June',
+      ]);
+
+      await click(button('Show now', page()));
+      await until(() => suggestionRows().length === 1, 'shown');
+      expect(snackBar()).toBe('“Water Tomato” is back under Suggestions.');
+      expect(await state(reminded)).toEqual({ kind: 'open' });
+
+      await click(button('Restore', page()));
+      await until(() => !page().querySelector('hortinis-reminders'), 'restored');
+      expect(snackBar()).toBe('Watering suggestions restored for Basil.');
+    });
+
+    it('changes a reminder date in a small dialog', async () => {
+      const id = await dry(tomato);
+      await TestBed.inject(SuggestionService).remind(garden.id, id, '2026-06-18' as LocalDate);
+      await open();
+      await until(() => !!page().querySelector('hortinis-reminders'), 'panel');
+      await click(page().querySelector<HTMLElement>('mat-expansion-panel-header')!);
+
+      await click(button('Change date', page()));
+      await until(() => text(dialog()?.querySelector('h2')) === 'Change reminder date', 'dialog');
+      await click(button('In a week', dialog()!));
+      await click(button('Save', dialog()!));
+
+      await until(() => !dialog(), 'closed');
+      expect(await state(id)).toEqual({ kind: 'reminded', on: '2026-06-23' });
+    });
+
+    it('shows a suggestion in the desktop panel, and Escape returns to Add a task', async () => {
+      wide.set(true);
+      await dry(herbBasil);
+      await open();
+      await until(() => suggestionRows().length === 1, 'row');
+
+      await click(all('[data-suggestion] .task__open', page())[0]);
+      await until(() => text(panel()?.querySelector('h2')) === 'Water Basil', 'panel');
+      expect(panel()?.querySelector('h2')).toBe(document.activeElement);
+      expect(button('Record watering', panel()!)).toBeDefined();
+
+      panel()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await stable();
+      await until(() => text(panel()?.querySelector('h2')) === 'Add a task', 'add');
+    });
+
+    it('shows suggestions in French', async () => {
+      TestBed.inject(AppLanguage).select('fr');
+      await dry(herbBasil);
+      await open();
+
+      await until(() => suggestionRows().length === 1, 'row');
+      expect(groups().map(({ heading }) => heading)).toEqual(['Suggestions 1']);
+      expect(suggestionRows()).toEqual(['Arroser : Basil Basil · Herb spiral Sol sec aujourd’hui']);
+    });
   });
 });

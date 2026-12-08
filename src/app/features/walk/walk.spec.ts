@@ -28,6 +28,7 @@ import { PlantingService } from '../planting/planting-service';
 import { PlantingPersistence } from '../../persistence/features/planting-persistence';
 import { TaskPersistence } from '../../persistence/features/task-persistence';
 import { TaskService } from '../task/task-service';
+import { SuggestionService } from '../suggestion/suggestion-service';
 import { MatSnackBar, type MatSnackBarDismiss } from '@angular/material/snack-bar';
 import { from } from 'rxjs';
 import { type LocalDate } from '../../utils/local-date.rule';
@@ -1016,6 +1017,68 @@ describe('Walk', () => {
 
       await until(() => lines('.task').length === 1, 'done row left');
       await until(() => document.activeElement === heading('due-heading'), 'focus on Due here');
+    });
+
+    describe('suggestions', () => {
+      async function dry(planting: Planting): Promise<string> {
+        const result = await TestBed.inject(SuggestionService).recordCheck(
+          garden.id,
+          generateUuidV7(),
+          { plantingId: planting.id, observation: 'dry', date: TestBed.inject(CLOCK).today() },
+        );
+        if (!result.ok || !result.value) throw new Error('No suggestion.');
+        return result.value;
+      }
+
+      it('marks a planting with an open suggestion, named in the row on a phone', async () => {
+        const basil = await plant(patio, 'Basil');
+        await plant(patio, 'Tomato');
+        await dry(basil);
+
+        await visit(patio);
+        await until(() => lines('.mark').length === 1, 'mark');
+        expect(row('Basil').textContent!.replace(/\s+/g, ' ').trim()).toBe(
+          'Log work Basil Sown 12 November Suggestion: Water Basil Water Basil',
+        );
+        expect(row('Basil').querySelector('.mark > span[aria-hidden="true"]')?.textContent).toBe(
+          'Water Basil',
+        );
+        expect(row('Tomato').querySelector('.mark')).toBeNull();
+      });
+
+      it('opens the suggestion from its mark on a larger screen', async () => {
+        wide.set(true);
+        const basil = await plant(patio, 'Basil');
+        await dry(basil);
+
+        await visit(patio);
+        await until(() => !!labelled('Suggestion: Water Basil'), 'mark button');
+        labelled('Suggestion: Water Basil').click();
+        await until(
+          () => text('hortinis-suggestion-dialog h2') === 'Water Basil',
+          'suggestion dialog',
+        );
+      });
+
+      it('shows a task made from a suggestion with its bulb, and Mark done records Watering', async () => {
+        const basil = await plant(patio, 'Basil');
+        const id = await dry(basil);
+        await TestBed.inject(SuggestionService).accept(
+          garden.id,
+          id,
+          generateUuidV7(),
+          'Water Basil',
+        );
+
+        await visit(patio);
+        await until(() => lines('.task').length === 1, 'task');
+        expect(lines('.mark')).toEqual([]);
+        expect(card().querySelector('.task__from')?.getAttribute('aria-label')).toBe(
+          'From a suggestion',
+        );
+        checkbox('Water Basil. Records Watering.').click();
+        await until(() => snackBar() === 'Watering recorded: Basil Undo', 'message');
+      });
     });
   });
 });

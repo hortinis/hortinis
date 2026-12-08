@@ -27,7 +27,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AppLanguage } from '../../localization/app-language';
 import { type MessageKey } from '../../localization/messages.en';
-import { dateLocale, dayText } from '../../utils/day-text.rule';
+import { dateLocale, dayText, nearDay } from '../../utils/day-text.rule';
 import { Device, phoneDialogTop } from '../../utils/device';
 import { keepFocusInfo } from '../../utils/routing';
 import { Today } from '../../utils/today';
@@ -37,8 +37,23 @@ import { type Garden } from '../garden';
 import { CreateGardenHandler } from '../garden/create-garden/create-garden-handler';
 import { CurrentGarden } from '../garden/current-garden';
 import { GardenSwitcher } from '../garden/garden-switcher/garden-switcher';
+import { plantNameText } from '../planting/crop-search.rule';
 import { PlantingService } from '../planting/planting-service';
 import { SpaceService } from '../space/space-service';
+import { type Dismissal, type Suggestion } from '../suggestion';
+import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
+import { RecordWatering, type SaveWatering } from '../suggestion/record-watering';
+import { Reminders } from '../suggestion/reminders';
+import { RemindDate, type SaveReminder } from '../suggestion/remind-date';
+import { SuggestionDialogs } from '../suggestion/suggestion-dialogs';
+import {
+  type SuggestionResponse,
+  SuggestionResponses,
+  suggestionTitle,
+} from '../suggestion/suggestion-responses';
+import { SuggestionService } from '../suggestion/suggestion-service';
+import { SuggestionView } from '../suggestion/suggestion-view';
+import { taskWhy } from '../suggestion/why-task';
 import { type Task, type TaskInput } from '../task';
 import { TaskDialog, type TaskDialogData, type TaskDialogResult } from './task-dialog';
 import { type SaveTask, TaskForm } from './task-form';
@@ -60,7 +75,10 @@ const groupOrder: readonly { key: keyof TaskGroups<Task>; label: MessageKey }[] 
 
 /** What takes focus once it is shown. */
 type FocusTarget =
-  { part: 'check' | 'row'; id: HortinisUuid } | { part: 'heading' } | { part: 'panel' };
+  | { part: 'check' | 'row'; id: HortinisUuid }
+  | { part: 'suggestion'; id: string }
+  | { part: 'heading' }
+  | { part: 'panel' };
 
 /** A task ticked while its Undo message is shown, kept in its group until the message closes. */
 interface TickedTask {
@@ -69,12 +87,25 @@ interface TickedTask {
 }
 
 /**
- * Tasks: the open tasks of the garden in the URL (`/tasks/:gardenId`), grouped by local day.
- * `gardenPageGuard` has already checked and stored the garden. On a phone, Add a task and
- * Change task open a dialog; on a desktop, a panel beside the list switches between them.
+ * Tasks: the garden's open suggestions, then the open tasks of the garden in the URL
+ * (`/tasks/:gardenId`) grouped by local day, then its reminders and dismissed checks.
+ * `gardenPageGuard` has already checked and stored the garden. On a phone, Add a task, Change
+ * task and a suggestion open a dialog; on a desktop, a panel beside the list shows them.
  */
 @Component({
-  imports: [GardenSwitcher, MatButton, MatCheckbox, MatFabButton, MatIcon, TaskForm],
+  imports: [
+    GardenSwitcher,
+    MatButton,
+    MatCheckbox,
+    MatFabButton,
+    MatIcon,
+    RecordWatering,
+    Reminders,
+    RemindDate,
+    SuggestionView,
+    TaskForm,
+  ],
+  providers: [SuggestionResponses],
   selector: 'hortinis-tasks',
   styleUrl: './tasks.scss',
   templateUrl: './tasks.html',
@@ -90,6 +121,9 @@ export class Tasks {
   private readonly injector = inject(Injector);
   private readonly createGardenHandler = inject(CreateGardenHandler);
   private readonly taskService = inject(TaskService);
+  private readonly suggestionService = inject(SuggestionService);
+  private readonly suggestionDialogs = inject(SuggestionDialogs);
+  protected readonly flow = inject(SuggestionResponses);
   private readonly today = inject(Today).date;
 
   readonly gardenId = input<HortinisUuid>();
@@ -115,6 +149,17 @@ export class Tasks {
   private readonly liveTasks = computed(() =>
     this.tasksResource.hasValue() ? this.tasksResource.value() : undefined,
   );
+  private readonly suggestionsResource = this.suggestionService.gardenSuggestions(() =>
+    this.gardenId(),
+  );
+  /** Open suggestions, future reminders and dismissed checks; empty until they are read. */
+  protected readonly suggestions = computed(() =>
+    this.suggestionsResource.hasValue()
+      ? this.suggestionsResource.value()
+      : { open: [], reminders: [], dismissed: [] },
+  );
+  /** Suggestions and dismissed plantings whose reminder or restore is being written. */
+  protected readonly pendingSuggestions = signal<ReadonlySet<string>>(new Set());
 
   /** The task last ticked here; reset when the page shows another garden. */
   private readonly ticked = linkedSignal<HortinisUuid | undefined, TickedTask | null>({
@@ -158,6 +203,41 @@ export class Tasks {
   });
   /** Keys the panel's form, so another task or a new one shows a fresh form. */
   protected readonly panelKey = computed(() => this.selected()?.id ?? this.newTaskId());
+  /** The suggestion the desktop panel shows instead of a task form. */
+  protected readonly selectedSuggestionId = linkedSignal<HortinisUuid | undefined, string | null>({
+    source: () => this.gardenId(),
+    computation: () => null,
+  });
+
+  private readonly selectedTaskSuggestion = this.suggestionService.taskSuggestion(
+    () => this.gardenId(),
+    () => this.selected()?.id,
+  );
+  private readonly selectedTaskEvidence = inject(CatalogEvidenceService).evidence(() =>
+    this.selectedTaskSuggestion.hasValue()
+      ? this.selectedTaskSuggestion.value()?.target
+      : undefined,
+  );
+  /** Why this task, for the selected task when it was made from a suggestion. */
+  protected readonly selectedWhy = computed(() =>
+    taskWhy(this.selectedTaskSuggestion, this.selectedTaskEvidence),
+  );
+
+  protected readonly saveWatering: SaveWatering = async (input) => {
+    const result = await this.flow.recordWatering(input);
+    if (result?.ok) {
+      this.closeSuggestionPanel();
+    }
+    return result;
+  };
+
+  protected readonly saveReminder: SaveReminder = async (on) => {
+    const result = await this.flow.remind(on);
+    if (result?.ok) {
+      this.closeSuggestionPanel();
+    }
+    return result;
+  };
 
   private readonly panelForm = viewChild(TaskForm);
   private readonly panelHeading = viewChild<ElementRef<HTMLElement>>('panelHeading');
@@ -184,6 +264,7 @@ export class Tasks {
     () =>
       this.gardensFailed() ||
       !!this.tasksResource.error() ||
+      !!this.suggestionsResource.error() ||
       !!this.spacesResource.error() ||
       !!this.plantingsResource.error() ||
       this.correctionFailed(),
@@ -212,10 +293,10 @@ export class Tasks {
     if (!this.gardenId()) {
       return 'no-garden';
     }
-    if (this.liveTasks() === undefined) {
+    if (this.liveTasks() === undefined || !this.suggestionsResource.hasValue()) {
       return 'loading';
     }
-    return this.groups().length ? 'tasks' : 'empty';
+    return this.groups().length || this.suggestions().open.length ? 'tasks' : 'empty';
   });
 
   constructor() {
@@ -226,10 +307,19 @@ export class Tasks {
       }
     });
 
+    // Another tab answered the suggestion in the panel: the panel goes back (ADR-0024 exception).
+    effect(() => {
+      if (this.selectedSuggestionId() && this.flow.answered() && !this.flow.busy()) {
+        untracked(() => this.closeSuggestionPanel());
+      }
+    });
+
     // Runs again when the rows change, since a row may come back only once the live list has it.
     afterRenderEffect(() => {
       const target = this.focusTarget();
       this.groups();
+      this.suggestions();
+      this.flow.suggestion();
       if (target) {
         const element = untracked(() => this.focusElement(target));
         if (element) {
@@ -245,7 +335,14 @@ export class Tasks {
       return this.heading().nativeElement;
     }
     if (target.part === 'panel') {
-      return this.panelHeading()?.nativeElement;
+      return this.selectedSuggestionId()
+        ? this.document.querySelector<HTMLElement>('.panel--suggestion h2')
+        : this.panelHeading()?.nativeElement;
+    }
+    if (target.part === 'suggestion') {
+      return this.document.querySelector<HTMLElement>(
+        `[data-suggestion="${target.id}"] .task__open`,
+      );
     }
     const row = this.document.querySelector(`[data-task="${target.id}"]`);
     return row?.querySelector<HTMLElement>(
@@ -308,9 +405,172 @@ export class Tasks {
     return result;
   };
 
+  /** "Soil dry today", "Soil dry on 13 June" or "Reminder · soil dry on 13 June". */
+  protected reason(suggestion: Suggestion): string {
+    const date = suggestion.observedOn;
+    const today = this.today();
+    const day = dayText(date, dateLocale(this.language.language()), today);
+    if (suggestion.state.kind === 'reminded') {
+      return this.language.text('reminderDryOn', { date: day });
+    }
+    const near = nearDay(date, today);
+    if (near) {
+      return this.language.text(near === 'today' ? 'soilDryToday' : 'soilDryYesterday');
+    }
+    return this.language.text('soilDryOn', { date: day });
+  }
+
+  protected suggestionTitle(suggestion: Suggestion): string {
+    return suggestionTitle(suggestion, this.language);
+  }
+
+  protected suggestionTarget(suggestion: Suggestion): string {
+    return targetText(suggestion.target, this.language.language());
+  }
+
+  /** "Mark done: Water Lettuce. Records Watering." for a task made from a suggestion. */
+  protected markDone(task: Task): string {
+    return this.language.text(task.suggestionId ? 'markDoneWatering' : 'markDone', {
+      title: task.title,
+    });
+  }
+
+  /** Opens a suggestion: in the desktop panel, or in a dialog on a phone. */
+  protected async openSuggestion(suggestion: Suggestion): Promise<void> {
+    const gardenId = this.gardenId();
+    if (!gardenId) {
+      return;
+    }
+    if (this.device.wide()) {
+      this.selectedId.set(null);
+      this.selectedSuggestionId.set(suggestion.id);
+      this.flow.open(gardenId, suggestion.id);
+      this.focusTarget.set({ part: 'panel' });
+      return;
+    }
+    const response = await this.suggestionDialogs.open(gardenId, suggestion.id);
+    if (response) {
+      // The row is gone once answered; focus goes back to the page heading.
+      this.focusTarget.set({ part: 'heading' });
+    }
+  }
+
+  /** A response in the desktop panel; Record watering and Remind me later are panel steps. */
+  protected async respond(response: SuggestionResponse): Promise<void> {
+    if (response === 'record' || response === 'remind') {
+      this.flow.step.set(response);
+      this.focusTarget.set({ part: 'panel' });
+      return;
+    }
+    const id = this.selectedSuggestionId();
+    const undone = () => id && this.focusTarget.set({ part: 'suggestion', id });
+    const result = await (response === 'accept'
+      ? this.flow.accept(undone)
+      : this.flow.dismiss(undone));
+    if (result?.ok) {
+      this.closeSuggestionPanel();
+    }
+  }
+
+  /** Back from a panel step to the suggestion. */
+  protected showSuggestionView(): void {
+    this.flow.alert.set(null);
+    this.flow.failed.set(null);
+    this.flow.step.set('view');
+    this.focusTarget.set({ part: 'panel' });
+  }
+
+  /** The panel goes back to Add a task; focus returns to the suggestion's row if it is there. */
+  protected closeSuggestionPanel(): void {
+    const id = this.selectedSuggestionId();
+    if (this.flow.busy()) {
+      return;
+    }
+    this.selectedSuggestionId.set(null);
+    this.showAddPanel();
+    const shown = id && this.suggestions().open.some((suggestion) => suggestion.id === id);
+    this.focusTarget.set(shown ? { part: 'suggestion', id } : { part: 'panel' });
+  }
+
+  /** Escape in the desktop panel leaves a step, or returns a suggestion to Add a task. */
+  protected panelEscape(event: Event): void {
+    if (!this.selectedSuggestionId()) {
+      return;
+    }
+    event.preventDefault();
+    if (this.flow.step() !== 'view') {
+      if (!this.flow.busy()) {
+        this.showSuggestionView();
+      }
+    } else {
+      this.closeSuggestionPanel();
+    }
+  }
+
+  /** Show now: the reminder is back under Suggestions at once. */
+  protected async showNow(suggestion: Suggestion): Promise<void> {
+    const gardenId = this.gardenId();
+    if (!gardenId || this.pendingSuggestions().has(suggestion.id)) {
+      return;
+    }
+    const result = await this.writeSuggestion(suggestion.id, () =>
+      this.suggestionService.showNow(gardenId, suggestion.id),
+    );
+    if (result.ok) {
+      this.focusTarget.set({ part: 'suggestion', id: suggestion.id });
+      this.messageText(
+        this.language.text('backUnderSuggestions', { title: this.suggestionTitle(suggestion) }),
+      );
+    } else {
+      this.message('answerSaveFailed');
+    }
+  }
+
+  /** Change date: a small dialog with the reminder shortcuts and calendar. */
+  protected async changeDate(suggestion: Suggestion): Promise<void> {
+    const gardenId = this.gardenId();
+    if (gardenId) {
+      await this.suggestionDialogs.changeDate(gardenId, suggestion.id);
+    }
+  }
+
+  /** Restore: watering suggestions for the planting again; the next Dry check can suggest. */
+  protected async restore(dismissal: Dismissal): Promise<void> {
+    const gardenId = this.gardenId();
+    if (!gardenId || this.pendingSuggestions().has(dismissal.plantingId)) {
+      return;
+    }
+    const result = await this.writeSuggestion(dismissal.plantingId, () =>
+      this.suggestionService.restore(
+        gardenId,
+        dismissal.plantingId,
+        dismissal.evidence.observation.check,
+      ),
+    );
+    if (result.ok) {
+      this.focusTarget.set({ part: 'heading' });
+      const crop = plantNameText(dismissal.target.crop, this.language.language()).text;
+      this.messageText(this.language.text('suggestionsRestored', { crop }));
+    } else {
+      this.message('answerSaveFailed');
+    }
+  }
+
+  private async writeSuggestion<T>(id: string, command: () => Promise<T>): Promise<T> {
+    this.pendingSuggestions.update((ids) => new Set([...ids, id]));
+    try {
+      return await command();
+    } finally {
+      this.pendingSuggestions.update(
+        (ids) => new Set([...ids].filter((pending) => pending !== id)),
+      );
+    }
+  }
+
   /** Opens a task: Change task in the desktop panel, or in a dialog on a phone. */
   protected async openTask(task: Task): Promise<void> {
     if (this.device.wide()) {
+      this.selectedSuggestionId.set(null);
       this.selectedId.set(task.id);
       this.focusTarget.set({ part: 'panel' });
       return;
@@ -406,11 +666,10 @@ export class Tasks {
     if (!this.isTicked(task)) {
       return;
     }
-    const message = this.snackBar.open(
-      this.language.text('taskDone', { title: task.title }),
-      this.language.text('undo'),
-      { duration: messageDuration, panelClass: 'hortinis-snackbar' },
-    );
+    const message = this.snackBar.open(this.doneText(task), this.language.text('undo'), {
+      duration: messageDuration,
+      panelClass: 'hortinis-snackbar',
+    });
     this.undoMessage = { taskId: task.id, ref: message };
     message.onAction().subscribe(() => void this.undo(gardenId, task));
     await firstValueFrom(message.afterDismissed());
@@ -486,10 +745,24 @@ export class Tasks {
   }
 
   private message(key: MessageKey): void {
-    this.snackBar.open(this.language.text(key), undefined, {
+    this.messageText(this.language.text(key));
+  }
+
+  private messageText(text: string): void {
+    this.snackBar.open(text, undefined, {
       duration: messageDuration,
       panelClass: 'hortinis-snackbar',
     });
+  }
+
+  /** "Done: Stake tomatoes", or "Watering recorded: Lettuce" for a task from a suggestion. */
+  private doneText(task: Task): string {
+    const target = task.target;
+    if (task.suggestionId && target?.kind === 'planting') {
+      const crop = plantNameText(target.crop, this.language.language()).text;
+      return this.language.text('wateringRecorded', { crop });
+    }
+    return this.language.text('taskDone', { title: task.title });
   }
 
   protected async selectGarden(garden: Garden): Promise<void> {
@@ -519,7 +792,12 @@ export class Tasks {
     if (this.currentGarden.gardens.error()) {
       this.currentGarden.gardens.reload();
     }
-    for (const read of [this.tasksResource, this.spacesResource, this.plantingsResource]) {
+    for (const read of [
+      this.tasksResource,
+      this.suggestionsResource,
+      this.spacesResource,
+      this.plantingsResource,
+    ]) {
       if (read.error()) {
         read.reload();
       }

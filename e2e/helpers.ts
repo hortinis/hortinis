@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { previewFixture } from '../test/catalog-preview-fixture';
 
 export const phone = { width: 360, height: 760 };
 
@@ -16,7 +17,7 @@ export const english = {
   tasks: 'Tasks',
   history: 'Activity history',
   addTask: 'Add a task',
-  noTasks: 'No tasks yet',
+  noTasks: 'No tasks or suggestions yet',
 };
 export type Words = typeof english;
 export const french: Words = {
@@ -33,7 +34,7 @@ export const french: Words = {
   tasks: 'Tâches',
   history: 'Historique des travaux',
   addTask: 'Ajouter une tâche',
-  noTasks: 'Aucune tâche pour l’instant',
+  noTasks: 'Aucune tâche ni suggestion pour l’instant',
 };
 
 export async function createGarden(
@@ -114,4 +115,17 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
     ),
   );
   expect(overflow, 'no horizontal scroll').toBe(false);
+}
+
+/** Imports the synthetic catalog preview, with the garden-check records when asked. */
+export async function installCatalog(page: Page, gardenChecks = false): Promise<void> {
+  await page.goto('/catalog-preview');
+  await page.getByLabel('Catalog preview files').setInputFiles(
+    [...previewFixture({ version: '1.0.0', gardenChecks })].map(([name, buffer]) => ({
+      name,
+      buffer,
+      mimeType: name.endsWith('.gz') ? 'application/gzip' : 'application/json',
+    })),
+  );
+  await expect(page.getByRole('status')).toHaveText('Catalog preview imported.');
 }

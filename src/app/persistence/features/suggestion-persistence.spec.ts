@@ -506,8 +506,8 @@ describe('SuggestionPersistence', () => {
   describe('deleting checks', () => {
     it('closes an unanswered suggestion with its last Dry entry, and Undo opens it again', async () => {
       const id = await check('dry');
-      // Check entries stay out of Activity history until it can label them.
-      await expect(activities.history(gardenId)).resolves.toHaveLength(2);
+      // The check is an Activity history entry, beside the carrot's Sown entry and the other one.
+      await expect(activities.history(gardenId)).resolves.toHaveLength(3);
       const record = await database.activity
         .where('suggestionId')
         .equals(id ?? '')

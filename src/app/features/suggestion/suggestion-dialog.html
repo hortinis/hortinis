@@ -1,0 +1,26 @@
+@let suggestion = flow.suggestion();
+@if (suggestion && flow.step() === 'record') {
+  <hortinis-record-watering
+    [suggestion]="suggestion"
+    [save]="saveWatering"
+    [alert]="flow.alert()"
+    (back)="showView()" />
+} @else if (suggestion && flow.step() === 'remind') {
+  <hortinis-remind-date
+    [suggestion]="suggestion"
+    [save]="saveReminder"
+    [alert]="flow.alert()"
+    [layout]="data.changeDate ? 'small' : 'sheet'"
+    (back)="showView()" />
+} @else if (suggestion || flow.gone()) {
+  <hortinis-suggestion-view
+    [suggestion]="suggestion"
+    [evidence]="flow.evidence()"
+    [evidenceFailed]="flow.evidenceFailed()"
+    [busy]="flow.busy()"
+    [failed]="flow.failed()"
+    [alert]="flow.alert()"
+    [layout]="device.wide() ? 'wide' : 'phone'"
+    (respond)="respond($event)"
+    (closed)="close()" />
+}

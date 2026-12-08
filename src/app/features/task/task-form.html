@@ -44,6 +44,18 @@
     </mat-select>
   </mat-form-field>
 
+  @if (why(); as why) {
+    <mat-expansion-panel class="why">
+      <mat-expansion-panel-header>
+        <mat-panel-title>
+          <mat-icon svgIcon="hortinis:bulb" />
+          {{ language.text('whyTask') }}
+        </mat-panel-title>
+      </mat-expansion-panel-header>
+      <hortinis-why-task [copy]="why.copy" [target]="why.target" [changed]="why.changed" />
+    </mat-expansion-panel>
+  }
+
   @if (alertKey(); as alert) {
     <p class="alert" role="alert" tabindex="-1" #alert>
       <mat-icon svgIcon="hortinis:error" />

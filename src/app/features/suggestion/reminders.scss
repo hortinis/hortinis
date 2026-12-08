@@ -1,0 +1,108 @@
+@use '@angular/material' as mat;
+@use 'suggestion';
+
+$wide: '(min-width: 760px)';
+
+:host {
+  display: block;
+  margin-top: 24px;
+}
+
+.panel {
+  @include mat.expansion-overrides(
+    (
+      container-background-color: var(--hortinis-card),
+      container-shape: 16px,
+      header-text-size: 0.9375rem,
+      header-text-weight: 500,
+    )
+  );
+
+  border: 1px solid var(--mat-sys-outline-variant);
+  box-shadow: none !important;
+}
+
+.count {
+  margin-left: 8px;
+  color: var(--mat-sys-on-surface-variant);
+  font-weight: 400;
+}
+
+h3 {
+  margin: 4px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: 600 0.8125rem/1.125rem system-ui;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 12px;
+  padding: 10px 0 2px;
+
+  @media #{$wide} {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  &__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__title {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+
+  &__meta {
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 4px;
+    width: 100%;
+    margin-left: 40px;
+
+    @media #{$wide} {
+      flex-wrap: nowrap;
+      width: auto;
+      margin-left: auto;
+    }
+  }
+
+  &--dismissed .icon {
+    background: var(--mat-sys-surface-container-highest);
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-top: 2px;
+  border-radius: 20px;
+  background: suggestion.$tint;
+  color: suggestion.$on-tint;
+
+  mat-icon {
+    width: 22px;
+    height: 22px;
+  }
+}

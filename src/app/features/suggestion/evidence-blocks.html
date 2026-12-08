@@ -1,0 +1,106 @@
+<div class="ev ev--observation">
+  <p class="ev__head">
+    <mat-icon svgIcon="hortinis:eye" />
+    {{ language.text('yourObservation') }}
+  </p>
+  <p class="ev__say">
+    {{ language.text('checkSummary', { answer: language.text(observation().observation) }) }}
+  </p>
+  <p class="ev__meta">{{ observationMeta() }}</p>
+  @if (latestOf(); as latest) {
+    <p class="ev__meta">{{ latest }}</p>
+  }
+</div>
+
+@if (failed()) {
+  <div class="ev ev--none ev--error" role="alert">
+    <mat-icon svgIcon="hortinis:error" />
+    <span>{{ language.text('guidanceFailed') }}</span>
+  </div>
+} @else if (!catalog()) {
+  <div class="ev ev--loading" aria-hidden="true">
+    <div class="skeleton"></div>
+    <div class="skeleton skeleton--short"></div>
+  </div>
+  <p class="loading" aria-live="polite">{{ language.text('readingGuidance') }}</p>
+} @else if (noGuidance(); as none) {
+  <div class="ev ev--none">
+    <mat-icon svgIcon="hortinis:info" />
+    <span>{{ none }}</span>
+  </div>
+  <p class="rests">
+    <mat-icon svgIcon="hortinis:eye" />
+    {{ language.text('restsOnObservation') }}
+  </p>
+} @else {
+  @if (missingVariety(); as variety) {
+    <p class="missing">
+      <mat-icon svgIcon="hortinis:tag" />
+      {{ language.text('noVarietyGuidance', { variety }) }}
+    </p>
+  }
+  @for (item of items(); track item.factId) {
+    @let variety = item.scope === 'variety';
+    @let subject = subjectName(item);
+    <section class="ev" [class.ev--variety]="variety" [class.ev--crop]="!variety">
+      <h4 class="ev__head">
+        <mat-icon [svgIcon]="variety ? 'hortinis:tag' : 'hortinis:book'" />
+        {{ language.text(variety ? 'varietyGuidance' : 'cropGuidance') }}
+        <span class="ev__who" [attr.lang]="subject.language">· {{ subject.text }}</span>
+      </h4>
+      @for (step of item.steps; track $index) {
+        @let guidance = shown(step.guidance);
+        <p class="ev__say" [attr.lang]="guidance.language">{{ quoted(guidance.text) }}</p>
+      }
+      <dl class="quals">
+        @for (step of item.steps; track $index) {
+          @if (step.stage) {
+            @let stage = shown(step.stage);
+            <div>
+              <dt>{{ language.text('stageLabel') }}</dt>
+              <dd [attr.lang]="stage.language">{{ stage.text }}</dd>
+            </div>
+          }
+        }
+        @if (item.setting) {
+          @let setting = shown(item.setting);
+          <div>
+            <dt>{{ language.text('settingLabel') }}</dt>
+            <dd [attr.lang]="setting.language">{{ setting.text }}</dd>
+          </div>
+        }
+        @for (qualification of item.qualifications; track $index) {
+          @let shownQualification = shown(qualification);
+          <div>
+            <dt>{{ language.text('qualificationLabel') }}</dt>
+            <dd [attr.lang]="shownQualification.language">{{ shownQualification.text }}</dd>
+          </div>
+        }
+      </dl>
+      <p class="source">
+        @if (item.source; as source) {
+          @if (source.url) {
+            <a class="source__link" [href]="source.url" target="_blank" rel="noopener noreferrer">
+              {{ source.label }}
+              <mat-icon svgIcon="hortinis:external" />
+              <span class="cdk-visually-hidden">{{ language.text('opensOutside') }}</span>
+            </a>
+          } @else {
+            <span class="source__name">{{ source.label }}</span>
+          }
+        }
+        @if (item.reviewStatus === 'accepted') {
+          <span class="badge">
+            <mat-icon svgIcon="hortinis:shield" />
+            {{ language.text('curatorAccepted') }}
+          </span>
+        } @else if (item.reviewStatus === 'unreviewed') {
+          <span class="badge">{{ language.text('notReviewed') }}</span>
+        }
+        <span class="source__release">
+          {{ language.text('catalogRelease', { release: item.release }) }}
+        </span>
+      </p>
+    </section>
+  }
+}

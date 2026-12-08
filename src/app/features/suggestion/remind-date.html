@@ -1,0 +1,109 @@
+@let busy = saving();
+@let small = layout() === 'small';
+<form class="sheet" [class.sheet--panel]="layout() === 'panel'" [formRoot]="reminderForm">
+  @if (small) {
+    <h2 mat-dialog-title tabindex="-1" #title>{{ language.text('changeReminderDate') }}</h2>
+    <mat-dialog-content>
+      <p class="sheet__context">{{ titleText() }} · {{ context() }}</p>
+      <ng-container [ngTemplateOutlet]="fields" />
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <ng-container [ngTemplateOutlet]="foot" />
+    </mat-dialog-actions>
+  } @else {
+    <div class="sheet__head">
+      <button
+        matIconButton
+        type="button"
+        [attr.aria-label]="language.text('backToSuggestion')"
+        [disabled]="busy"
+        (click)="leave()">
+        <mat-icon svgIcon="hortinis:back" />
+      </button>
+      @if (layout() === 'sheet') {
+        <h2 mat-dialog-title tabindex="-1" #title>{{ language.text('remindLater') }}</h2>
+      } @else {
+        <h2 class="panel-title" tabindex="-1" #title>{{ language.text('remindLater') }}</h2>
+      }
+    </div>
+    @if (layout() === 'sheet') {
+      <mat-dialog-content class="sheet__body">
+        <p class="sheet__context">{{ context() }}</p>
+        <p class="question">{{ language.text('remindQuestion', { title: titleText() }) }}</p>
+        <ng-container [ngTemplateOutlet]="fields" />
+      </mat-dialog-content>
+      <mat-dialog-actions class="sheet__foot">
+        <ng-container [ngTemplateOutlet]="foot" />
+      </mat-dialog-actions>
+    } @else {
+      <p class="sheet__context">{{ context() }}</p>
+      <p class="question">{{ language.text('remindQuestion', { title: titleText() }) }}</p>
+      <ng-container [ngTemplateOutlet]="fields" />
+      <div class="panel-foot"><ng-container [ngTemplateOutlet]="foot" /></div>
+    }
+  }
+
+  <ng-template #fields>
+    <div class="shortcuts" role="group" [attr.aria-label]="language.text('dateShortcuts')">
+      @for (shortcut of shortcuts; track shortcut.key) {
+        @let on = pressed(shortcut.days);
+        <button
+          matButton="outlined"
+          type="button"
+          class="shortcut"
+          [class.shortcut--on]="on"
+          [attr.aria-pressed]="on"
+          (click)="choose(shortcut.days)">
+          @if (on) {
+            <mat-icon svgIcon="hortinis:check" />
+          }
+          {{ language.text(shortcut.key) }}
+        </button>
+      }
+    </div>
+    <mat-form-field class="field" subscriptSizing="dynamic">
+      <mat-label>{{ language.text('remindOn') }}</mat-label>
+      <input
+        matInput
+        readonly
+        [matDatepicker]="picker"
+        [min]="earliest()"
+        [value]="selected()"
+        (dateChange)="pick($event.value)"
+        (click)="picker.open()"
+        (keydown.enter)="$event.preventDefault(); picker.open()" />
+      <mat-datepicker-toggle
+        matIconSuffix
+        [for]="picker"
+        [aria-label]="language.text('chooseDate')">
+        <mat-icon matDatepickerToggleIcon svgIcon="hortinis:calendar" />
+      </mat-datepicker-toggle>
+      <mat-datepicker #picker />
+      @if (refused()) {
+        <mat-error>{{ language.text('reminderNotFuture') }}</mat-error>
+      } @else {
+        <mat-hint>{{ language.text('remindHint') }}</mat-hint>
+      }
+    </mat-form-field>
+  </ng-template>
+
+  <ng-template #foot>
+    @if (alert(); as alert) {
+      <p class="sheet__alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text(alert) }}
+      </p>
+    }
+    <div class="sheet__buttons">
+      <button matButton type="button" [disabled]="busy" (click)="leave()">
+        {{ language.text('cancel') }}
+      </button>
+      <button matButton="filled" type="submit" [class.sheet__submit]="!small" [disabled]="busy">
+        @if (failed()) {
+          <mat-icon svgIcon="hortinis:retry" />
+        }
+        {{ language.text(busy ? 'saving' : small ? 'save' : 'setReminder') }}
+      </button>
+    </div>
+  </ng-template>
+</form>

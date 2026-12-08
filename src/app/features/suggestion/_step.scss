@@ -1,0 +1,63 @@
+// A response step (Record watering, a reminder) in a dialog sheet or the Tasks panel.
+@use '../planting/planting-form/sheet-dialog';
+
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+}
+
+.field {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+hortinis-past-date-field {
+  margin-bottom: 12px;
+}
+
+.sheet--panel .sheet__head {
+  padding: 0 0 8px;
+}
+
+.panel-title {
+  flex: 1;
+  margin: 0;
+  font: 400 1.5rem/2rem system-ui;
+}
+
+.panel-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--hortinis-selection);
+  color: var(--mat-sys-on-primary-container);
+  font: 500 0.875rem/1.25rem system-ui;
+  overflow-wrap: anywhere;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+
+  &__label {
+    display: block;
+    font-weight: 400;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    opacity: 0.85;
+  }
+}

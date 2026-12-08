@@ -74,9 +74,17 @@
                 <tr [attr.data-entry]="entry.id">
                   <td>
                     <span class="activity">
-                      <span class="icon"><mat-icon [svgIcon]="icon(entry)" /></span>
+                      <span class="icon" [class.icon--check]="isCheck(entry)">
+                        <mat-icon [svgIcon]="icon(entry)" />
+                      </span>
                       <span class="activity__name">{{ title(entry) }}</span>
                     </span>
+                    @if (link(entry); as link) {
+                      <span class="link link--table">
+                        <mat-icon svgIcon="hortinis:bulb" />
+                        {{ link }}
+                      </span>
+                    }
                   </td>
                   <td>{{ target(entry) }}</td>
                   <td class="table__water">{{ litres(entry) }}</td>
@@ -107,8 +115,11 @@
                 @let amount = litres(entry);
                 @let where = target(entry);
                 @let entryNote = note(entry);
+                @let linked = link(entry);
                 <li class="entry" [attr.data-entry]="entry.id">
-                  <span class="icon"><mat-icon [svgIcon]="icon(entry)" /></span>
+                  <span class="icon" [class.icon--check]="isCheck(entry)">
+                    <mat-icon [svgIcon]="icon(entry)" />
+                  </span>
                   <div class="entry__text">
                     <span class="entry__title">
                       {{ title(entry) }}
@@ -118,6 +129,13 @@
                     </span>
                     @if (where) {
                       <span class="entry__target">{{ where }}</span>
+                    }
+                    @if (linked) {
+                      &ngsp;
+                      <span class="link">
+                        <mat-icon svgIcon="hortinis:bulb" />
+                        {{ linked }}
+                      </span>
                     }
                     @if (entryNote) {
                       <span class="note">{{ entryNote }}</span>
@@ -153,18 +171,18 @@
 <mat-menu #entryMenu="matMenu" xPosition="before">
   <ng-template matMenuContent let-entry="entry">
     @if (entry.type === 'activity') {
-      @let done = isDone(entry);
+      @let note = menuNote(entry);
       <button
         mat-menu-item
         class="danger"
         type="button"
-        [attr.aria-describedby]="done ? 'entry-menu-note' : null"
+        [attr.aria-describedby]="note ? 'entry-menu-note' : null"
         (click)="deleteEntry(entry)">
         <mat-icon svgIcon="hortinis:delete" />
         {{ language.text('delete') }}
       </button>
-      @if (done) {
-        <p class="menu-note" id="entry-menu-note">{{ language.text('reopensTask') }}</p>
+      @if (note) {
+        <p class="menu-note" id="entry-menu-note">{{ language.text(note) }}</p>
       }
     } @else {
       <button

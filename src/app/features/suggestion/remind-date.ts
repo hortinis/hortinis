@@ -1,0 +1,196 @@
+import {
+  Component,
+  computed,
+  type ElementRef,
+  inject,
+  Injectable,
+  input,
+  linkedSignal,
+  output,
+  viewChild,
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { form, FormRoot, validate } from '@angular/forms/signals';
+import { MatButton, MatIconButton } from '@angular/material/button';
+import {
+  DateAdapter,
+  MAT_DATE_FORMATS,
+  MAT_DATE_LOCALE,
+  MAT_NATIVE_DATE_FORMATS,
+  NativeDateAdapter,
+} from '@angular/material/core';
+import {
+  MatDatepicker,
+  MatDatepickerInput,
+  MatDatepickerToggle,
+  MatDatepickerToggleIcon,
+} from '@angular/material/datepicker';
+import { MatDialogActions, MatDialogContent, MatDialogTitle } from '@angular/material/dialog';
+import { MatError, MatFormField, MatHint, MatLabel, MatSuffix } from '@angular/material/form-field';
+import { MatIcon } from '@angular/material/icon';
+import { MatInput } from '@angular/material/input';
+import { AppLanguage } from '../../localization/app-language';
+import { type CommandResult } from '../../utils/command-result';
+import { dateLocale, dateOf, dayText } from '../../utils/day-text.rule';
+import { addDays, type LocalDate, toLocalDate } from '../../utils/local-date.rule';
+import { Today } from '../../utils/today';
+import { targetText } from '../activity/target-text.rule';
+import { type Suggestion } from '../suggestion';
+import { type SuggestionAlert, suggestionTitle } from './suggestion-responses';
+import { type SuggestionFailure } from './suggestion-service';
+
+/** Saves the reminder date; the view that shows the step runs the command. */
+export type SaveReminder = (on: LocalDate) => Promise<CommandResult<SuggestionFailure> | undefined>;
+
+/** The display format of the reminder field: "Friday 19 June". */
+const reminderInput = 'hortinis-reminder-day';
+
+/** A native date adapter that writes the reminder day with its weekday in the app language. */
+@Injectable()
+class ReminderDayAdapter extends NativeDateAdapter {
+  private readonly language = inject(AppLanguage);
+  private readonly todayService = inject(Today);
+
+  override format(date: Date, displayFormat: object | string): string {
+    if (displayFormat !== reminderInput) {
+      return super.format(date, displayFormat as object);
+    }
+    const locale = dateLocale(this.language.language());
+    return dayText(toLocalDate(date), locale, this.todayService.date(), false, 'long');
+  }
+}
+
+/** The reminder shortcuts, in days from today. */
+const shortcuts = [
+  { key: 'tomorrow', days: 1 },
+  { key: 'inThreeDays', days: 3 },
+  { key: 'inAWeek', days: 7 },
+] as const;
+
+/**
+ * Remind me later, and Change reminder date: a day after today, from a shortcut or the
+ * calendar. `sheet` fills a dialog, `panel` fits the Tasks side panel and `small` is the
+ * Change reminder date dialog.
+ */
+@Component({
+  imports: [
+    FormRoot,
+    MatButton,
+    MatDatepicker,
+    MatDatepickerInput,
+    MatDatepickerToggle,
+    MatDatepickerToggleIcon,
+    MatDialogActions,
+    MatDialogContent,
+    MatDialogTitle,
+    MatError,
+    MatFormField,
+    MatHint,
+    MatIcon,
+    MatIconButton,
+    MatInput,
+    MatLabel,
+    MatSuffix,
+    NgTemplateOutlet,
+  ],
+  providers: [
+    { provide: DateAdapter, useClass: ReminderDayAdapter },
+    {
+      provide: MAT_DATE_FORMATS,
+      useValue: {
+        ...MAT_NATIVE_DATE_FORMATS,
+        display: { ...MAT_NATIVE_DATE_FORMATS.display, dateInput: reminderInput },
+      },
+    },
+    { provide: MAT_DATE_LOCALE, useFactory: () => dateLocale(inject(AppLanguage).language()) },
+  ],
+  selector: 'hortinis-remind-date',
+  styleUrl: './remind-date.scss',
+  templateUrl: './remind-date.html',
+})
+export class RemindDate {
+  protected readonly language = inject(AppLanguage);
+  private readonly today = inject(Today).date;
+
+  readonly suggestion = input.required<Suggestion>();
+  readonly save = input.required<SaveReminder>();
+  readonly alert = input<SuggestionAlert | null>(null);
+  readonly layout = input<'sheet' | 'panel' | 'small'>('sheet');
+
+  readonly back = output();
+
+  private readonly title = viewChild<ElementRef<HTMLElement>>('title');
+
+  protected readonly shortcuts = shortcuts;
+  /** The chosen day: the reminder's own date when it has one, else in 3 days. */
+  private readonly model = linkedSignal(() => {
+    const state = this.suggestion().state;
+    return {
+      on:
+        state.kind === 'reminded' && state.on > this.today() ? state.on : addDays(this.today(), 3),
+    };
+  });
+  protected readonly reminderForm = form(
+    this.model,
+    (reminder) => {
+      validate(reminder.on, ({ value }) =>
+        value() > this.today() ? undefined : { kind: 'reminder-not-future' },
+      );
+    },
+    {
+      submission: {
+        action: async (fields) => {
+          const result = await this.save()(this.model().on);
+          return result?.ok === false && result.failure === 'reminder-not-future'
+            ? { kind: result.failure, fieldTree: fields.on }
+            : undefined;
+        },
+      },
+    },
+  );
+  protected readonly on = computed(() => this.model().on);
+  protected readonly saving = computed(() => this.reminderForm().submitting());
+  /** The form refuses the day: it is not after today. */
+  protected readonly refused = computed(
+    () => this.reminderForm.on().touched() && this.reminderForm.on().invalid(),
+  );
+
+  protected readonly selected = computed(() => dateOf(this.on()));
+  protected readonly earliest = computed(() => dateOf(addDays(this.today(), 1)));
+  protected readonly titleText = computed(() => suggestionTitle(this.suggestion(), this.language));
+  protected readonly context = computed(() =>
+    targetText(this.suggestion().target, this.language.language()),
+  );
+  protected readonly failed = computed(() => !!this.alert() && !this.saving());
+
+  /** Moves focus to the step's title once it is shown. */
+  focusTitle(): void {
+    this.title()?.nativeElement.focus();
+  }
+
+  protected pressed(days: number): boolean {
+    return this.on() === addDays(this.today(), days);
+  }
+
+  protected choose(days: number): void {
+    this.setDay(addDays(this.today(), days));
+  }
+
+  protected pick(date: Date | null): void {
+    if (date) {
+      this.setDay(toLocalDate(date));
+    }
+  }
+
+  private setDay(on: LocalDate): void {
+    const field = this.reminderForm.on();
+    field.value.set(on);
+    field.markAsTouched();
+  }
+
+  protected leave(): void {
+    if (!this.saving()) {
+      this.back.emit();
+    }
+  }
+}

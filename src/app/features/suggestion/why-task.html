@@ -1,0 +1,14 @@
+<p class="note">
+  <mat-icon svgIcon="hortinis:info" />
+  {{ savedNote() }}
+</p>
+@if (changed()) {
+  <p class="note note--changed">
+    <mat-icon svgIcon="hortinis:info" />
+    {{ language.text('catalogChanged') }}
+  </p>
+}
+<hortinis-evidence-blocks
+  [observation]="copy().observation"
+  [target]="target()"
+  [catalog]="copy().catalog" />

@@ -20,6 +20,8 @@ import { sheetDialogConfig } from '../../planting/planting-form/sheet-dialog';
 import { PlantingService } from '../../planting/planting-service';
 import { type Space } from '../../space';
 import { SpaceService } from '../../space/space-service';
+import { SuggestionPersistence } from '../../../persistence/features/suggestion-persistence';
+import { SuggestionService } from '../../suggestion/suggestion-service';
 import { LogWork, type LogWorkData } from './log-work';
 
 describe('LogWork', () => {
@@ -160,7 +162,7 @@ describe('LogWork', () => {
     expect(title()).toBe('Log work');
     expect(text(pane().querySelector('.sheet__context'))).toBe('In Patio container');
     expect(forValue()).toBe('Basil');
-    expect(summary()).toBe('Choose an activity to see what will be saved.');
+    expect(summary()).toBe('Choose an activity or answer a check to see what will be saved.');
     // The Basil of the herb spiral is never offered.
     expect(await openFor()).toEqual(['Whole space', 'Basil', 'Tomato', 'Add a planting…']);
   });
@@ -207,7 +209,7 @@ describe('LogWork', () => {
   it('refuses litres that are not a number and an Other activity without a name', async () => {
     await open({ kind: 'planting', plantingId: tomato.id });
     await click(submit());
-    expect(errors()).toEqual(['Choose an activity.']);
+    expect(errors()).toEqual(['Choose an activity or answer a check.']);
 
     await chooseActivity('Watering');
     await type('Water in litres (optional)', 'two');
@@ -385,5 +387,123 @@ describe('LogWork', () => {
     await click(button('Close'));
     expect(await closed).toBe(false);
     expect(await activities()).toEqual([]);
+  });
+
+  describe('checks', () => {
+    const labels = () =>
+      Array.from(pane().querySelectorAll('mat-form-field mat-label, .group-label'), text);
+    const snackBar = () =>
+      text(document.querySelector('mat-snack-bar-container .mat-mdc-snack-bar-label'));
+
+    async function dryBasil(): Promise<string> {
+      const result = await TestBed.inject(SuggestionService).recordCheck(
+        garden.id,
+        generateUuidV7(),
+        { plantingId: basil.id, observation: 'dry', date: '2026-06-16' as Planting['date'] },
+      );
+      if (!result.ok || !result.value) throw new Error('No suggestion.');
+      return result.value;
+    }
+
+    const state = async (id: string) =>
+      (await TestBed.inject(SuggestionPersistence).get(garden.id, id))?.state;
+
+    it('puts For first, then Activity, then Check', async () => {
+      await open({ kind: 'planting', plantingId: basil.id });
+
+      expect(labels()).toEqual(['For', 'Activity', 'Check', 'Date', 'Note (optional)']);
+      expect(text(pane().querySelector('.check__question'))).toBe('Soil near the roots');
+    });
+
+    it('asks for a planting for a check, and an activity or a check before Save', async () => {
+      await open({ kind: 'space', spaceId: patio.id });
+
+      expect(text(pane().querySelector('.check-none'))).toBe(
+        'Checks are about one planting. Choose one in For.',
+      );
+      await click(submit());
+      expect(errors()).toEqual(['Choose an activity or answer a check.']);
+
+      await chooseFor('Basil');
+      await chooseActivity('Moist');
+      expect(errors()).toEqual([]);
+      expect(summary()).toBe(
+        'You are logging Soil near the roots: Moist · Basil · Patio container · Today',
+      );
+      await click(submit());
+
+      expect(await closed).toBe(true);
+      expect(await activities()).toMatchObject([
+        { work: { kind: 'check', observation: 'moist' }, target: { plantingId: basil.id } },
+      ]);
+    });
+
+    it('continues with the suggestion after a Dry check, and closes it for later', async () => {
+      await open({ kind: 'planting', plantingId: basil.id });
+      await chooseActivity('Dry');
+      await click(submit());
+
+      expect(title()).toBe('Water Basil');
+      expect(text(pane().querySelector('.saved'))).toBe('Saved: soil near the roots dry, today.');
+      expect(pane().querySelector('h2')).toBe(document.activeElement);
+
+      await click(button('Close (decide later)'));
+      expect(await closed).toBe(true);
+      const { suggestions } = await TestBed.inject(SuggestionPersistence).listGarden(garden.id);
+      expect(suggestions).toMatchObject([{ plantingId: basil.id, state: { kind: 'open' } }]);
+    });
+
+    it('saves a Dry check with watering in one save, and suggests nothing', async () => {
+      await open({ kind: 'planting', plantingId: basil.id });
+      await chooseActivity('Watering');
+      await chooseActivity('Dry');
+
+      expect(text(pane().querySelector('.check__note'))).toBe(
+        'Watering is selected, so no watering suggestion follows.',
+      );
+      expect(summary()).toBe(
+        'You are logging Watering · Basil · Patio container · Today Soil near the roots: Dry · Basil · Patio container · Today',
+      );
+      await click(submit());
+
+      expect(await closed).toBe(true);
+      expect((await activities()).map(({ work }) => work.kind).sort()).toEqual([
+        'check',
+        'watering',
+      ]);
+    });
+
+    it('warns that Moist closes the open suggestion, and confirms it after Save', async () => {
+      const id = await dryBasil();
+      await open({ kind: 'planting', plantingId: basil.id });
+
+      expect(text(pane().querySelector('.banner'))).toBe('Suggestion: Water Basil Show');
+      await chooseActivity('Moist');
+      expect(text(pane().querySelector('.check__note'))).toBe(
+        'Closes the open suggestion “Water Basil”.',
+      );
+      await click(submit());
+
+      expect(await closed).toBe(true);
+      expect(snackBar()).toBe('Saved. “Water Basil” is no longer suggested.');
+      expect(await state(id)).toEqual({ kind: 'closed' });
+    });
+
+    it('shows the open suggestion from the banner, and Back keeps the work entry', async () => {
+      await dryBasil();
+      await open({ kind: 'planting', plantingId: tomato.id });
+      expect(pane().querySelector('.banner')).toBeNull();
+      await chooseFor('Basil');
+      await chooseActivity('Weeding');
+
+      await click(button('Show'));
+      expect(title()).toBe('Water Basil');
+      expect(pane().querySelector('.saved')).toBeNull();
+
+      await click(button('Back to Log work'));
+      expect(title()).toBe('Log work');
+      expect(forValue()).toBe('Basil');
+      expect(summary()).toBe('You are logging Weeding · Basil · Patio container · Today');
+    });
   });
 });

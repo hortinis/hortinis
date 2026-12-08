@@ -129,7 +129,7 @@ for (const viewport of [phone, { width: 1366, height: 900 }]) {
     nav = await navigation(page);
     await nav.getByRole('link', { name: 'Tasks' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeFocused();
-    await expect(page.getByRole('heading', { name: 'No tasks yet' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'No tasks or suggestions yet' })).toBeVisible();
     const allotment = page.url();
 
     nav = await navigation(page);

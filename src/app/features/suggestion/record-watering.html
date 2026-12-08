@@ -1,0 +1,78 @@
+@let work = wateringForm;
+@let busy = saving();
+<form class="sheet" [class.sheet--panel]="layout() === 'panel'" [formRoot]="wateringForm">
+  <div class="sheet__head">
+    <button
+      matIconButton
+      type="button"
+      [attr.aria-label]="language.text('backToSuggestion')"
+      [disabled]="busy"
+      (click)="leave()">
+      <mat-icon svgIcon="hortinis:back" />
+    </button>
+    @if (layout() === 'sheet') {
+      <h2 mat-dialog-title tabindex="-1" #title>{{ language.text('recordWatering') }}</h2>
+    } @else {
+      <h2 class="panel-title" tabindex="-1" #title>{{ language.text('recordWatering') }}</h2>
+    }
+  </div>
+  @if (layout() === 'sheet') {
+    <mat-dialog-content class="sheet__body">
+      <ng-container [ngTemplateOutlet]="fields" />
+    </mat-dialog-content>
+    <mat-dialog-actions class="sheet__foot">
+      <ng-container [ngTemplateOutlet]="foot" />
+    </mat-dialog-actions>
+  } @else {
+    <ng-container [ngTemplateOutlet]="fields" />
+    <div class="panel-foot"><ng-container [ngTemplateOutlet]="foot" /></div>
+  }
+
+  <ng-template #fields>
+    <p class="sheet__context">{{ context() }}</p>
+    <p class="sheet__note">
+      <mat-icon svgIcon="hortinis:bulb" />
+      {{ language.text('answersSuggestion', { title: titleText() }) }}
+    </p>
+    <hortinis-past-date-field
+      [formField]="work.date"
+      [label]="language.text('date')"
+      [firstDay]="suggestion().observedOn"
+      [hint]="hint()" />
+    <mat-form-field class="field" subscriptSizing="dynamic">
+      <mat-label>{{ language.text('litres') }}</mat-label>
+      <input matInput inputmode="decimal" autocomplete="off" [formField]="work.litres" />
+      <span matTextSuffix>L</span>
+      @if (work.litres().touched() && work.litres().invalid()) {
+        <mat-error>{{ language.text('litresInvalid') }}</mat-error>
+      }
+    </mat-form-field>
+  </ng-template>
+
+  <ng-template #foot>
+    @if (alert(); as alert) {
+      <p class="sheet__alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text(alert) }}
+      </p>
+    }
+    <div class="summary" aria-live="polite">
+      <mat-icon svgIcon="hortinis:water" />
+      <span>
+        <span class="summary__label">{{ language.text('summaryLabel') }}</span>
+        {{ summary() }}
+      </span>
+    </div>
+    <div class="sheet__buttons">
+      <button matButton type="button" [disabled]="busy" (click)="leave()">
+        {{ language.text('cancel') }}
+      </button>
+      <button matButton="filled" class="sheet__submit" type="submit" [disabled]="busy">
+        @if (failed()) {
+          <mat-icon svgIcon="hortinis:retry" />
+        }
+        {{ language.text(busy ? 'saving' : failed() ? 'saveAgain' : 'save') }}
+      </button>
+    </div>
+  </ng-template>
+</form>

@@ -1,0 +1,276 @@
+import { ApplicationRef } from '@angular/core';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatIconTestingModule } from '@angular/material/icon/testing';
+import { AppLanguage } from '../../localization/app-language';
+import { CLOCK, fixedClock } from '../../utils/clock';
+import { type LocalDate } from '../../utils/local-date.rule';
+import { type HortinisUuid } from '../../utils/uuid-v7';
+import { type CatalogEvidence, type EvidenceItem, type Suggestion } from '../suggestion';
+import { SuggestionView } from './suggestion-view';
+
+const today = '2026-06-16' as LocalDate;
+const plantingId = '0190a6b0-0000-7000-8000-000000000001' as HortinisUuid;
+
+function suggestion(variety = true): Suggestion {
+  return {
+    id: 'watering-1',
+    gardenId: '0190a6b0-0000-7000-8000-000000000002' as HortinisUuid,
+    plantingId,
+    check: 'watering',
+    episode: 1,
+    observedOn: today,
+    firstObservedOn: '2026-06-13' as LocalDate,
+    dryChecks: 2,
+    state: { kind: 'open' },
+    target: {
+      kind: 'planting',
+      plantingId,
+      spaceId: '0190a6b0-0000-7000-8000-000000000003' as HortinisUuid,
+      spaceName: 'East bed',
+      crop: {
+        source: 'catalog',
+        subjectId: 'carrot',
+        release: 'r1',
+        names: { en: 'Carrot', fr: 'Carotte' },
+      },
+      ...(variety
+        ? {
+            variety: {
+              source: 'catalog',
+              subjectId: 'touchon',
+              release: 'r1',
+              names: { en: 'Touchon', fr: 'Touchon' },
+            },
+          }
+        : {}),
+    },
+  } as Suggestion;
+}
+
+function item(
+  scope: EvidenceItem['scope'],
+  guidance: EvidenceItem['steps'][number]['guidance'],
+): EvidenceItem {
+  return {
+    scope,
+    subjectId: scope === 'variety' ? 'touchon' : 'carrot',
+    subjectNames:
+      scope === 'variety'
+        ? { en: 'Touchon', fr: 'Touchon' }
+        : { en: 'Cultivated carrot', fr: 'Carotte cultivée' },
+    factId: `fact-${scope}`,
+    steps: [
+      {
+        role: 'irrigation',
+        guidance,
+        stage: 'sowing to emergence',
+        allOfConditions: [],
+        anyOfConditions: [],
+        amounts: [],
+      },
+    ],
+    setting: { en: 'outdoor soil culture', fr: 'culture en pleine terre' },
+    context: {},
+    qualifications: ['No locally calibrated dose.'],
+    source: { label: 'biaugerme.com', url: 'https://www.biaugerme.com/carotte' },
+    reviewStatus: 'accepted',
+    release: '2026.12.1-internal',
+  };
+}
+
+describe('SuggestionView', () => {
+  let fixture: ComponentFixture<SuggestionView>;
+  const host = () => fixture.nativeElement as HTMLElement;
+  const text = (element: Element | null | undefined) =>
+    element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const blocks = () => Array.from(host().querySelectorAll('.ev'), text);
+  const button = (name: string) =>
+    Array.from(host().querySelectorAll<HTMLButtonElement>('button')).find((element) =>
+      text(element).includes(name),
+    )!;
+
+  async function render(inputs: Partial<Record<string, unknown>>): Promise<void> {
+    fixture = TestBed.createComponent(SuggestionView);
+    for (const [name, value] of Object.entries({ suggestion: suggestion(), ...inputs })) {
+      fixture.componentRef.setInput(name, value);
+    }
+    await TestBed.inject(ApplicationRef).whenStable();
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [MatIconTestingModule],
+      providers: [{ provide: CLOCK, useValue: fixedClock(new Date(2026, 5, 16, 10)) }],
+    });
+    TestBed.inject(AppLanguage).select('en');
+  });
+
+  it('keeps the observation, variety guidance and crop guidance apart', async () => {
+    const evidence: CatalogEvidence = {
+      status: 'evidence',
+      release: '2026.12.1-internal',
+      items: [
+        item('variety', 'Keep the seedbed moist until emergence.'),
+        item('crop', { en: 'Keep moisture steady.', fr: 'Gardez une humidité régulière.' }),
+      ],
+    };
+    await render({ evidence, saved: today });
+
+    expect(text(host().querySelector('h2'))).toBe('Water Carrot');
+    expect(text(host().querySelector('.saved'))).toBe('Saved: soil near the roots dry, today.');
+    expect(text(host().querySelector('.context'))).toBe('Carrot · Touchon · East bed');
+    const [observation, variety, crop] = Array.from(host().querySelectorAll('.ev'));
+    expect(blocks()).toHaveLength(3);
+    expect(text(observation?.querySelector('.ev__head'))).toBe('Your observation');
+    expect(text(observation?.querySelector('.ev__say'))).toBe('Soil near the roots: Dry');
+    expect(Array.from(observation?.querySelectorAll('.ev__meta') ?? [], text)).toEqual([
+      'Today, 16 June · Carrot · Touchon',
+      'Latest of 2 dry checks since 13 June',
+    ]);
+    expect(text(variety?.querySelector('.ev__head'))).toBe('Variety guidance · Touchon');
+    expect(text(variety?.querySelector('.ev__say'))).toBe(
+      '“Keep the seedbed moist until emergence.”',
+    );
+    expect(Array.from(variety?.querySelectorAll('.quals > div') ?? [], text)).toEqual([
+      'Stage:sowing to emergence',
+      'Setting:outdoor soil culture',
+      'Qualification:No locally calibrated dose.',
+    ]);
+    expect(text(variety?.querySelector('.source'))).toBe(
+      'biaugerme.com (opens outside Hortinis) Curator accepted Catalog 2026.12.1-internal',
+    );
+    expect(text(crop?.querySelector('.ev__head'))).toBe('Crop guidance · Cultivated carrot');
+    expect(text(crop?.querySelector('.ev__say'))).toBe('“Keep moisture steady.”');
+    const link = host().querySelector<HTMLAnchorElement>('.ev--variety a')!;
+    expect(link.href).toBe('https://www.biaugerme.com/carotte');
+    expect(link.target).toBe('_blank');
+  });
+
+  it('names a missing variety guidance when crop guidance exists', async () => {
+    await render({
+      evidence: {
+        status: 'evidence',
+        release: 'r1',
+        items: [item('crop', 'Keep moisture steady.')],
+      },
+    });
+
+    expect(text(host().querySelector('.missing'))).toBe('No Touchon guidance.');
+    expect(host().querySelectorAll('.ev--variety')).toHaveLength(0);
+    expect(host().querySelectorAll('.ev--crop')).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      { status: 'no-guidance', release: 'r1' },
+      'No watering guidance for Carrot in the installed catalog.',
+    ],
+    [{ status: 'no-catalog' }, 'No plant catalog is installed, so there is no guidance to show.'],
+  ] as const)('rests on the observation alone without guidance: %o', async (evidence, line) => {
+    await render({ evidence });
+
+    expect(text(host().querySelector('.ev--none'))).toBe(line);
+    expect(text(host().querySelector('.rests'))).toBe(
+      'This suggestion rests on your observation alone.',
+    );
+  });
+
+  it('says a crop named by the gardener has no catalog guidance', async () => {
+    const own = suggestion(false);
+    own.target.crop = { source: 'own', name: 'Lemon thyme' };
+    await render({ suggestion: own, evidence: { status: 'own-crop' } });
+
+    expect(text(host().querySelector('.ev--none'))).toBe(
+      '“Lemon thyme” is your own crop name, so the catalog has no guidance for it.',
+    );
+  });
+
+  it('keeps the observation and the responses when the catalog cannot be read', async () => {
+    await render({ evidenceFailed: true });
+
+    expect(text(host().querySelector('.ev--error'))).toBe(
+      'Could not read the catalog guidance. Your observation still stands and you can respond.',
+    );
+    expect(text(host().querySelector('.ev--observation'))).toContain('Soil near the roots: Dry');
+    expect(button('Record watering').disabled).toBe(false);
+  });
+
+  it('shows the reading state while the catalog is read', async () => {
+    await render({});
+
+    expect(text(host().querySelector('.loading'))).toBe('Reading the catalog guidance…');
+  });
+
+  it('shows text recorded in one language as recorded, and pairs in French', async () => {
+    TestBed.inject(AppLanguage).select('fr');
+    await render({
+      evidence: {
+        status: 'evidence',
+        release: 'r1',
+        items: [
+          item('variety', 'Keep the seedbed moist until emergence.'),
+          item('crop', { en: 'Keep moisture steady.', fr: 'Gardez une humidité régulière.' }),
+        ],
+      },
+    });
+
+    expect(text(host().querySelector('h2'))).toBe('Arroser : Carotte');
+    expect(text(host().querySelector('.ev--variety .ev__say'))).toBe(
+      '« Keep the seedbed moist until emergence. »',
+    );
+    const crop = host().querySelector('.ev--crop .ev__say')!;
+    expect(text(crop)).toBe('« Gardez une humidité régulière. »');
+    expect(crop.getAttribute('lang')).toBe('fr');
+    expect(text(host().querySelector('.ev--crop .ev__head'))).toBe(
+      'Conseil sur la culture · Carotte cultivée',
+    );
+    expect(button('Noter l’arrosage')).toBeDefined();
+    expect(button('Ajouter aux tâches')).toBeDefined();
+  });
+
+  it('emits each response, and waits while one is written', async () => {
+    await render({ evidence: { status: 'no-catalog' } });
+    const responses: string[] = [];
+    fixture.componentInstance.respond.subscribe((response) => responses.push(response));
+
+    for (const name of [
+      'Record watering',
+      'Add to tasks',
+      'Remind me later',
+      'Doesn’t apply here',
+    ]) {
+      button(name).click();
+    }
+    expect(responses).toEqual(['record', 'accept', 'remind', 'dismiss']);
+
+    fixture.componentRef.setInput('busy', 'accept');
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(text(button('Adding…'))).toBe('Adding…');
+    expect(
+      Array.from(host().querySelectorAll('.response'), (b) => b.getAttribute('aria-disabled')),
+    ).toEqual(['true', 'true', 'true', 'true']);
+    button('Record watering').click();
+    expect(responses).toHaveLength(4);
+  });
+
+  it('offers a retry after a failed write, and only Close once the planting is gone', async () => {
+    await render({
+      evidence: { status: 'no-catalog' },
+      failed: 'accept',
+      alert: 'answerSaveFailed',
+    });
+
+    expect(text(host().querySelector('[role="alert"]'))).toBe(
+      'Could not save your answer. Nothing was changed.',
+    );
+    expect(button('Add to tasks').querySelector('mat-icon')?.getAttribute('svgIcon')).toBe(
+      'hortinis:retry',
+    );
+
+    await render({ suggestion: undefined });
+    expect(text(host().querySelector('[role="alert"]'))).toBe(
+      'This planting is no longer available, so the suggestion is closed.',
+    );
+    expect(Array.from(host().querySelectorAll('button'), text)).toEqual(['', 'Close']);
+  });
+});

@@ -15,12 +15,7 @@ import {
   unsettleByWatering,
 } from './suggestion-links';
 import { reopened, TaskUnavailable } from './task-persistence';
-import {
-  type Activity,
-  type HistoryEntry,
-  type HistoryWork,
-  type Work,
-} from '../../features/activity';
+import { type Activity, type HistoryEntry, type Work } from '../../features/activity';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 
@@ -118,22 +113,18 @@ export function toActivityRecord(activity: Activity): ActivityRecord {
 export class ActivityPersistence {
   private readonly database = inject(HortinisDatabase);
 
-  /**
-   * A garden's activities and its plantings' Sown or Planted entries, targets named. Check
-   * entries stay out until history has labels for them (`HistoryWork`).
-   */
+  /** A garden's activities, checks included, and its plantings' Sown or Planted entries. */
   async history(gardenId: HortinisUuid): Promise<HistoryEntry[]> {
     const [records, names] = await Promise.all([
       this.database.activity.where('gardenId').equals(gardenId).toArray(),
       targetNames(this.database, gardenId),
     ]);
-    const shown = records.filter((record) => record.kind !== 'check');
-    const activities = shown.map((record): HistoryEntry => {
+    const activities = records.map((record): HistoryEntry => {
       const entry: HistoryEntry = {
         type: 'activity',
         id: record.id,
         date: record.date as LocalDate,
-        activity: toActivity(record) as Activity & { work: HistoryWork },
+        activity: toActivity(record),
       };
       const target = names.details(record);
       if (target) {

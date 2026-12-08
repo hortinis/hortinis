@@ -49,10 +49,19 @@
             [checked]="done"
             [disabled]="pendingIds().has(task.id)"
             disabledInteractive
-            [aria-label]="language.text('markDone', { title: task.title })"
+            [aria-label]="markDone(task)"
             (change)="toggled(task, $event)" />
           <div class="task__text">
-            <span class="task__title">{{ task.title }}</span>
+            <span class="task__title">
+              {{ task.title }}
+              @if (task.suggestionId) {
+                <mat-icon
+                  class="task__from"
+                  svgIcon="hortinis:bulb"
+                  role="img"
+                  [attr.aria-label]="language.text('fromSuggestion')" />
+              }
+            </span>
             <span class="task__meta">
               @if (taskTarget(task); as target) {
                 {{ target }} ·
@@ -79,11 +88,26 @@
     <ul class="plantings">
       @for (planting of plantings; track planting.id) {
         @let name = plantingName(planting);
+        @let plantingMarks = marks().get(planting.id) ?? [];
         <li class="planting">
           @if (wide) {
             <div class="planting__text">
               <span class="planting__name">{{ name }}</span>
               <span class="planting__start">{{ started(planting) }}</span>
+              @if (plantingMarks.length) {
+                <span class="marks">
+                  @for (mark of plantingMarks; track mark.suggestion.id) {
+                    <button
+                      type="button"
+                      class="mark mark--button"
+                      [attr.aria-label]="language.text('suggestionNamed', { title: mark.title })"
+                      (click)="openSuggestion.emit(mark.suggestion)">
+                      <mat-icon svgIcon="hortinis:bulb" />
+                      <span>{{ mark.title }}</span>
+                    </button>
+                  }
+                </span>
+              }
             </div>
             <button
               matButton="outlined"
@@ -101,6 +125,20 @@
                 <span class="planting__name">{{ name }}</span>
                 &ngsp;
                 <span class="planting__start">{{ started(planting) }}</span>
+                @if (plantingMarks.length) {
+                  &ngsp;
+                  <span class="marks">
+                    @for (mark of plantingMarks; track mark.suggestion.id) {
+                      <span class="mark">
+                        <mat-icon svgIcon="hortinis:bulb" />
+                        <span class="cdk-visually-hidden">
+                          {{ language.text('suggestionNamed', { title: mark.title }) }}
+                        </span>
+                        <span aria-hidden="true">{{ mark.title }}</span>
+                      </span>
+                    }
+                  </span>
+                }
               </span>
               <mat-icon class="planting__log" svgIcon="hortinis:log" />
             </button>
