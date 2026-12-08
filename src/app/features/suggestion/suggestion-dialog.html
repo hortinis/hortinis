@@ -12,7 +12,7 @@
     [alert]="flow.alert()"
     [layout]="data.changeDate ? 'small' : 'sheet'"
     (back)="showView()" />
-} @else if (suggestion || flow.gone()) {
+} @else if (suggestion || flow.gone() || flow.failedRead()) {
   <hortinis-suggestion-view
     [suggestion]="suggestion"
     [evidence]="flow.evidence()"
@@ -21,6 +21,8 @@
     [failed]="flow.failed()"
     [alert]="flow.alert()"
     [layout]="device.wide() ? 'wide' : 'phone'"
+    [readFailed]="flow.failedRead()"
+    (retry)="flow.retryRead()"
     (respond)="respond($event)"
     (closed)="close()" />
 }

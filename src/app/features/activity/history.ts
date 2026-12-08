@@ -243,13 +243,16 @@ export class History {
     if (this.isDone(entry)) {
       return 'reopensTask';
     }
-    const work = entry.type === 'activity' ? entry.activity.work : undefined;
-    return work?.kind === 'check' &&
-      work.observation === 'dry' &&
-      entry.type === 'activity' &&
-      entry.activity.suggestionId
+    if (entry.type !== 'activity' || entry.activity.work.kind !== 'check') {
+      return undefined;
+    }
+    // The entry does not hold its suggestion's state, so each note holds in every case.
+    if (!entry.activity.suggestionId) {
+      return undefined;
+    }
+    return entry.activity.work.observation === 'dry'
       ? 'closesSuggestionNote'
-      : undefined;
+      : 'reopensSuggestionNote';
   }
 
   protected target(entry: HistoryEntry): string {
@@ -260,13 +263,18 @@ export class History {
     return entry.type === 'activity' ? (entry.activity.note ?? '') : '';
   }
 
+  /** A Done entry, or a Watering recorded by marking a suggested task done: both reopen it. */
   protected isDone(entry: HistoryEntry): boolean {
-    return entry.type === 'activity' && entry.activity.work.kind === 'task-done';
+    if (entry.type !== 'activity') {
+      return false;
+    }
+    const work = entry.activity.work;
+    return work.kind === 'task-done' || (work.kind === 'watering' && work.task !== undefined);
   }
 
   /**
-   * Deletes an entry at once with Undo. A Done entry opens its task again, and Undo completes
-   * it again. Focus moves to the next entry's ⋮, the previous one at the end, or the heading.
+   * Deletes an entry at once with Undo. A Done entry, or a Watering a suggested task recorded,
+   * opens its task again, and Undo completes it again. Focus moves to the next entry's ⋮, the previous one at the end, or the heading.
    */
   protected async deleteEntry(entry: ActivityEntry): Promise<void> {
     const gardenId = this.gardenId();

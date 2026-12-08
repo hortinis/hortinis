@@ -13,7 +13,7 @@
       [save]="saveReminder"
       [alert]="flow.alert()"
       (back)="showSuggestionView()" />
-  } @else if (suggestion || flow.gone()) {
+  } @else if (suggestion || flow.gone() || flow.failedRead()) {
     <hortinis-suggestion-view
       [suggestion]="suggestion"
       [evidence]="flow.evidence()"
@@ -24,6 +24,8 @@
       [alert]="flow.alert()"
       [layout]="device.wide() ? 'wide' : 'phone'"
       [canGoBack]="fromBanner()"
+      [readFailed]="flow.failedRead()"
+      (retry)="flow.retryRead()"
       (respond)="respond($event)"
       (back)="leaveSuggestion()"
       (closed)="close()" />

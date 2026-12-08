@@ -129,6 +129,11 @@ export class SuggestionService {
     });
   }
 
+  /** A plain read of one suggestion in any state, for a command that decides what follows. */
+  get(gardenId: HortinisUuid, suggestionId: string): Promise<Suggestion | undefined> {
+    return this.persistence.get(gardenId, suggestionId);
+  }
+
   /** Live suggestion a task was made from, with the evidence copy that explains the task. */
   taskSuggestion(
     gardenId: () => HortinisUuid | undefined,

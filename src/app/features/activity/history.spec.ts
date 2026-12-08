@@ -366,7 +366,9 @@ describe('History', () => {
 
       await until(() => !!entry('Checked soil near the roots: Dry'), 'entry');
       await click(more('Checked soil near the roots: Dry'));
-      expect(menuNote()).toBe('Closes its open suggestion. A task already added stays.');
+      expect(menuNote()).toBe(
+        'Its suggestion closes if you haven’t answered it and no other dry check remains. A task already added stays.',
+      );
       await click(menuItem('Delete'));
       await until(() => !entry('Checked soil near the roots: Dry'), 'deleted');
       expect(snackBar()).toBe('Entry deleted. Undo');
@@ -375,6 +377,44 @@ describe('History', () => {
       await click(snackButton());
       await until(() => !!entry('Checked soil near the roots: Dry'), 'restored');
       expect(await state()).toEqual({ kind: 'open' });
+    });
+
+    it('reopens a suggested task when its Watering entry is deleted, and says so', async () => {
+      const suggestions = TestBed.inject(SuggestionService);
+      const result = await suggestions.recordCheck(garden.id, generateUuidV7(), {
+        plantingId: basil.id,
+        observation: 'dry',
+        date: '2026-06-16' as LocalDate,
+      });
+      if (!result.ok || !result.value) throw new Error('No suggestion.');
+      const taskId = generateUuidV7();
+      await suggestions.accept(garden.id, result.value, taskId, 'Water Basil');
+      await TestBed.inject(TaskService).complete(garden.id, taskId);
+      await open();
+
+      await until(() => !!entry('Watering'), 'entry');
+      await click(more('Watering'));
+      expect(menuNote()).toBe('Its task opens again.');
+      await click(menuItem('Delete'));
+      await until(() => !entry('Watering'), 'deleted');
+      expect(snackBar()).toBe('Entry deleted. The task is open again. Undo');
+    });
+
+    it('says deleting a Moist check that closed a suggestion can reopen it', async () => {
+      const suggestions = TestBed.inject(SuggestionService);
+      const check = async (observation: 'dry' | 'moist') =>
+        suggestions.recordCheck(garden.id, generateUuidV7(), {
+          plantingId: basil.id,
+          observation,
+          date: '2026-06-16' as LocalDate,
+        });
+      await check('dry');
+      await check('moist');
+      await open();
+
+      await until(() => !!entry('Checked soil near the roots: Moist'), 'entry');
+      await click(more('Checked soil near the roots: Moist'));
+      expect(menuNote()).toBe('The suggestion it closed can open again.');
     });
   });
 

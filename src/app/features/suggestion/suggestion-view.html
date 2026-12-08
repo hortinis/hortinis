@@ -182,7 +182,7 @@
   @if (!current) {
     <p class="alert" role="alert">
       <mat-icon svgIcon="hortinis:error" />
-      {{ language.text('suggestionGone') }}
+      {{ language.text(readFailed() ? 'suggestionReadFailed' : 'suggestionGone') }}
     </p>
   } @else if (alert(); as alert) {
     <p class="alert" role="alert">
@@ -193,9 +193,17 @@
 </ng-template>
 
 <ng-template #closeButton>
-  <button matButton="filled" type="button" (click)="closed.emit()">
-    {{ language.text('close') }}
-  </button>
+  <div class="end-buttons">
+    @if (readFailed()) {
+      <button matButton="outlined" type="button" (click)="retry.emit()">
+        <mat-icon svgIcon="hortinis:retry" />
+        {{ language.text('tryAgain') }}
+      </button>
+    }
+    <button matButton="filled" type="button" (click)="closed.emit()">
+      {{ language.text('close') }}
+    </button>
+  </div>
 </ng-template>
 
 <ng-template #responseButton let-item let-look="look">

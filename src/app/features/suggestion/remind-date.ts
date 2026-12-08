@@ -7,6 +7,7 @@ import {
   input,
   linkedSignal,
   output,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -122,13 +123,20 @@ export class RemindDate {
   private readonly title = viewChild<ElementRef<HTMLElement>>('title');
 
   protected readonly shortcuts = shortcuts;
-  /** The chosen day: the reminder's own date when it has one, else in 3 days. */
-  private readonly model = linkedSignal(() => {
-    const state = this.suggestion().state;
-    return {
-      on:
-        state.kind === 'reminded' && state.on > this.today() ? state.on : addDays(this.today(), 3),
-    };
+  /** The suggestion's ID; a computed, so a live read of the same suggestion leaves it as is. */
+  private readonly suggestionId = computed(() => this.suggestion().id);
+  /**
+   * The chosen day: the reminder's own date when it has one, else in 3 days. Seeded once per
+   * suggestion: a live read emits the same suggestion again after unrelated writes, and must
+   * not reset the day the gardener picked.
+   */
+  private readonly model = linkedSignal({
+    source: this.suggestionId,
+    computation: () => {
+      const state = untracked(() => this.suggestion().state);
+      const today = untracked(() => this.today());
+      return { on: state.kind === 'reminded' && state.on > today ? state.on : addDays(today, 3) };
+    },
   });
   protected readonly reminderForm = form(
     this.model,

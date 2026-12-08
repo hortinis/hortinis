@@ -60,12 +60,15 @@ export class SuggestionView {
   readonly failed = input<SuggestionResponse | null>(null);
   readonly alert = input<SuggestionAlert | null>(null);
   readonly layout = input<'phone' | 'wide' | 'panel'>('phone');
+  /** The suggestion could not be read: an error with Try again replaces it. */
+  readonly readFailed = input(false);
   /** Whether the header offers Back (to Log work) instead of Close. */
   readonly canGoBack = input(false);
 
   readonly respond = output<SuggestionResponse>();
   readonly closed = output();
   readonly back = output();
+  readonly retry = output();
 
   private readonly title = viewChild<ElementRef<HTMLElement>>('title');
 

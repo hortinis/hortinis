@@ -209,6 +209,15 @@ export class Tasks {
     computation: () => null,
   });
 
+  /**
+   * The suggestion the desktop panel shows: the selected one while it is unanswered. One that
+   * another tab or window answers leaves the panel, which shows Add a task again.
+   */
+  protected readonly panelSuggestionId = computed(() => {
+    const id = this.selectedSuggestionId();
+    return id && !this.flow.answered() ? id : null;
+  });
+
   private readonly selectedTaskSuggestion = this.suggestionService.taskSuggestion(
     () => this.gardenId(),
     () => this.selected()?.id,
@@ -226,7 +235,7 @@ export class Tasks {
   protected readonly saveWatering: SaveWatering = async (input) => {
     const result = await this.flow.recordWatering(input);
     if (result?.ok) {
-      this.closeSuggestionPanel();
+      this.closeSuggestionPanel(true);
     }
     return result;
   };
@@ -234,7 +243,7 @@ export class Tasks {
   protected readonly saveReminder: SaveReminder = async (on) => {
     const result = await this.flow.remind(on);
     if (result?.ok) {
-      this.closeSuggestionPanel();
+      this.closeSuggestionPanel(true);
     }
     return result;
   };
@@ -307,13 +316,6 @@ export class Tasks {
       }
     });
 
-    // Another tab answered the suggestion in the panel: the panel goes back (ADR-0024 exception).
-    effect(() => {
-      if (this.selectedSuggestionId() && this.flow.answered() && !this.flow.busy()) {
-        untracked(() => this.closeSuggestionPanel());
-      }
-    });
-
     // Runs again when the rows change, since a row may come back only once the live list has it.
     afterRenderEffect(() => {
       const target = this.focusTarget();
@@ -335,7 +337,7 @@ export class Tasks {
       return this.heading().nativeElement;
     }
     if (target.part === 'panel') {
-      return this.selectedSuggestionId()
+      return this.panelSuggestionId()
         ? this.document.querySelector<HTMLElement>('.panel--suggestion h2')
         : this.panelHeading()?.nativeElement;
     }
@@ -468,7 +470,7 @@ export class Tasks {
       ? this.flow.accept(undone)
       : this.flow.dismiss(undone));
     if (result?.ok) {
-      this.closeSuggestionPanel();
+      this.closeSuggestionPanel(true);
     }
   }
 
@@ -480,21 +482,23 @@ export class Tasks {
     this.focusTarget.set({ part: 'panel' });
   }
 
-  /** The panel goes back to Add a task; focus returns to the suggestion's row if it is there. */
-  protected closeSuggestionPanel(): void {
+  /**
+   * The panel goes back to Add a task. After a response the suggestion's row leaves the list,
+   * so focus goes to the panel's heading; closed without one, focus returns to its row.
+   */
+  protected closeSuggestionPanel(answered = false): void {
     const id = this.selectedSuggestionId();
     if (this.flow.busy()) {
       return;
     }
     this.selectedSuggestionId.set(null);
     this.showAddPanel();
-    const shown = id && this.suggestions().open.some((suggestion) => suggestion.id === id);
-    this.focusTarget.set(shown ? { part: 'suggestion', id } : { part: 'panel' });
+    this.focusTarget.set(!answered && id ? { part: 'suggestion', id } : { part: 'panel' });
   }
 
   /** Escape in the desktop panel leaves a step, or returns a suggestion to Add a task. */
   protected panelEscape(event: Event): void {
-    if (!this.selectedSuggestionId()) {
+    if (!this.panelSuggestionId()) {
       return;
     }
     event.preventDefault();

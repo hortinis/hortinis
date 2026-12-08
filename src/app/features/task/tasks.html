@@ -33,7 +33,7 @@
       </div>
     }
     @default {
-      <div class="split" [class.split--suggestion]="wide && !!selectedSuggestionId()">
+      <div class="split" [class.split--suggestion]="wide && !!panelSuggestionId()">
         <div class="list">
           @switch (current) {
             @case ('loading') {
@@ -65,7 +65,7 @@
                     </div>
                     <ul class="card rows">
                       @for (suggestion of open; track suggestion.id) {
-                        @let chosen = wide && selectedSuggestionId() === suggestion.id;
+                        @let chosen = wide && panelSuggestionId() === suggestion.id;
                         <li
                           class="task suggestion"
                           [class.task--selected]="chosen"
@@ -175,7 +175,9 @@
           }
         </div>
 
-        @if (wide && selectedSuggestionId() && (flow.suggestion() || flow.gone())) {
+        @if (
+          wide && panelSuggestionId() && (flow.suggestion() || flow.gone() || flow.failedRead())
+        ) {
           @let suggestion = flow.suggestion();
           <aside
             class="card panel panel--suggestion"
@@ -205,6 +207,8 @@
                 [busy]="flow.busy()"
                 [failed]="flow.failed()"
                 [alert]="flow.alert()"
+                [readFailed]="flow.failedRead()"
+                (retry)="flow.retryRead()"
                 (respond)="respond($event)"
                 (closed)="closeSuggestionPanel()" />
             }

@@ -808,6 +808,53 @@ describe('Tasks', () => {
       await until(() => text(panel()?.querySelector('h2')) === 'Add a task', 'add');
     });
 
+    it('moves focus to the panel heading after a response on a larger screen', async () => {
+      wide.set(true);
+      await dry(herbBasil);
+      await open();
+      await until(() => suggestionRows().length === 1, 'row');
+
+      await click(all('[data-suggestion] .task__open', page())[0]);
+      await until(() => !!button('Add to tasks', panel()!), 'panel');
+      await click(button('Add to tasks', panel()!));
+
+      await until(() => text(panel()?.querySelector('h2')) === 'Add a task', 'add');
+      await until(() => document.activeElement === panel()?.querySelector('h2'), 'focus');
+      expect(document.activeElement).not.toBe(document.body);
+    });
+
+    it('returns the panel to Add a task when another tab answers the suggestion', async () => {
+      wide.set(true);
+      const id = await dry(herbBasil);
+      await open();
+      await until(() => suggestionRows().length === 1, 'row');
+      await click(all('[data-suggestion] .task__open', page())[0]);
+      await until(() => text(panel()?.querySelector('h2')) === 'Water Basil', 'panel');
+
+      await TestBed.inject(SuggestionService).dismiss(garden.id, id);
+      // Reminders and dismissed now shows too, so name the side panel itself.
+      await until(() => text(page().querySelector('aside.panel h2')) === 'Add a task', 'add');
+    });
+
+    it('shows a failed read in the desktop panel with Try again', async () => {
+      wide.set(true);
+      await dry(herbBasil);
+      await open();
+      await until(() => suggestionRows().length === 1, 'row');
+      const persistence = TestBed.inject(SuggestionPersistence);
+      const get = persistence.get.bind(persistence);
+      const spy = vi.spyOn(persistence, 'get').mockRejectedValue(new Error('Read failed.'));
+
+      await click(all('[data-suggestion] .task__open', page())[0]);
+      await until(
+        () => text(panel()?.querySelector('[role="alert"]')) === 'Could not read this suggestion.',
+        'error',
+      );
+      spy.mockImplementation(get);
+      await click(button('Try again', panel()!));
+      await until(() => text(panel()?.querySelector('h2')) === 'Water Basil', 'read again');
+    });
+
     it('shows suggestions in French', async () => {
       TestBed.inject(AppLanguage).select('fr');
       await dry(herbBasil);

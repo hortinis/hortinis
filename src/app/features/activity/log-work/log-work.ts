@@ -250,8 +250,13 @@ export class LogWork {
               return this.saveFailure(result.failure, fields);
             }
             this.logged = true;
-            if (result.value && check.observation === 'dry') {
-              this.showSuggestion(result.value, check.date);
+            // A Dry check can join a suggestion already added to tasks: nothing to answer then.
+            const joined =
+              result.value && check.observation === 'dry'
+                ? await this.suggestions.get(this.data.space.gardenId, result.value)
+                : undefined;
+            if (joined && (joined.state.kind === 'open' || joined.state.kind === 'reminded')) {
+              this.showSuggestion(joined.id, check.date);
               return undefined;
             }
             if (closing) {
@@ -369,24 +374,30 @@ export class LogWork {
   /** The open suggestion of the planting For names, for the banner. */
   protected readonly bannerSuggestion = computed(() => this.plantingSuggestions().open);
 
-  /** The note under the check: what Moist closes, or why Dry suggests nothing. */
+  /**
+   * The note under the check: what Moist closes, or why Dry suggests nothing. With Watering
+   * selected, the watering is saved first and answers the open suggestion itself.
+   */
   protected readonly checkNote = computed(() => {
     const work = this.model();
     if (work.check === 'dry' && work.activity === 'watering') {
       return this.language.text('dryWithWatering');
     }
     const closing = work.check === 'moist' ? this.closedByMoist() : undefined;
-    return closing
-      ? this.language.text('moistClosesSuggestion', {
-          title: suggestionTitle(closing, this.language),
-        })
-      : '';
+    if (!closing) {
+      return '';
+    }
+    const title = suggestionTitle(closing, this.language);
+    return this.language.text(
+      work.activity === 'watering' ? 'answersSuggestion' : 'moistClosesSuggestion',
+      { title },
+    );
   });
 
   protected readonly saveWatering: SaveWatering = async (input) => {
     const result = await this.flow.recordWatering(input);
     if (result?.ok) {
-      this.dialog.close(true);
+      this.answered();
     }
     return result;
   };
@@ -394,7 +405,7 @@ export class LogWork {
   protected readonly saveReminder: SaveReminder = async (on) => {
     const result = await this.flow.remind(on);
     if (result?.ok) {
-      this.dialog.close(true);
+      this.answered();
     }
     return result;
   };
@@ -424,9 +435,16 @@ export class LogWork {
       }
     });
 
-    // Closes once another tab or window answered the suggestion shown (ADR-0024 exception).
+    // Closes the dialog, which lives outside Angular's signal graph, once another tab or
+    // window answered the suggestion shown after a check. One opened from the banner stays, so
+    // the work entry is never lost; its responses then say it was already answered.
     effect(() => {
-      if (this.step() === 'suggestion' && this.flow.answered() && !this.flow.busy()) {
+      if (
+        this.step() === 'suggestion' &&
+        !this.fromBanner() &&
+        this.flow.answered() &&
+        !this.flow.busy()
+      ) {
         untracked(() => this.dialog.close(this.logged));
       }
     });
@@ -498,6 +516,18 @@ export class LogWork {
     }
     const result = await (response === 'accept' ? this.flow.accept() : this.flow.dismiss());
     if (result?.ok) {
+      this.answered();
+    }
+  }
+
+  /**
+   * After a response: back to the work entry as it was when the suggestion came from the
+   * banner, else the dialog closes, its check saved.
+   */
+  private answered(): void {
+    if (this.fromBanner()) {
+      this.leaveSuggestion();
+    } else {
       this.dialog.close(true);
     }
   }

@@ -86,7 +86,8 @@ export class SuggestionDialog {
     });
     this.dialog.backdropClick().subscribe(() => this.leave());
 
-    // Closes the dialog once another tab or window answered the suggestion (ADR-0024 exception).
+    // Closes the dialog, which lives outside Angular's signal graph, once another tab or window
+    // answered the suggestion.
     effect(() => {
       if (this.flow.answered() && !this.flow.busy()) {
         untracked(() => this.dialog.close());

@@ -273,4 +273,74 @@ describe('SuggestionView', () => {
     );
     expect(Array.from(host().querySelectorAll('button'), text)).toEqual(['', 'Close']);
   });
+
+  it('shows the limits of catalog guidance as recorded: conditions, amounts and context', async () => {
+    const limited: EvidenceItem = {
+      ...item('crop', {
+        en: 'Apply the reported water depth.',
+        fr: 'Apportez la hauteur d’eau indiquée.',
+      }),
+      applicability: { en: 'New plantings', fr: 'Nouvelles plantations' },
+      steps: [
+        {
+          role: 'irrigation',
+          guidance: {
+            en: 'Apply the reported water depth.',
+            fr: 'Apportez la hauteur d’eau indiquée.',
+          },
+          allOfConditions: [
+            { en: 'Light-textured soil', fr: 'Sol de texture légère' },
+            { en: 'Dry spell', fr: 'Période sèche' },
+          ],
+          anyOfConditions: [],
+          observationTrigger: 'Container compost can dry quickly',
+          amounts: [
+            { dimension: 'depth-over-area', unit: '[in_i]', qualifier: 'approximate', value: 1 },
+            { dimension: 'depth-over-area', unit: 'mm', qualifier: 'approximate', value: 25 },
+          ],
+          amountTiming: { kind: 'per-reported-interval', period: { unit: 'wk', value: 1 } },
+          waterAccounting: 'irrigation-only',
+        },
+        {
+          role: 'irrigation',
+          guidance: 'Water regularly.',
+          allOfConditions: [],
+          anyOfConditions: [],
+          amounts: [],
+          interval: { kind: 'every', unit: 'd', minimum: 10, maximum: 14 },
+        },
+      ],
+      context: {
+        growingSystem: 'outdoor',
+        soilOrContainer: 'in_ground',
+        productionSetting: 'commercial-field',
+      },
+    };
+    await render({ evidence: { status: 'evidence', release: 'r1', items: [limited] } });
+
+    const lines = () => Array.from(host().querySelectorAll('.ev--crop .quals > div'), text);
+    expect(lines()).toEqual([
+      'Applies to:New plantings',
+      'When:Light-textured soil · Dry spell',
+      'Trigger:Container compost can dry quickly',
+      'Amount:about 1 in · 25 mm per week (irrigation only)',
+      'How often:every 10–14 days',
+      'Setting:outdoor soil culture',
+      'Source context:Outdoors · In the ground · Commercial field',
+      'Qualification:No locally calibrated dose.',
+    ]);
+
+    TestBed.inject(AppLanguage).select('fr');
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(lines()).toEqual([
+      'S’applique à :Nouvelles plantations',
+      'Quand :Sol de texture légère · Période sèche',
+      'Déclencheur :Container compost can dry quickly',
+      'Quantité :environ 1 in · 25 mm par semaine (irrigation seule)',
+      'Fréquence :tous les 10–14 jours',
+      'Contexte de la source :culture en pleine terre',
+      'Cadre de la source :En plein air · En pleine terre · Culture commerciale',
+      'Réserve :No locally calibrated dose.',
+    ]);
+  });
 });

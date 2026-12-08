@@ -21,6 +21,7 @@ import { PlantingService } from '../../planting/planting-service';
 import { type Space } from '../../space';
 import { SpaceService } from '../../space/space-service';
 import { SuggestionPersistence } from '../../../persistence/features/suggestion-persistence';
+import { TaskPersistence } from '../../../persistence/features/task-persistence';
 import { SuggestionService } from '../../suggestion/suggestion-service';
 import { LogWork, type LogWorkData } from './log-work';
 
@@ -504,6 +505,71 @@ describe('LogWork', () => {
       expect(title()).toBe('Log work');
       expect(forValue()).toBe('Basil');
       expect(summary()).toBe('You are logging Weeding · Basil · Patio container · Today');
+    });
+
+    it('comes back to the work entry after answering a suggestion opened from the banner', async () => {
+      await dryBasil();
+      await open({ kind: 'planting', plantingId: basil.id });
+      await chooseActivity('Weeding');
+      await type('Note (optional)', 'Under the netting');
+
+      await click(button('Show'));
+      await click(button('Add to tasks'));
+
+      expect(title()).toBe('Log work');
+      expect(summary()).toBe('You are logging Weeding · Basil · Patio container · Today');
+      expect(control('Note (optional)').value).toBe('Under the netting');
+      expect(pane().querySelector('.banner')).toBeNull();
+      expect(await TestBed.inject(TaskPersistence).listOpen(garden.id)).toMatchObject([
+        { title: 'Water Basil' },
+      ]);
+      await click(submit());
+      expect(await closed).toBe(true);
+    });
+
+    it('closes after a Dry check that joins a suggestion already added to tasks', async () => {
+      const id = await dryBasil();
+      await TestBed.inject(SuggestionService).accept(
+        garden.id,
+        id,
+        generateUuidV7(),
+        'Water Basil',
+      );
+      await open({ kind: 'planting', plantingId: basil.id });
+      await chooseActivity('Dry');
+      await click(submit());
+
+      expect(await closed).toBe(true);
+      expect(document.querySelector('hortinis-suggestion-view')).toBeNull();
+      expect((await state(id))?.kind).toBe('accepted');
+    });
+
+    it('says the watering answers the suggestion when Moist comes with Watering', async () => {
+      const id = await dryBasil();
+      await open({ kind: 'planting', plantingId: basil.id });
+      await chooseActivity('Watering');
+      await chooseActivity('Moist');
+
+      expect(text(pane().querySelector('.check__note'))).toBe(
+        'This watering answers the suggestion “Water Basil”.',
+      );
+      await click(submit());
+      expect(await closed).toBe(true);
+      expect((await state(id))?.kind).toBe('settled');
+    });
+
+    it('shows a failed read of the suggestion with Try again', async () => {
+      await dryBasil();
+      const persistence = TestBed.inject(SuggestionPersistence);
+      const get = persistence.get.bind(persistence);
+      await open({ kind: 'planting', plantingId: basil.id });
+      const spy = vi.spyOn(persistence, 'get').mockRejectedValue(new Error('Read failed.'));
+
+      await click(button('Show'));
+      expect(alert()).toBe('Could not read this suggestion.');
+      spy.mockImplementation(get);
+      await click(button('Try again'));
+      expect(title()).toBe('Water Basil');
     });
   });
 });

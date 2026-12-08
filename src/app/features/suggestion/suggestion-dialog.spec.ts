@@ -273,4 +273,35 @@ describe('SuggestionDialog', () => {
     await click(button('Close'));
     expect(await closed).toBeUndefined();
   });
+
+  it('keeps the picked reminder day when the live suggestion is read again', async () => {
+    const id = await dry();
+    await open(id);
+    await click(button('Remind me later'));
+    await click(button('In a week'));
+
+    // Another Dry check counts in the same suggestion, so its live read emits again.
+    await dry(yesterday);
+    await stable();
+    expect(button('In a week').getAttribute('aria-pressed')).toBe('true');
+    await click(button('Set reminder'));
+
+    expect(await closed).toBe('remind');
+    expect(await state(id)).toEqual({ kind: 'reminded', on: '2026-06-23' });
+  });
+
+  it('shows a failed read with Try again and Close', async () => {
+    const id = await dry();
+    const persistence = TestBed.inject(SuggestionPersistence);
+    const get = persistence.get.bind(persistence);
+    const spy = vi.spyOn(persistence, 'get').mockRejectedValue(new Error('Read failed.'));
+    await open(id);
+
+    expect(alert()).toBe('Could not read this suggestion.');
+    expect(button('Record watering')).toBeUndefined();
+    spy.mockImplementation(get);
+    await click(button('Try again'));
+    expect(text(pane().querySelector('h2'))).toBe('Water Basil');
+    expect(button('Record watering')).toBeDefined();
+  });
 });

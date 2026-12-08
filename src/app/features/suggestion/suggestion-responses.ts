@@ -81,6 +81,7 @@ export class SuggestionResponses {
     const kind = this.suggestion()?.state.kind;
     return kind !== undefined && kind !== 'open' && kind !== 'reminded';
   });
+  /** The suggestion could not be read; `retryRead` reads it again. */
   readonly failedRead = computed(() => !!this.suggestionResource.error());
 
   private readonly evidenceResource = inject(CatalogEvidenceService).evidence(() => {
@@ -109,6 +110,13 @@ export class SuggestionResponses {
     this.busy.set(null);
     this.failed.set(null);
     this.alert.set(null);
+  }
+
+  /** Reads the suggestion again after a failed read. Live reads are never reloaded otherwise. */
+  retryRead(): void {
+    if (this.suggestionResource.error()) {
+      this.suggestionResource.reload();
+    }
   }
 
   /** Records watering for the suggestion and settles it. */

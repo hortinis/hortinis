@@ -189,3 +189,10 @@
     margin: 8px 0;
   }
 }
+
+.end-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

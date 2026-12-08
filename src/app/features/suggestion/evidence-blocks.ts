@@ -4,13 +4,18 @@ import { AppLanguage, type Language } from '../../localization/app-language';
 import { dateLocale, dayText, nearDay } from '../../utils/day-text.rule';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { Today } from '../../utils/today';
+import { type MessageKey } from '../../localization/messages.en';
 import { type PlantingTargetDetails } from '../activity';
 import { displayName, plantNameText } from '../planting/crop-search.rule';
 import { plantingText } from '../planting/planting-form/planting-model';
 import {
+  type CatalogAmount,
+  type CatalogDuration,
   type CatalogEvidence,
   type CatalogText,
+  type EvidenceContext,
   type EvidenceItem,
+  type GuidanceStep,
   type Observation,
 } from '../suggestion';
 
@@ -19,6 +24,34 @@ interface Shown {
   text: string;
   language?: Language;
 }
+
+/** One limit of a guidance step or fact: a label and its value, shown as recorded. */
+interface Limit {
+  label: MessageKey;
+  value: Shown;
+}
+
+/** The label of each known cultivation context value. */
+const contextLabels: Record<string, MessageKey> = {
+  outdoor: 'contextOutdoor',
+  unheated_shelter: 'contextUnheatedShelter',
+  heated_greenhouse: 'contextHeatedGreenhouse',
+  indoor: 'contextIndoor',
+  indoor_or_undercover: 'contextIndoorOrUndercover',
+  in_ground: 'contextInGround',
+  container: 'contextContainer',
+  raised_bed: 'contextRaisedBed',
+  'home-garden': 'contextHomeGarden',
+  'commercial-field': 'contextCommercialField',
+};
+
+/** How a qualified amount reads; a stated amount reads as it is. */
+const qualifierKeys: Partial<Record<CatalogAmount['qualifier'], MessageKey>> = {
+  approximate: 'amountAbout',
+  'up-to': 'amountUpTo',
+  average: 'amountAverage',
+  'as-printed-inconsistent': 'amountInconsistent',
+};
 
 /**
  * The explanation of a suggestion, its three kinds of evidence kept apart: the gardener's
@@ -98,6 +131,141 @@ export class EvidenceBlocks {
     const date = dayText(first, dateLocale(this.language.language()), this.today());
     return this.language.text('latestOfDry', { count: this.language.number(count), date });
   });
+
+  /**
+   * The limits a step's guidance holds under: its conditions, its trigger, its amount or
+   * frequency, and its stage. Hortinis shows them and evaluates none.
+   */
+  protected stepLimits(step: GuidanceStep): Limit[] {
+    const limits: Limit[] = [];
+    const joined = (texts: CatalogText[]): Shown => {
+      const shown = texts.map((text) => this.shown(text));
+      const language = shown.every(({ language }) => language === shown[0]?.language)
+        ? shown[0]?.language
+        : undefined;
+      return { text: shown.map(({ text }) => text).join(' · '), ...(language ? { language } : {}) };
+    };
+    if (step.allOfConditions.length) {
+      limits.push({ label: 'whenLabel', value: joined(step.allOfConditions) });
+    }
+    if (step.anyOfConditions.length) {
+      limits.push({ label: 'whenAnyLabel', value: joined(step.anyOfConditions) });
+    }
+    if (step.observationTrigger) {
+      limits.push({ label: 'triggerLabel', value: this.shown(step.observationTrigger) });
+    }
+    const amount = this.amountText(step);
+    if (amount) {
+      limits.push({ label: step.amounts.length ? 'amountLabel' : 'howOftenLabel', value: amount });
+    }
+    if (step.stage) {
+      limits.push({ label: 'stageLabel', value: this.shown(step.stage) });
+    }
+    return limits;
+  }
+
+  /** "Outdoors · In the ground · Commercial field", or `''` when the context is unknown. */
+  protected contextText(context: EvidenceContext): string {
+    return [context.growingSystem, context.soilOrContainer, context.productionSetting]
+      .flatMap((value) => {
+        const key = value && contextLabels[value];
+        return key ? [this.language.text(key)] : [];
+      })
+      .join(' · ');
+  }
+
+  /**
+   * "about 1 in · 25 mm per week (irrigation only)": the step's amounts in each unit the
+   * source gives, with their timing, interval and water accounting, as written.
+   */
+  private amountText(step: GuidanceStep): Shown | undefined {
+    const [first] = step.amounts;
+    const parts: string[] = [];
+    let language: Language | undefined;
+    if (first) {
+      const values = step.amounts
+        .map((amount) => {
+          const unit = amount.unit === '[in_i]' ? 'in' : amount.unit;
+          const value = this.range(amount);
+          return value ? `${value} ${unit}` : '';
+        })
+        .filter(Boolean)
+        .join(' · ');
+      const qualifier = qualifierKeys[first.qualifier];
+      let text = qualifier ? this.language.text(qualifier, { amount: values }) : values;
+      if (first.dimension !== 'depth-over-area') {
+        const key =
+          first.dimension === 'volume-per-plant' ? 'amountPerPlant' : 'amountPerContainer';
+        text = this.language.text(key, { amount: text });
+      }
+      const timing = step.amountTiming;
+      if (timing?.kind === 'per-application') {
+        const event = this.shown(timing.event);
+        language = event.language;
+        text = `${text} — ${event.text}`;
+      } else if (timing) {
+        const key = timing.kind === 'period-total' ? 'amountOverPeriod' : 'amountPerPeriod';
+        text = this.language.text(key, { amount: text, period: this.period(timing.period) });
+      }
+      parts.push(text);
+    }
+    const interval = step.interval;
+    if (interval) {
+      parts.push(
+        interval.kind === 'every'
+          ? this.every(interval)
+          : this.language.text('timesPerPeriod', {
+              count: this.range(interval),
+              period: this.language.text(interval.unit === 'd' ? 'periodDay' : 'periodWeek'),
+            }),
+      );
+    }
+    if (first && step.waterAccounting === 'irrigation-only') {
+      parts.push(this.language.text('irrigationOnly'));
+    } else if (first && step.waterAccounting === 'includes-rainfall') {
+      parts.push(this.language.text('rainIncluded'));
+    }
+    return parts.length ? { text: parts.join(' '), ...(language ? { language } : {}) } : undefined;
+  }
+
+  /** "25", "10–14", or `''` when the source gives no figure. */
+  private range({
+    value,
+    minimum,
+    maximum,
+  }: {
+    value?: number;
+    minimum?: number;
+    maximum?: number;
+  }) {
+    const number = (figure: number) => this.language.number(figure);
+    if (value !== undefined) {
+      return number(value);
+    }
+    if (minimum !== undefined && maximum !== undefined) {
+      return `${number(minimum)}–${number(maximum)}`;
+    }
+    const one = minimum ?? maximum;
+    return one === undefined ? '' : number(one);
+  }
+
+  /** "week", "2 weeks", "10–14 days". */
+  private period(duration: CatalogDuration): string {
+    const days = duration.unit === 'd';
+    if (duration.value === 1) {
+      return this.language.text(days ? 'periodDay' : 'periodWeek');
+    }
+    return this.language.text(days ? 'periodDays' : 'periodWeeks', { count: this.range(duration) });
+  }
+
+  /** "every week", "every 10–14 days". */
+  private every(duration: CatalogDuration): string {
+    const days = duration.unit === 'd';
+    if (duration.value === 1) {
+      return this.language.text(days ? 'everyDay' : 'everyWeek');
+    }
+    return this.language.text(days ? 'everyDays' : 'everyWeeks', { count: this.range(duration) });
+  }
 
   protected shown(text: CatalogText): Shown {
     if (typeof text === 'string') {

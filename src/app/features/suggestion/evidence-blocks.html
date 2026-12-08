@@ -48,25 +48,42 @@
         {{ language.text(variety ? 'varietyGuidance' : 'cropGuidance') }}
         <span class="ev__who" [attr.lang]="subject.language">· {{ subject.text }}</span>
       </h4>
+      @if (item.applicability) {
+        @let applicability = shown(item.applicability);
+        <dl class="quals">
+          <div>
+            <dt>{{ language.text('appliesToLabel') }}</dt>
+            <dd [attr.lang]="applicability.language">{{ applicability.text }}</dd>
+          </div>
+        </dl>
+      }
       @for (step of item.steps; track $index) {
         @let guidance = shown(step.guidance);
         <p class="ev__say" [attr.lang]="guidance.language">{{ quoted(guidance.text) }}</p>
+        @let limits = stepLimits(step);
+        @if (limits.length) {
+          <dl class="quals">
+            @for (limit of limits; track limit.label) {
+              <div>
+                <dt>{{ language.text(limit.label) }}</dt>
+                <dd [attr.lang]="limit.value.language">{{ limit.value.text }}</dd>
+              </div>
+            }
+          </dl>
+        }
       }
       <dl class="quals">
-        @for (step of item.steps; track $index) {
-          @if (step.stage) {
-            @let stage = shown(step.stage);
-            <div>
-              <dt>{{ language.text('stageLabel') }}</dt>
-              <dd [attr.lang]="stage.language">{{ stage.text }}</dd>
-            </div>
-          }
-        }
         @if (item.setting) {
           @let setting = shown(item.setting);
           <div>
             <dt>{{ language.text('settingLabel') }}</dt>
             <dd [attr.lang]="setting.language">{{ setting.text }}</dd>
+          </div>
+        }
+        @if (contextText(item.context); as context) {
+          <div>
+            <dt>{{ language.text('sourceContextLabel') }}</dt>
+            <dd>{{ context }}</dd>
           </div>
         }
         @for (qualification of item.qualifications; track $index) {
