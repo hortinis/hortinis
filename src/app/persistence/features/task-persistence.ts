@@ -8,6 +8,7 @@ import {
   toWorkTarget,
 } from './activity-target';
 import { type ActivityRecord } from './activity-record';
+import { afterTaskDeleted, settleByWatering, unsettleByWatering } from './suggestion-links';
 import { type TaskRecord } from './task-record';
 import { dueDateAllowed } from '../../features/task/due-date.rule';
 import { type Task, type TaskInput } from '../../features/task';
@@ -28,6 +29,9 @@ function toTask(record: TaskRecord, target: TargetDetails | undefined): Task {
   }
   if (target) {
     task.target = target;
+  }
+  if (record.suggestionId) {
+    task.suggestionId = record.suggestionId;
   }
   return task;
 }
@@ -102,60 +106,96 @@ export class TaskPersistence {
       if (!dueDateAllowed(input.due, today, existing.due as LocalDate | undefined)) {
         throw new DueDatePast('Due date past.');
       }
-      await task.put(toRecord(id, existing.gardenId, input));
+      const record = toRecord(id, existing.gardenId, input);
+      if (existing.suggestionId) {
+        record.suggestionId = existing.suggestionId;
+      }
+      await task.put(record);
     });
   }
 
+  /** Deletes an open task. A suggestion it was accepted from closes. */
   async delete(id: HortinisUuid): Promise<void> {
-    const { garden, task } = this.database;
-    await this.database.transaction('rw', garden, task, async () => {
+    const { garden, task, suggestion } = this.database;
+    await this.database.transaction('rw', garden, task, suggestion, async () => {
       const existing = await this.openTask(id);
       await requireEnabledGarden(this.database, existing.gardenId);
       await task.delete(id);
+      if (existing.suggestionId) {
+        await afterTaskDeleted(this.database, existing.suggestionId, id);
+      }
     });
   }
 
   /**
    * Completes a task and records its Done entry on the task's target, dated today. A task
-   * that is already done stays as it is, so a repeated command records one entry.
+   * made from a suggestion records a Watering entry instead, which settles the suggestion. A
+   * task that is already done stays as it is, so a repeated command records one entry.
    */
   async complete(gardenId: HortinisUuid, id: HortinisUuid, today: LocalDate): Promise<void> {
-    const { garden, task, activity } = this.database;
-    await this.database.transaction('rw', garden, task, activity, async () => {
-      const existing = await this.gardenTask(gardenId, id);
-      await requireEnabledGarden(this.database, gardenId);
-      if (existing.completedOn) {
-        return;
-      }
-      await task.put({ ...existing, completedOn: today });
-      const entry: ActivityRecord = {
-        id: generateUuidV7(),
-        gardenId,
-        kind: 'task-done',
-        taskId: id,
-        taskTitle: existing.title,
-        date: today,
-      };
-      await activity.add({ ...entry, ...toTargetFields(toWorkTarget(existing)) });
-    });
+    const { garden, planting, task, activity, suggestion } = this.database;
+    await this.database.transaction(
+      'rw',
+      [garden, planting, task, activity, suggestion],
+      async () => {
+        const existing = await this.gardenTask(gardenId, id);
+        await requireEnabledGarden(this.database, gardenId);
+        if (existing.completedOn) {
+          return;
+        }
+        await task.put({ ...existing, completedOn: today });
+        const entry: ActivityRecord = existing.suggestionId
+          ? {
+              id: generateUuidV7(),
+              gardenId,
+              kind: 'watering',
+              taskId: id,
+              taskTitle: existing.title,
+              suggestionId: existing.suggestionId,
+              date: today,
+            }
+          : {
+              id: generateUuidV7(),
+              gardenId,
+              kind: 'task-done',
+              taskId: id,
+              taskTitle: existing.title,
+              date: today,
+            };
+        const record = { ...entry, ...toTargetFields(toWorkTarget(existing)) };
+        await activity.add(record);
+        await settleByWatering(this.database, record);
+      },
+    );
   }
 
-  /** Opens a done task again and removes its Done entry. An open task stays as it is. */
+  /**
+   * Opens a done task again and removes its Done or Watering entry, with what that watering
+   * settled. An open task stays as it is.
+   */
   async reopen(gardenId: HortinisUuid, id: HortinisUuid): Promise<void> {
-    const { garden, task, activity } = this.database;
-    await this.database.transaction('rw', garden, task, activity, async () => {
-      const existing = await this.gardenTask(gardenId, id);
-      await requireEnabledGarden(this.database, gardenId);
-      if (!existing.completedOn) {
-        return;
-      }
-      await task.put(reopened(existing));
-      await activity
-        .where('taskId')
-        .equals(id)
-        .filter(({ kind }) => kind === 'task-done')
-        .delete();
-    });
+    const { garden, planting, task, activity, suggestion } = this.database;
+    await this.database.transaction(
+      'rw',
+      [garden, planting, task, activity, suggestion],
+      async () => {
+        const existing = await this.gardenTask(gardenId, id);
+        await requireEnabledGarden(this.database, gardenId);
+        if (!existing.completedOn) {
+          return;
+        }
+        await task.put(reopened(existing));
+        const entries = await activity
+          .where('taskId')
+          .equals(id)
+          .filter(({ kind }) => kind === 'task-done' || kind === 'watering')
+          .toArray();
+        await activity.bulkDelete(entries.map((entry) => entry.id));
+        for (const entry of entries) {
+          await unsettleByWatering(this.database, entry);
+        }
+      },
+    );
   }
 
   private async gardenTask(gardenId: HortinisUuid, id: HortinisUuid): Promise<TaskRecord> {

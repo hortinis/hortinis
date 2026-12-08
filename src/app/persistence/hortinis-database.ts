@@ -4,6 +4,7 @@ import type { ActivityRecord } from './features/activity-record';
 import type { GardenRecord } from './features/garden-record';
 import type { PlantingRecord } from './features/planting-record';
 import type { SpaceRecord } from './features/space-record';
+import type { DismissalRecord, SuggestionRecord } from './features/suggestion-record';
 import type { TaskRecord } from './features/task-record';
 import type { AppPreferenceRecord, WalkPreferenceRecord } from './features/walk-preference-record';
 import type {
@@ -26,6 +27,8 @@ export class HortinisDatabase extends Dexie {
   readonly planting!: Table<PlantingRecord, string>;
   readonly task!: Table<TaskRecord, string>;
   readonly activity!: Table<ActivityRecord, string>;
+  readonly suggestion!: Table<SuggestionRecord, string>;
+  readonly dismissal!: Table<DismissalRecord, string>;
   readonly walkPreference!: Table<WalkPreferenceRecord, string>;
   readonly appPreference!: Table<AppPreferenceRecord, AppPreferenceRecord['id']>;
   readonly catalogImages!: Table<CatalogImage, [string, string]>;
@@ -42,8 +45,10 @@ export class HortinisDatabase extends Dexie {
       garden: 'id',
       space: 'id, gardenId',
       planting: 'id, gardenId, spaceId',
-      task: 'id, gardenId, plantingId',
-      activity: 'id, gardenId, plantingId, taskId',
+      task: 'id, gardenId, plantingId, suggestionId',
+      activity: 'id, gardenId, plantingId, taskId, suggestionId',
+      suggestion: 'id, gardenId, plantingId',
+      dismissal: 'id, gardenId, plantingId',
       walkPreference: 'gardenId',
       appPreference: 'id',
       catalogRecords: '[snapshotId+id], snapshotId, [snapshotId+kind], [snapshotId+subjectId]',

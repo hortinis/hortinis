@@ -2,6 +2,7 @@ import { inject, Service } from '@angular/core';
 import { HortinisDatabase } from '../hortinis-database';
 import { type PlantingRecord, type PlantNameRecord } from './planting-record';
 import { GardenUnavailable, SpaceUnavailable } from './space-persistence';
+import { removePlantingSuggestions } from './suggestion-links';
 import {
   type GardenPlanting,
   type Planting,
@@ -123,10 +124,11 @@ export class PlantingPersistence {
     });
   }
 
-  /** Removes a planting with its history entries and tasks. */
+  /** Removes a planting with its history entries, tasks, suggestions and dismissals. */
   async remove(id: HortinisUuid): Promise<void> {
-    const { garden, planting, task, activity } = this.database;
-    await this.database.transaction('rw', garden, planting, task, activity, async () => {
+    const { garden, planting, task, activity, suggestion, dismissal } = this.database;
+    const tables = [garden, planting, task, activity, suggestion, dismissal];
+    await this.database.transaction('rw', tables, async () => {
       const existing = await planting.get(id);
       if (!existing) {
         throw new PlantingUnavailable('Planting unavailable.');
@@ -134,6 +136,7 @@ export class PlantingPersistence {
       await this.requireGarden(existing.gardenId);
       await activity.where('plantingId').equals(id).delete();
       await task.where('plantingId').equals(id).delete();
+      await removePlantingSuggestions(this.database, id);
       await planting.delete(id);
     });
   }

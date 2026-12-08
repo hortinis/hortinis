@@ -18,6 +18,128 @@ export interface FixtureOptions {
   badCount?: boolean;
   path?: string;
   yieldSpacingReview?: unknown;
+  /** Adds crops, a growing type and a cultivar with and without watering guidance. */
+  gardenChecks?: boolean;
+}
+
+/**
+ * Records for garden checks: Check crop with bilingual watering guidance from a source named
+ * by its URL, its growing type without guidance, a cultivar of that growing type with guidance
+ * recorded in one language from a source with a real name, and Bare crop without guidance.
+ */
+function gardenCheckRecords() {
+  const common = { status: 'active', evidenceReferenceIds: ['evidence'] };
+  const name = (id: string, subject: string, languageTag: string, value: string) => ({
+    evidenceReferenceIds: ['evidence'],
+    id,
+    subject: { type: 'plant-concept', id: subject },
+    languageTag,
+    value,
+    kind: 'common',
+    preferred: true,
+  });
+  const reference = (id: string, sourceId: string, locator: string) => ({
+    id,
+    locator,
+    sourceRecordKey: {
+      source: { sourceId, sourceManifestId: 'source_manifest', sourceReleaseId: 'release' },
+      recordId: id,
+    },
+    rights: {
+      licenceId: 'licence',
+      decision: 'pending-review',
+      reason: 'Synthetic fixture',
+      reviewId: 'rights_review',
+    },
+  });
+  return {
+    'plant-concept': [
+      { ...common, id: 'check_crop', kind: 'generic' },
+      {
+        ...common,
+        id: 'check_growing_type',
+        kind: 'growing-type',
+        parentPlantConceptId: 'check_crop',
+      },
+      { ...common, id: 'bare_crop', kind: 'generic' },
+    ],
+    cultivar: [
+      {
+        ...common,
+        id: 'check_cultivar',
+        plantConceptId: 'check_growing_type',
+        denomination: 'Check cultivar',
+      },
+    ],
+    'localized-name': [
+      name('name_check_crop', 'check_crop', 'en', 'Check crop'),
+      name('name_check_crop_french', 'check_crop', 'fr', 'Culture de contrôle'),
+      name('name_check_growing_type', 'check_growing_type', 'en', 'Check growing type'),
+      name('name_bare_crop', 'bare_crop', 'en', 'Bare crop'),
+    ],
+    'plant-fact': [
+      {
+        ...common,
+        id: 'check_crop_watering',
+        evidenceReferenceIds: ['check_evidence_url'],
+        subject: { type: 'plant-concept', id: 'check_crop' },
+        predicate: 'watering_guidance',
+        contextId: 'check_context',
+        reviewId: 'content_review',
+        value: {
+          sourceSetting: { en: 'Outdoor soil culture', fr: 'Culture en pleine terre' },
+          qualifications: [{ en: 'No local dose', fr: 'Aucune dose locale' }],
+          steps: [
+            {
+              role: 'irrigation',
+              guidance: { en: 'Keep moisture steady.', fr: 'Gardez une humidité régulière.' },
+              stage: { en: 'Summer growth', fr: 'Croissance estivale' },
+              allOfConditions: [{ en: 'Dry weather', fr: 'Temps sec' }],
+            },
+          ],
+        },
+      },
+      {
+        ...common,
+        id: 'check_cultivar_watering',
+        evidenceReferenceIds: ['check_evidence_named'],
+        subject: { type: 'cultivar', id: 'check_cultivar' },
+        predicate: 'watering_guidance',
+        contextId: 'context',
+        reviewId: 'content_review',
+        value: {
+          steps: [
+            {
+              role: 'irrigation',
+              guidance: 'Keep the seedbed moist until emergence.',
+              stage: 'sowing to emergence',
+            },
+          ],
+        },
+      },
+    ],
+    'cultivation-context': [
+      {
+        id: 'check_context',
+        geographicScope: { type: 'unknown' },
+        growingSystem: 'outdoor',
+        propagation: 'unknown',
+        soilOrContainer: 'in_ground',
+      },
+    ],
+    'evidence-reference': [
+      reference('check_evidence_url', 'check_source_url', 'Watering'),
+      reference('check_evidence_named', 'check_source_named', 'Sowing'),
+    ],
+    source: [
+      { id: 'check_source_url', name: 'Review evidence: https://www.seeds.example/carrot' },
+      {
+        id: 'check_source_named',
+        name: 'Fixture plant database',
+        homepage: 'https://plants.example/',
+      },
+    ],
+  };
 }
 
 export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer> {
@@ -177,6 +299,11 @@ export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer
       },
     ],
   };
+  if (options.gardenChecks) {
+    for (const [kind, records] of Object.entries(gardenCheckRecords())) {
+      chunks[kind as keyof typeof chunks].push(...(records as never[]));
+    }
+  }
   const files = new Map<string, Buffer>();
   const integrity = (path: string, bytes: Buffer) => {
     files.set(path, bytes);
