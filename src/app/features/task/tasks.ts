@@ -447,6 +447,10 @@ export class Tasks {
       return;
     }
     if (this.device.wide()) {
+      // One answer at a time: while one is written, its panel stays, with its failure if any.
+      if (this.flow.busy()) {
+        return;
+      }
       this.selectedId.set(null);
       this.selectedSuggestionId.set(suggestion.id);
       this.flow.open(gardenId, suggestion.id);
@@ -587,6 +591,9 @@ export class Tasks {
   /** Opens a task: Change task in the desktop panel, or in a dialog on a phone. */
   protected async openTask(task: Task): Promise<void> {
     if (this.device.wide()) {
+      if (this.flow.busy()) {
+        return;
+      }
       this.selectedSuggestionId.set(null);
       this.selectedId.set(task.id);
       this.focusTarget.set({ part: 'panel' });

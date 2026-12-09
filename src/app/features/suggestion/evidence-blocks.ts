@@ -45,6 +45,15 @@ const contextLabels: Record<string, MessageKey> = {
   'commercial-field': 'contextCommercialField',
 };
 
+/** How each unit code of the catalog reads; an unknown code is shown as recorded. */
+const unitKeys: Record<string, MessageKey> = {
+  mm: 'unitMm',
+  cm: 'unitCm',
+  '[in_i]': 'unitInch',
+  L: 'unitLitre',
+  mL: 'unitMillilitre',
+};
+
 /** How a qualified amount reads; a stated amount reads as it is. */
 const qualifierKeys: Partial<Record<CatalogAmount['qualifier'], MessageKey>> = {
   approximate: 'amountAbout',
@@ -185,7 +194,8 @@ export class EvidenceBlocks {
     if (first) {
       const values = step.amounts
         .map((amount) => {
-          const unit = amount.unit === '[in_i]' ? 'in' : amount.unit;
+          const key = unitKeys[amount.unit];
+          const unit = key ? this.language.text(key) : amount.unit;
           const value = this.range(amount);
           return value ? `${value} ${unit}` : '';
         })

@@ -1,6 +1,11 @@
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type CatalogEvidence, type EvidenceCopy } from '../suggestion';
-import { catalogChanged, releaseOf } from './why-task.rule';
+import { type PlantName } from '../planting';
+import { catalogChanged, plantingChanged, releaseOf } from './why-task.rule';
+
+const carrot: PlantName = { source: 'catalog', subjectId: 'carrot', release: 'r1', names: {} };
+const touchon: PlantName = { source: 'catalog', subjectId: 'touchon', release: 'r1', names: {} };
+const nantaise: PlantName = { source: 'catalog', subjectId: 'nantaise', release: 'r1', names: {} };
 
 const evidence = (release: string): CatalogEvidence => ({
   status: 'evidence',
@@ -11,6 +16,7 @@ const evidence = (release: string): CatalogEvidence => ({
 function copy(catalog: CatalogEvidence): EvidenceCopy {
   return {
     observation: { check: 'watering', observation: 'dry', date: '2026-06-16' as LocalDate },
+    planting: { crop: carrot, variety: touchon },
     catalog,
     savedOn: '2026-06-16' as LocalDate,
   };
@@ -41,5 +47,28 @@ describe('why this task rules', () => {
     ['a live read still pending', evidence('r1'), undefined, false],
   ] as const)('%s: changed is %s', (_, saved, live, changed) => {
     expect(catalogChanged(copy(saved), live)).toBe(changed);
+  });
+
+  it.each([
+    ['nothing changed', evidence('r1'), { crop: carrot, variety: touchon }, false, false],
+    [
+      'the crop changed',
+      evidence('r1'),
+      { crop: { source: 'own', name: 'Beet' } as const },
+      true,
+      false,
+    ],
+    [
+      'the variety changed in the same release',
+      evidence('r1'),
+      { crop: carrot, variety: nantaise },
+      true,
+      false,
+    ],
+    ['the release changed', evidence('r2'), { crop: carrot, variety: touchon }, false, true],
+  ] as const)('%s', (_, live, current, planting, catalog) => {
+    const saved = copy(evidence('r1'));
+    expect(plantingChanged(saved, current)).toBe(planting);
+    expect(catalogChanged(saved, live)).toBe(catalog);
   });
 });

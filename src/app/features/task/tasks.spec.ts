@@ -909,51 +909,60 @@ describe('Tasks', () => {
       return release;
     }
 
-    it('leaves a task opened meanwhile in the panel when an earlier answer ends', async () => {
+    it('keeps the answered suggestion in the panel while its answer is written', async () => {
       wide.set(true);
       await dry(herbBasil);
+      await dry(tomato);
       await task('Stake tomatoes', '2026-06-16');
       await open();
-      await until(() => suggestionRows().length === 1 && !!row('Stake tomatoes'), 'rows');
-      await click(all('[data-suggestion] .task__open', page())[0]);
+      await until(() => suggestionRows().length === 2 && !!row('Stake tomatoes'), 'rows');
+      const first = all('[data-suggestion] .task__open', page())[0]!;
+      const firstTitle = text(first.querySelector('.task__title'));
+      await click(first);
       await until(() => !!button('Add to tasks', panel()!), 'panel');
 
       const release = holdAccept();
-      await click(button('Add to tasks', panel()!));
+      await click(button('Add to tasks', page().querySelector<HTMLElement>('aside.panel')!));
+      // Another suggestion and a task cannot be opened while the answer is written.
+      await click(all('[data-suggestion] .task__open', page())[1]);
       await click(row('Stake tomatoes')!.querySelector<HTMLElement>('.task__open')!);
-      await until(() => text(page().querySelector('aside.panel h2')) === 'Change task', 'task');
-      release();
-      await until(() => suggestionRows().length === 0, 'answered');
+      expect(text(page().querySelector('.panel--suggestion h2'))).toBe(firstTitle);
 
-      expect(text(page().querySelector('aside.panel h2'))).toBe('Change task');
+      release();
+      await until(() => suggestionRows().length === 1, 'answered');
+      await until(() => text(page().querySelector('aside.panel h2')) === 'Add a task', 'add');
+      expect(await openTitles()).toHaveLength(2);
     });
 
-    it('runs one answer at a time when another suggestion is opened meanwhile', async () => {
+    it('keeps a failed answer’s alert when another row is tapped meanwhile', async () => {
       wide.set(true);
       await dry(herbBasil);
       await dry(tomato);
       await open();
       await until(() => suggestionRows().length === 2, 'rows');
-      await click(all('[data-suggestion] .task__open', page())[0]);
-      await until(() => !!button('Add to tasks', panel()!), 'first');
+      const first = all('[data-suggestion] .task__open', page())[0]!;
+      const firstTitle = text(first.querySelector('.task__title'));
+      await click(first);
+      await until(() => !!button('Add to tasks', panel()!), 'panel');
 
-      const release = holdAccept();
-      await click(button('Add to tasks', panel()!));
-      const second = all('[data-suggestion] .task__open', page())[1]!;
-      const secondTitle = text(second.querySelector('.task__title'));
-      await click(second);
-      await until(() => text(page().querySelector('.panel--suggestion h2')) === secondTitle, 'B');
-      // The first answer is still written: the second suggestion's answers wait.
-      button('Adding…', panel()!)?.click();
-      await stable();
-      expect(await openTitles()).toEqual([]);
+      let fail!: () => void;
+      const held = new Promise<void>((resolve) => (fail = resolve));
+      vi.spyOn(TestBed.inject(SuggestionService), 'accept').mockImplementationOnce(async () => {
+        await held;
+        throw new Error('Write failed.');
+      });
+      await click(button('Add to tasks', page().querySelector<HTMLElement>('aside.panel')!));
+      await click(all('[data-suggestion] .task__open', page())[1]);
+      fail();
 
-      release();
-      await until(() => !!button('Add to tasks', panel()!), 'free');
-      expect(await openTitles()).toHaveLength(1);
-      await click(button('Add to tasks', panel()!));
-      await until(() => suggestionRows().length === 0, 'both answered');
-      expect(await openTitles()).toHaveLength(2);
+      const aside = () => page().querySelector<HTMLElement>('aside.panel')!;
+      await until(
+        () =>
+          text(aside().querySelector('[role="alert"]')) ===
+          'Could not save your answer. Nothing was changed.',
+        'alert',
+      );
+      expect(text(aside().querySelector('h2'))).toBe(firstTitle);
     });
 
     it('keeps a half-typed task when an answer elsewhere is undone', async () => {
@@ -979,6 +988,38 @@ describe('Tasks', () => {
 
       expect(text(page().querySelector('aside.panel h2'))).toBe('Add a task');
       expect(title().value).toBe('Net the brassicas');
+    });
+
+    it('explains a task with the plant it was saved for after the planting changed', async () => {
+      const id = await dry(tomato);
+      await TestBed.inject(SuggestionService).accept(
+        garden.id,
+        id,
+        generateUuidV7(),
+        'Water Tomato',
+      );
+      const changed = await TestBed.inject(PlantingService).change(tomato.id, {
+        spaceId: patio.id,
+        crop: { source: 'own', name: 'Tomato' },
+        variety: { source: 'own', name: 'Gardener’s Delight' },
+        start: 'sown',
+        date: '2026-05-12' as LocalDate,
+      });
+      if (!changed.ok) throw new Error(changed.failure);
+      await open();
+
+      await until(() => !!row('Water Tomato'), 'task row');
+      await click(row('Water Tomato')!.querySelector<HTMLElement>('.task__open')!);
+      const why = () => form().querySelector<HTMLElement>('mat-expansion-panel-header');
+      await until(() => text(why()) === 'Why this task', 'why');
+      await click(why()!);
+
+      expect(all('hortinis-why-task .note--changed', form()).map(text)).toEqual([
+        'The planting’s crop or variety has changed since. This is the guidance saved for Tomato · Sun Gold.',
+      ]);
+      expect(text(form().querySelector('.ev--observation .ev__meta'))).toBe(
+        'Today, 16 June · Tomato · Sun Gold',
+      );
     });
 
     it('shows suggestions in French', async () => {

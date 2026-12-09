@@ -376,6 +376,11 @@ export const english = {
   amountPerContainer: '{amount} per container',
   amountPerPeriod: '{amount} per {period}',
   amountOverPeriod: '{amount} in total over {period}',
+  unitMm: 'mm',
+  unitCm: 'cm',
+  unitInch: 'in',
+  unitLitre: 'L',
+  unitMillilitre: 'mL',
   periodDay: 'day',
   periodWeek: 'week',
   periodDays: '{count} days',
@@ -453,6 +458,8 @@ export const english = {
   savedWithTaskNoCatalog: 'Saved with the task on {date}.',
   catalogChanged:
     'The installed catalog has changed since. This is the guidance as it was when you added the task.',
+  plantingChanged:
+    'The planting’s crop or variety has changed since. This is the guidance saved for {name}.',
   checkedDry: 'Checked soil near the roots: Dry',
   checkedMoist: 'Checked soil near the roots: Moist',
   afterDryCheck: 'After the dry-soil check',

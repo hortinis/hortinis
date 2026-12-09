@@ -336,7 +336,7 @@ describe('SuggestionView', () => {
       'S’applique à :Nouvelles plantations',
       'Quand :Sol de texture légère · Période sèche',
       'Déclencheur :Container compost can dry quickly',
-      'Quantité :environ 1 in · 25 mm par semaine (irrigation seule)',
+      'Quantité :environ 1 po · 25 mm par semaine (irrigation seule)',
       'Fréquence :tous les 10–14 jours',
       'Contexte de la source :culture en pleine terre',
       'Cadre de la source :En plein air · En pleine terre · Culture commerciale',

@@ -393,6 +393,11 @@ export const french: Record<MessageKey, string> = {
   amountPerContainer: '{amount} par contenant',
   amountPerPeriod: '{amount} par {period}',
   amountOverPeriod: '{amount} au total sur {period}',
+  unitMm: 'mm',
+  unitCm: 'cm',
+  unitInch: 'po',
+  unitLitre: 'L',
+  unitMillilitre: 'mL',
   periodDay: 'jour',
   periodWeek: 'semaine',
   periodDays: '{count} jours',
@@ -472,6 +477,8 @@ export const french: Record<MessageKey, string> = {
   savedWithTaskNoCatalog: 'Enregistré avec la tâche le {date}.',
   catalogChanged:
     'Le catalogue installé a changé depuis. Voici les conseils tels qu’ils étaient quand vous avez ajouté la tâche.',
+  plantingChanged:
+    'La culture ou la variété de cette plantation a changé depuis. Voici les conseils enregistrés pour {name}.',
   checkedDry: 'Sol près des racines vérifié : sec',
   checkedMoist: 'Sol près des racines vérifié : humide',
   afterDryCheck: 'Après l’observation « sol sec »',

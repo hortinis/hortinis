@@ -1,5 +1,5 @@
 import { type CheckKind, type PlantingTargetDetails, type SoilObservation } from './activity';
-import { type CatalogNames } from './planting';
+import { type CatalogNames, type PlantName } from './planting';
 import { type LocalDate } from '../utils/local-date.rule';
 import { type HortinisUuid } from '../utils/uuid-v7';
 
@@ -106,6 +106,8 @@ export type CatalogEvidence =
 /** The explanation saved with a response, readable after any catalog change. */
 export interface EvidenceCopy {
   observation: Observation;
+  /** The crop and variety the evidence was read for, as the planting named them then. */
+  planting: { crop: PlantName; variety?: PlantName };
   catalog: CatalogEvidence;
   savedOn: LocalDate;
 }

@@ -1,14 +1,21 @@
+@let shown = why();
 <p class="note">
   <mat-icon svgIcon="hortinis:info" />
   {{ savedNote() }}
 </p>
-@if (changed()) {
+@if (shown.plantingChanged) {
+  <p class="note note--changed">
+    <mat-icon svgIcon="hortinis:info" />
+    {{ plantingNote() }}
+  </p>
+}
+@if (shown.catalogChanged) {
   <p class="note note--changed">
     <mat-icon svgIcon="hortinis:info" />
     {{ language.text('catalogChanged') }}
   </p>
 }
 <hortinis-evidence-blocks
-  [observation]="copy().observation"
-  [target]="target()"
-  [catalog]="copy().catalog" />
+  [observation]="shown.copy.observation"
+  [target]="shown.target"
+  [catalog]="shown.copy.catalog" />

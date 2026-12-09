@@ -37,6 +37,7 @@ describe('SuggestionPersistence', () => {
 
   const evidence: EvidenceCopy = {
     observation: { check: 'watering', observation: 'dry', date: today },
+    planting: { crop: { source: 'own', name: 'Carrot' } },
     catalog: { status: 'own-crop' },
     savedOn: today,
   };

@@ -295,6 +295,10 @@ export class SuggestionService {
     }
     const evidence: EvidenceCopy = {
       observation: { check: suggestion.check, observation: 'dry', date: suggestion.observedOn },
+      planting: {
+        crop: suggestion.target.crop,
+        ...(suggestion.target.variety ? { variety: suggestion.target.variety } : {}),
+      },
       catalog: await this.evidence.read(suggestion.target),
       savedOn: this.clock.today(),
     };
