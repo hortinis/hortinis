@@ -1060,6 +1060,25 @@ describe('Walk', () => {
         );
       });
 
+      it('moves focus to the planting row after answering from its mark', async () => {
+        wide.set(true);
+        const basil = await plant(patio, 'Basil');
+        await dry(basil);
+
+        await visit(patio);
+        await until(() => !!labelled('Suggestion: Water Basil'), 'mark button');
+        labelled('Suggestion: Water Basil').focus();
+        labelled('Suggestion: Water Basil').click();
+        await until(() => !!body().querySelector('hortinis-suggestion-dialog button'), 'dialog');
+        Array.from(body().querySelectorAll<HTMLButtonElement>('hortinis-suggestion-dialog button'))
+          .find((element) => element.textContent?.trim() === 'Add to tasks')!
+          .click();
+
+        await until(() => !body().querySelector('hortinis-suggestion-dialog'), 'closed');
+        await until(() => document.activeElement === labelled('Log work for Basil'), 'row focus');
+        expect(document.activeElement).not.toBe(document.body);
+      });
+
       it('shows a task made from a suggestion with its bulb, and Mark done records Watering', async () => {
         const basil = await plant(patio, 'Basil');
         const id = await dry(basil);

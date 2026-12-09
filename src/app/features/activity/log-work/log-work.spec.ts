@@ -571,5 +571,17 @@ describe('LogWork', () => {
       await click(button('Try again'));
       expect(title()).toBe('Water Basil');
     });
+
+    it('continues to the suggestion when its read after a saved Dry check fails', async () => {
+      const service = TestBed.inject(SuggestionService);
+      vi.spyOn(service, 'get').mockRejectedValueOnce(new Error('Read failed.'));
+      await open({ kind: 'planting', plantingId: basil.id });
+      await chooseActivity('Dry');
+      await click(submit());
+
+      expect(alert()).not.toBe('Could not save this work. Your entries are kept.');
+      expect(title()).toBe('Water Basil');
+      expect(await activities()).toMatchObject([{ work: { kind: 'check', observation: 'dry' } }]);
+    });
   });
 });

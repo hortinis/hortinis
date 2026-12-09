@@ -450,9 +450,8 @@ export class Tasks {
       this.focusTarget.set({ part: 'panel' });
       return;
     }
-    const response = await this.suggestionDialogs.open(gardenId, suggestion.id);
-    if (response) {
-      // The row is gone once answered; focus goes back to the page heading.
+    // Answered here or in another tab, the row is gone: focus goes back to the page heading.
+    if (await this.suggestionDialogs.open(gardenId, suggestion.id)) {
       this.focusTarget.set({ part: 'heading' });
     }
   }

@@ -23,8 +23,11 @@ export interface SuggestionDialogData {
   readonly changeDate?: boolean;
 }
 
-/** The response written, or `undefined` when the dialog closed without one. */
-export type SuggestionDialogResult = SuggestionResponse | undefined;
+/**
+ * The response written, `answered` when another tab or window answered the suggestion
+ * meanwhile, or `undefined` when the dialog closed without an answer.
+ */
+export type SuggestionDialogResult = SuggestionResponse | 'answered' | undefined;
 
 /** The width of the suggestion on a larger screen, with its responses beside the evidence. */
 const suggestionDialogWidth = '860px';
@@ -90,7 +93,7 @@ export class SuggestionDialog {
     // answered the suggestion.
     effect(() => {
       if (this.flow.answered() && !this.flow.busy()) {
-        untracked(() => this.dialog.close());
+        untracked(() => this.dialog.close('answered'));
       }
     });
   }

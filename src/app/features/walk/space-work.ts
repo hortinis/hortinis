@@ -89,6 +89,8 @@ export class SpaceWork {
   private readonly leavingTaskId = signal<HortinisUuid | null>(null);
   /** A task whose checkbox takes focus once its row is back. */
   private readonly focusTaskId = signal<HortinisUuid | null>(null);
+  /** A planting whose row takes focus once the walk shows it. */
+  private readonly focusPlantingId = signal<HortinisUuid | null>(null);
 
   protected readonly empty = computed(() => this.plantings()?.length === 0);
 
@@ -128,6 +130,22 @@ export class SpaceWork {
       }
     });
     afterRenderEffect(() => {
+      const id = this.focusPlantingId();
+      const plantings = this.plantings();
+      if (!id || !plantings) {
+        return;
+      }
+      this.focusPlantingId.set(null);
+      const row = this.host.nativeElement.querySelector(`[data-planting="${id}"]`);
+      // The row's first button: Log work on a phone and on a larger screen alike.
+      const button = row?.querySelector<HTMLElement>('.planting__main, button[matButton]');
+      if (button) {
+        button.focus();
+      } else {
+        this.focusPlantings();
+      }
+    });
+    afterRenderEffect(() => {
       const taskId = this.focusTaskId();
       const checkbox = this.checkboxes().find(({ value }) => value === taskId);
       if (taskId && checkbox) {
@@ -135,6 +153,14 @@ export class SpaceWork {
         checkbox.focus();
       }
     });
+  }
+
+  /**
+   * Moves focus to a planting's row, for example after its suggestion was answered and its
+   * mark is gone; to Plantings when the row is gone too.
+   */
+  focusPlanting(id: HortinisUuid): void {
+    this.focusPlantingId.set(id);
   }
 
   /**

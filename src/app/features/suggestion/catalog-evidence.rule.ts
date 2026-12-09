@@ -46,6 +46,31 @@ export function evidenceSubjects(crop: PlantName, variety?: PlantName): Evidence
   return subjects;
 }
 
+/** Whether two plant names name the same catalog subject, or the same own name. */
+function samePlant(a: PlantName | undefined, b: PlantName | undefined): boolean {
+  if (!a || !b) {
+    return a === b;
+  }
+  if (a.source === 'own') {
+    return b.source === 'own' && a.name === b.name;
+  }
+  return b.source === 'catalog' && a.subjectId === b.subjectId && a.release === b.release;
+}
+
+/**
+ * Whether two plantings read the same evidence: the same crop and variety. A live read of a
+ * planting emits a new object after unrelated writes; this keeps its evidence from reloading.
+ */
+export function sameEvidencePlanting(
+  a: { crop: PlantName; variety?: PlantName } | undefined,
+  b: { crop: PlantName; variety?: PlantName } | undefined,
+): boolean {
+  if (!a || !b) {
+    return a === b;
+  }
+  return samePlant(a.crop, b.crop) && samePlant(a.variety, b.variety);
+}
+
 /** The crop above a growing type, from its `parentPlantConceptId`. */
 export function broaderCropId(crop: CatalogRecord): string | undefined {
   const parent = crop['parentPlantConceptId'];

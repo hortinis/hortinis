@@ -175,9 +175,8 @@
           }
         </div>
 
-        @if (
-          wide && panelSuggestionId() && (flow.suggestion() || flow.gone() || flow.failedRead())
-        ) {
+        <!-- The suggestion panel stays while the next suggestion is read, so Add a task never flashes. -->
+        @if (wide && panelSuggestionId()) {
           @let suggestion = flow.suggestion();
           <aside
             class="card panel panel--suggestion"
@@ -198,6 +197,9 @@
                 [save]="saveReminder"
                 [alert]="flow.alert()"
                 (back)="showSuggestionView()" />
+            } @else if (!suggestion && !flow.gone() && !flow.failedRead()) {
+              <div class="skeleton skeleton--field" aria-hidden="true"></div>
+              <div class="skeleton skeleton--field" aria-hidden="true"></div>
             } @else {
               <hortinis-suggestion-view
                 layout="panel"

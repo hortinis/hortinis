@@ -63,6 +63,7 @@ import {
 } from '../../suggestion/suggestion-responses';
 import { type SuggestionFailure, SuggestionService } from '../../suggestion/suggestion-service';
 import { SuggestionView } from '../../suggestion/suggestion-view';
+import { closesOnMoist } from '../../suggestion/suggestions.rule';
 import { type ActivityFailure, ActivityService } from '../activity-service';
 import { parseLitres } from '../litres.rule';
 
@@ -250,14 +251,12 @@ export class LogWork {
               return this.saveFailure(result.failure, fields);
             }
             this.logged = true;
-            // A Dry check can join a suggestion already added to tasks: nothing to answer then.
-            const joined =
-              result.value && check.observation === 'dry'
-                ? await this.suggestions.get(this.data.space.gardenId, result.value)
-                : undefined;
-            if (joined && (joined.state.kind === 'open' || joined.state.kind === 'reminded')) {
-              this.showSuggestion(joined.id, check.date);
-              return undefined;
+            if (result.value && check.observation === 'dry') {
+              const next = await this.afterDry(result.value);
+              if (next === 'show') {
+                this.showSuggestion(result.value, check.date);
+                return undefined;
+              }
             }
             if (closing) {
               this.message('moistSaved', { title: suggestionTitle(closing, this.language) });
@@ -612,7 +611,29 @@ export class LogWork {
    */
   private closedByMoist(): Suggestion | undefined {
     const suggestion = this.plantingSuggestions().unanswered;
-    return suggestion && this.model().date >= suggestion.observedOn ? suggestion : undefined;
+    return suggestion &&
+      closesOnMoist(
+        { state: suggestion.state, observedOn: suggestion.observedOn },
+        this.model().date,
+      )
+      ? suggestion
+      : undefined;
+  }
+
+  /**
+   * What follows a saved Dry check: its suggestion, unless the check joined one already added
+   * to tasks. The check is saved either way, so a failed read still shows the suggestion step,
+   * which says the read failed and offers Try again.
+   */
+  private async afterDry(suggestionId: string): Promise<'show' | 'close'> {
+    try {
+      const joined = await this.suggestions.get(this.data.space.gardenId, suggestionId);
+      return joined && (joined.state.kind === 'open' || joined.state.kind === 'reminded')
+        ? 'show'
+        : 'close';
+    } catch {
+      return 'show';
+    }
   }
 
   /** The check to record, when one is answered for a planting. */

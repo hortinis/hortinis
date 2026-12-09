@@ -855,6 +855,47 @@ describe('Tasks', () => {
       await until(() => text(panel()?.querySelector('h2')) === 'Water Basil', 'read again');
     });
 
+    it('moves focus to the heading when another tab answers the open suggestion', async () => {
+      const id = await dry(herbBasil);
+      await open();
+      await until(() => suggestionRows().length === 1, 'row');
+
+      await click(all('[data-suggestion] .task__open', page())[0]);
+      await until(() => text(dialog()?.querySelector('h2')) === 'Water Basil', 'dialog');
+      await TestBed.inject(SuggestionService).dismiss(garden.id, id);
+
+      await until(() => !dialog(), 'closed');
+      await until(
+        () => document.activeElement === page().querySelector('h1'),
+        'focus on the heading',
+      );
+    });
+
+    it('keeps the suggestion panel while switching to another suggestion', async () => {
+      wide.set(true);
+      await dry(herbBasil);
+      await dry(tomato);
+      await open();
+      await until(() => suggestionRows().length === 2, 'rows');
+      await click(all('[data-suggestion] .task__open', page())[0]);
+      await until(() => !!page().querySelector('.panel--suggestion h2'), 'first');
+
+      const headings: string[] = [];
+      const observer = new MutationObserver(() =>
+        headings.push(text(page().querySelector('aside.panel h2'))),
+      );
+      observer.observe(page(), { childList: true, subtree: true, characterData: true });
+      const second = all('[data-suggestion] .task__open', page())[1]!;
+      const secondTitle = text(second.querySelector('.task__title'));
+      await click(second);
+      await until(
+        () => text(page().querySelector('.panel--suggestion h2')) === secondTitle,
+        'second',
+      );
+      observer.disconnect();
+      expect(headings).not.toContain('Add a task');
+    });
+
     it('shows suggestions in French', async () => {
       TestBed.inject(AppLanguage).select('fr');
       await dry(herbBasil);

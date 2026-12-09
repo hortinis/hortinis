@@ -2,6 +2,7 @@ import {
   broaderCropId,
   type CatalogRecord,
   evidenceSubjects,
+  sameEvidencePlanting,
   sourceLabel,
   type SubjectRecords,
   subjectNames,
@@ -313,5 +314,35 @@ describe('catalog evidence rules', () => {
     expect(item?.setting).toBe('home garden, Utah, USA');
     expect(item?.qualifications[0]).toBe('Source publication date unknown');
     expect(item?.steps[0]).toMatchObject({ guidance: 'Keep soil evenly moist.', stage: 'all' });
+  });
+
+  describe('sameEvidencePlanting', () => {
+    const crop = (subjectId: string, release = 'r1') =>
+      ({ source: 'catalog', subjectId, release, names: { en: subjectId } }) as const;
+    const own = (name: string) => ({ source: 'own', name }) as const;
+
+    it.each([
+      ['the same crop in new objects', { crop: crop('carrot') }, { crop: crop('carrot') }, true],
+      ['another crop', { crop: crop('carrot') }, { crop: crop('beet') }, false],
+      [
+        'a variety added',
+        { crop: crop('carrot') },
+        { crop: crop('carrot'), variety: crop('touchon') },
+        false,
+      ],
+      [
+        'the same variety',
+        { crop: crop('carrot'), variety: crop('touchon') },
+        { crop: crop('carrot'), variety: crop('touchon') },
+        true,
+      ],
+      ['another release', { crop: crop('carrot') }, { crop: crop('carrot', 'r2') }, false],
+      ['the same own name', { crop: own('Basil') }, { crop: own('Basil') }, true],
+      ['an own name and a catalog crop', { crop: own('carrot') }, { crop: crop('carrot') }, false],
+      ['no planting on either side', undefined, undefined, true],
+      ['no planting on one side', { crop: crop('carrot') }, undefined, false],
+    ] as const)('%s: %s', (_, a, b, same) => {
+      expect(sameEvidencePlanting(a, b)).toBe(same);
+    });
   });
 });

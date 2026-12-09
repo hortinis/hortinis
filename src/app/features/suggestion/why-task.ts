@@ -6,24 +6,13 @@ import { Today } from '../../utils/today';
 import { type PlantingTargetDetails } from '../activity';
 import { type CatalogEvidence, type EvidenceCopy, type Suggestion } from '../suggestion';
 import { EvidenceBlocks } from './evidence-blocks';
+import { catalogChanged, releaseOf } from './why-task.rule';
 
 /** What Why this task shows for a task made from a suggestion. */
 export interface TaskWhy {
   copy: EvidenceCopy;
   target: PlantingTargetDetails;
   changed: boolean;
-}
-
-/** The release a catalog side was read from, or `undefined` without a catalog reading. */
-function releaseOf(catalog: CatalogEvidence): string | undefined {
-  return catalog.status === 'evidence' || catalog.status === 'no-guidance'
-    ? catalog.release
-    : undefined;
-}
-
-/** Whether the installed catalog differs from the one an evidence copy was saved from. */
-function catalogChanged(copy: EvidenceCopy, live: CatalogEvidence | undefined): boolean {
-  return live !== undefined && releaseOf(live) !== releaseOf(copy.catalog);
 }
 
 /** Why this task from the live suggestion of a task and the live catalog evidence. */

@@ -385,11 +385,14 @@ export class Walk {
     }
   }
 
-  /** The suggestion mark of a planting on a larger screen opens the suggestion. */
+  /**
+   * The suggestion mark of a planting on a larger screen opens the suggestion. Once it is
+   * answered, here or in another tab, its mark is gone, so focus goes to the planting's row.
+   */
   protected async openSuggestion(suggestion: Suggestion): Promise<void> {
     const gardenId = this.gardenId();
-    if (gardenId) {
-      await this.suggestionDialogs.open(gardenId, suggestion.id);
+    if (gardenId && (await this.suggestionDialogs.open(gardenId, suggestion.id))) {
+      this.spaceWork()?.focusPlanting(suggestion.plantingId);
     }
   }
 

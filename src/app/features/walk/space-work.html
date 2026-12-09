@@ -89,7 +89,7 @@
       @for (planting of plantings; track planting.id) {
         @let name = plantingName(planting);
         @let plantingMarks = marks().get(planting.id) ?? [];
-        <li class="planting">
+        <li class="planting" [attr.data-planting]="planting.id">
           @if (wide) {
             <div class="planting__text">
               <span class="planting__name">{{ name }}</span>
