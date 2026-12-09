@@ -10,8 +10,9 @@ export function releaseOf(catalog: CatalogEvidence): string | undefined {
 }
 
 /**
- * Whether the installed catalog differs from the one an evidence copy was saved from. While
- * the live catalog is still read, nothing has changed yet.
+ * Whether the installed catalog differs from the one an evidence copy was saved from. `live`
+ * is read for the copy's own crop and variety, so a planting change alone is no catalog
+ * change. While the live catalog is still read, nothing has changed yet.
  */
 export function catalogChanged(copy: EvidenceCopy, live: CatalogEvidence | undefined): boolean {
   return live !== undefined && releaseOf(live) !== releaseOf(copy.catalog);

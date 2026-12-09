@@ -28,6 +28,8 @@ import { SpaceService } from '../space/space-service';
 import { type Task } from '../task';
 import { SuggestionPersistence } from '../../persistence/features/suggestion-persistence';
 import { SuggestionService } from '../suggestion/suggestion-service';
+import { previewFixture } from '../../../../test/catalog-preview-fixture';
+import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
 import { DueDateField } from './due-date-field';
 import { TaskService } from './task-service';
 
@@ -1020,6 +1022,91 @@ describe('Tasks', () => {
       expect(text(form().querySelector('.ev--observation .ev__meta'))).toBe(
         'Today, 16 June · Tomato · Sun Gold',
       );
+    });
+
+    describe('why this task notes', () => {
+      const checkCrop = {
+        source: 'catalog',
+        subjectId: 'check_crop',
+        release: '1.0.0',
+        names: { en: 'Check crop' },
+      } as const;
+
+      function install(version: string): Promise<void> {
+        return TestBed.inject(CatalogPreviewService).import(
+          [...previewFixture({ version, gardenChecks: true })].map(([name, bytes]) => ({
+            name,
+            size: bytes.length,
+            arrayBuffer: () => Promise.resolve(Uint8Array.from(bytes).buffer),
+          })),
+          new AbortController().signal,
+        );
+      }
+
+      /** Adds "Water …" to tasks for the planting, then gives it `crop`. */
+      async function acceptThenChange(planting: Planting, crop: Planting['crop']): Promise<void> {
+        const id = await dry(planting);
+        await TestBed.inject(SuggestionService).accept(garden.id, id, generateUuidV7(), 'Water it');
+        const changed = await TestBed.inject(PlantingService).change(planting.id, {
+          spaceId: planting.spaceId,
+          crop,
+          start: 'sown',
+          date: '2026-05-12' as LocalDate,
+        });
+        if (!changed.ok) throw new Error(changed.failure);
+      }
+
+      async function notes(): Promise<string[]> {
+        await open();
+        await until(() => !!row('Water it'), 'task row');
+        await click(row('Water it')!.querySelector<HTMLElement>('.task__open')!);
+        const why = () => form().querySelector<HTMLElement>('mat-expansion-panel-header');
+        await until(() => text(why()) === 'Why this task', 'why');
+        await click(why()!);
+        await stable();
+        return all('hortinis-why-task .note--changed', form()).map(text);
+      }
+
+      const plantingNote = (name: string) =>
+        `The planting’s crop or variety has changed since. This is the guidance saved for ${name}.`;
+      const catalogNote =
+        'The installed catalog has changed since. This is the guidance as it was when you added the task.';
+
+      beforeEach(() => install('1.0.0'));
+
+      it('shows only the planting note after a catalog crop became an own name', async () => {
+        const planting = await plant(patio, 'Placeholder');
+        await TestBed.inject(PlantingService).change(planting.id, {
+          spaceId: patio.id,
+          crop: checkCrop,
+          start: 'sown',
+          date: '2026-05-12' as LocalDate,
+        });
+        await acceptThenChange(planting, { source: 'own', name: 'Beet' });
+
+        expect(await notes()).toEqual([plantingNote('Check crop')]);
+      });
+
+      it('shows only the planting note after an own name became a catalog crop', async () => {
+        await acceptThenChange(herbBasil, checkCrop);
+
+        expect(await notes()).toEqual([plantingNote('Basil')]);
+      });
+
+      it('shows only the catalog note after a new release', async () => {
+        const planting = await plant(patio, 'Placeholder');
+        await TestBed.inject(PlantingService).change(planting.id, {
+          spaceId: patio.id,
+          crop: checkCrop,
+          start: 'sown',
+          date: '2026-05-12' as LocalDate,
+        });
+        const id = await dry(planting);
+        await TestBed.inject(SuggestionService).accept(garden.id, id, generateUuidV7(), 'Water it');
+        await install('2.0.0');
+
+        expect(await notes()).toEqual([catalogNote]);
+      });
     });
 
     it('shows suggestions in French', async () => {

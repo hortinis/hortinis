@@ -223,9 +223,10 @@ export class Tasks {
     () => this.gardenId(),
     () => this.selected()?.id,
   );
+  // Read for the plant the copy was saved for, so only a catalog change differs from it.
   private readonly selectedTaskEvidence = inject(CatalogEvidenceService).evidence(() =>
     this.selectedTaskSuggestion.hasValue()
-      ? this.selectedTaskSuggestion.value()?.target
+      ? this.selectedTaskSuggestion.value()?.evidence?.planting
       : undefined,
   );
   /** Why this task, for the selected task when it was made from a suggestion. */

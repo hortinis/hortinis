@@ -633,5 +633,18 @@ describe('LogWork', () => {
       await click(button('Cancel'));
       expect(await closed).toBe(true);
     });
+
+    it('moves focus to the alert when a check save fails unexpectedly', async () => {
+      vi.spyOn(TestBed.inject(SuggestionService), 'recordCheck').mockResolvedValueOnce({
+        ok: false,
+        failure: 'suggestion-unavailable',
+      });
+      await open({ kind: 'planting', plantingId: basil.id });
+      await chooseActivity('Dry');
+      await click(submit());
+
+      expect(alert()).toBe('Could not save this work. Your entries are kept.');
+      expect(document.activeElement).toBe(pane().querySelector('[role="alert"]'));
+    });
   });
 });

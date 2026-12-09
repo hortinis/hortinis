@@ -680,6 +680,7 @@ export class LogWork {
         return undefined;
       default:
         this.failed.set(true);
+        afterNextRender(() => this.alert()?.nativeElement.focus(), { injector: this.injector });
         return undefined;
     }
   }

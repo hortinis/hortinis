@@ -192,22 +192,11 @@ export class EvidenceBlocks {
     const parts: string[] = [];
     let language: Language | undefined;
     if (first) {
-      const values = step.amounts
-        .map((amount) => {
-          const key = unitKeys[amount.unit];
-          const unit = key ? this.language.text(key) : amount.unit;
-          const value = this.range(amount);
-          return value ? `${value} ${unit}` : '';
-        })
+      // Each amount reads with its own qualifier and dimension: "about 25 mm · 2 L per plant".
+      let text = step.amounts
+        .map((amount) => this.amount(amount))
         .filter(Boolean)
         .join(' · ');
-      const qualifier = qualifierKeys[first.qualifier];
-      let text = qualifier ? this.language.text(qualifier, { amount: values }) : values;
-      if (first.dimension !== 'depth-over-area') {
-        const key =
-          first.dimension === 'volume-per-plant' ? 'amountPerPlant' : 'amountPerContainer';
-        text = this.language.text(key, { amount: text });
-      }
       const timing = step.amountTiming;
       if (timing?.kind === 'per-application') {
         const event = this.shown(timing.event);
@@ -236,6 +225,25 @@ export class EvidenceBlocks {
       parts.push(this.language.text('rainIncluded'));
     }
     return parts.length ? { text: parts.join(' '), ...(language ? { language } : {}) } : undefined;
+  }
+
+  /** "about 25 mm", "2 L per plant", or `''` when the source gives no figure. */
+  private amount(amount: CatalogAmount): string {
+    const value = this.range(amount);
+    if (!value) {
+      return '';
+    }
+    const key = unitKeys[amount.unit];
+    let text = `${value} ${key ? this.language.text(key) : amount.unit}`;
+    const qualifier = qualifierKeys[amount.qualifier];
+    if (qualifier) {
+      text = this.language.text(qualifier, { amount: text });
+    }
+    if (amount.dimension !== 'depth-over-area') {
+      const per = amount.dimension === 'volume-per-plant' ? 'amountPerPlant' : 'amountPerContainer';
+      text = this.language.text(per, { amount: text });
+    }
+    return text;
   }
 
   /** "25", "10–14", or `''` when the source gives no figure. */

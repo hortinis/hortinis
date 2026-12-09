@@ -42,8 +42,9 @@ export class TaskDialog {
     () => this.data.task?.gardenId,
     () => this.data.task?.id,
   );
+  // Read for the plant the copy was saved for, so only a catalog change differs from it.
   private readonly liveEvidence = inject(CatalogEvidenceService).evidence(() =>
-    this.suggestion.hasValue() ? this.suggestion.value()?.target : undefined,
+    this.suggestion.hasValue() ? this.suggestion.value()?.evidence?.planting : undefined,
   );
   /** Why this task, for a task made from a suggestion. */
   protected readonly why = computed(() => taskWhy(this.suggestion, this.liveEvidence));

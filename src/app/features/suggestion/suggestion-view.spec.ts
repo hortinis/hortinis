@@ -323,7 +323,7 @@ describe('SuggestionView', () => {
       'Applies to:New plantings',
       'When:Light-textured soil · Dry spell',
       'Trigger:Container compost can dry quickly',
-      'Amount:about 1 in · 25 mm per week (irrigation only)',
+      'Amount:about 1 in · about 25 mm per week (irrigation only)',
       'How often:every 10–14 days',
       'Setting:outdoor soil culture',
       'Source context:Outdoors · In the ground · Commercial field',
@@ -336,11 +336,35 @@ describe('SuggestionView', () => {
       'S’applique à :Nouvelles plantations',
       'Quand :Sol de texture légère · Période sèche',
       'Déclencheur :Container compost can dry quickly',
-      'Quantité :environ 1 po · 25 mm par semaine (irrigation seule)',
+      'Quantité :environ 1 po · environ 25 mm par semaine (irrigation seule)',
       'Fréquence :tous les 10–14 jours',
       'Contexte de la source :culture en pleine terre',
       'Cadre de la source :En plein air · En pleine terre · Culture commerciale',
       'Réserve :No locally calibrated dose.',
     ]);
+  });
+
+  it('reads each amount with its own qualifier and dimension', async () => {
+    const mixed: EvidenceItem = {
+      ...item('crop', 'Water the plants.'),
+      steps: [
+        {
+          role: 'irrigation',
+          guidance: 'Water the plants.',
+          allOfConditions: [],
+          anyOfConditions: [],
+          amounts: [
+            { dimension: 'depth-over-area', unit: 'mm', qualifier: 'approximate', value: 25 },
+            { dimension: 'volume-per-plant', unit: 'L', qualifier: 'stated', value: 2 },
+          ],
+        },
+      ],
+    };
+    await render({ evidence: { status: 'evidence', release: 'r1', items: [mixed] } });
+
+    const amount = Array.from(host().querySelectorAll('.ev--crop .quals > div'), text).find(
+      (line) => line.startsWith('Amount:'),
+    );
+    expect(amount).toBe('Amount:about 25 mm · 2 L per plant');
   });
 });
