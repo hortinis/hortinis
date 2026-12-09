@@ -1,9 +1,12 @@
 import {
+  afterNextRender,
+  afterRenderEffect,
   Component,
   computed,
   type ElementRef,
   inject,
   Injectable,
+  Injector,
   input,
   linkedSignal,
   output,
@@ -15,6 +18,7 @@ import { form, FormRoot, validate } from '@angular/forms/signals';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import {
   DateAdapter,
+  type ErrorStateMatcher,
   MAT_DATE_FORMATS,
   MAT_DATE_LOCALE,
   MAT_NATIVE_DATE_FORMATS,
@@ -121,6 +125,9 @@ export class RemindDate {
   readonly back = output();
 
   private readonly title = viewChild<ElementRef<HTMLElement>>('title');
+  private readonly dateInput = viewChild<ElementRef<HTMLInputElement>>('dateInput');
+  private readonly matInput = viewChild(MatInput);
+  private readonly injector = inject(Injector);
 
   protected readonly shortcuts = shortcuts;
   /** The suggestion's ID; a computed, so a live read of the same suggestion leaves it as is. */
@@ -149,10 +156,13 @@ export class RemindDate {
       submission: {
         action: async (fields) => {
           const result = await this.save()(this.model().on);
-          return result?.ok === false && result.failure === 'reminder-not-future'
-            ? { kind: result.failure, fieldTree: fields.on }
-            : undefined;
+          if (result?.ok === false && result.failure === 'reminder-not-future') {
+            afterNextRender(() => this.focusField(), { injector: this.injector });
+            return { kind: result.failure, fieldTree: fields.on };
+          }
+          return undefined;
         },
+        onInvalid: () => this.focusField(),
       },
     },
   );
@@ -163,6 +173,17 @@ export class RemindDate {
     () => this.reminderForm.on().touched() && this.reminderForm.on().invalid(),
   );
 
+  /** Shows the refused day's error: the field has no forms control of its own. */
+  protected readonly errorState: ErrorStateMatcher = { isErrorState: () => this.refused() };
+
+  constructor() {
+    // Without a forms control, Material's input reads its error state only when asked.
+    afterRenderEffect(() => {
+      this.refused();
+      this.matInput()?.updateErrorState();
+    });
+  }
+
   protected readonly selected = computed(() => dateOf(this.on()));
   protected readonly earliest = computed(() => dateOf(addDays(this.today(), 1)));
   protected readonly titleText = computed(() => suggestionTitle(this.suggestion(), this.language));
@@ -170,6 +191,11 @@ export class RemindDate {
     targetText(this.suggestion().target, this.language.language()),
   );
   protected readonly failed = computed(() => !!this.alert() && !this.saving());
+
+  /** Moves focus to the day, for a refused day. */
+  private focusField(): void {
+    this.dateInput()?.nativeElement.focus();
+  }
 
   /** Moves focus to the step's title once it is shown. */
   focusTitle(): void {

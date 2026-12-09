@@ -583,5 +583,55 @@ describe('LogWork', () => {
       expect(title()).toBe('Water Basil');
       expect(await activities()).toMatchObject([{ work: { kind: 'check', observation: 'dry' } }]);
     });
+
+    it('confirms what Moist closed from the save, even before the suggestions are read', async () => {
+      await dryBasil();
+      // The garden's suggestions cannot be read here, so no note can guess before Save.
+      vi.spyOn(TestBed.inject(SuggestionPersistence), 'listGarden').mockRejectedValue(
+        new Error('Read failed.'),
+      );
+      await open({ kind: 'planting', plantingId: basil.id });
+      await chooseActivity('Moist');
+      expect(pane().querySelector('.check__note')).toBeNull();
+      await click(submit());
+
+      expect(await closed).toBe(true);
+      expect(snackBar()).toBe('Saved. “Water Basil” is no longer suggested.');
+    });
+
+    it('says nothing after Moist when there was no suggestion to close', async () => {
+      await open({ kind: 'planting', plantingId: basil.id });
+      await chooseActivity('Moist');
+      await click(submit());
+
+      expect(await closed).toBe(true);
+      expect(snackBar()).toBe('');
+    });
+
+    it('says Dry with Watering suggests nothing only from the open suggestion’s day', async () => {
+      await dryBasil();
+      await open({ kind: 'planting', plantingId: basil.id });
+      await chooseActivity('Watering');
+      await chooseActivity('Dry');
+      expect(text(pane().querySelector('.check__note'))).toBe(
+        'Watering is selected, so no watering suggestion follows.',
+      );
+
+      // A watering dated before the latest Dry check settles nothing.
+      await click(button('Yesterday'));
+      expect(pane().querySelector('.check__note')).toBeNull();
+    });
+
+    it('reports logged work after Record watering from the banner', async () => {
+      await dryBasil();
+      await open({ kind: 'planting', plantingId: basil.id });
+      await click(button('Show'));
+      await click(button('Record watering'));
+      await click(button('Save'));
+      expect(title()).toBe('Log work');
+
+      await click(button('Cancel'));
+      expect(await closed).toBe(true);
+    });
   });
 });

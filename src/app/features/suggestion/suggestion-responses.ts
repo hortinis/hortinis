@@ -107,7 +107,7 @@ export class SuggestionResponses {
     this.suggestionId.set(suggestionId);
     this.saved.set(saved);
     this.step.set('view');
-    this.busy.set(null);
+    // `busy` stays while an earlier response is written, so one response runs at a time.
     this.failed.set(null);
     this.alert.set(null);
   }
@@ -199,9 +199,11 @@ export class SuggestionResponses {
     this.busy.set(response);
     this.failed.set(null);
     this.alert.set(null);
+    // Another suggestion may be shown by the time the write ends; its view keeps its own state.
+    const shown = () => this.suggestionId() === suggestion.id;
     try {
       const result = await write(gardenId, suggestion);
-      if (!result.ok && !fieldFailures.includes(result.failure)) {
+      if (!result.ok && !fieldFailures.includes(result.failure) && shown()) {
         this.failed.set(response);
         this.alert.set(
           result.failure === 'suggestion-answered' ? 'suggestionAnswered' : 'answerSaveFailed',
@@ -209,8 +211,10 @@ export class SuggestionResponses {
       }
       return result;
     } catch {
-      this.failed.set(response);
-      this.alert.set('answerSaveFailed');
+      if (shown()) {
+        this.failed.set(response);
+        this.alert.set('answerSaveFailed');
+      }
       return undefined;
     } finally {
       this.busy.set(null);

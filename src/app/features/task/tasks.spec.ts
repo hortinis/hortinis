@@ -896,6 +896,91 @@ describe('Tasks', () => {
       expect(headings).not.toContain('Add a task');
     });
 
+    /** Makes the next `accept` wait for `release`, then run for real. */
+    function holdAccept(): () => void {
+      const service = TestBed.inject(SuggestionService);
+      const accept = service.accept.bind(service);
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      vi.spyOn(service, 'accept').mockImplementationOnce(async (...args) => {
+        await held;
+        return accept(...args);
+      });
+      return release;
+    }
+
+    it('leaves a task opened meanwhile in the panel when an earlier answer ends', async () => {
+      wide.set(true);
+      await dry(herbBasil);
+      await task('Stake tomatoes', '2026-06-16');
+      await open();
+      await until(() => suggestionRows().length === 1 && !!row('Stake tomatoes'), 'rows');
+      await click(all('[data-suggestion] .task__open', page())[0]);
+      await until(() => !!button('Add to tasks', panel()!), 'panel');
+
+      const release = holdAccept();
+      await click(button('Add to tasks', panel()!));
+      await click(row('Stake tomatoes')!.querySelector<HTMLElement>('.task__open')!);
+      await until(() => text(page().querySelector('aside.panel h2')) === 'Change task', 'task');
+      release();
+      await until(() => suggestionRows().length === 0, 'answered');
+
+      expect(text(page().querySelector('aside.panel h2'))).toBe('Change task');
+    });
+
+    it('runs one answer at a time when another suggestion is opened meanwhile', async () => {
+      wide.set(true);
+      await dry(herbBasil);
+      await dry(tomato);
+      await open();
+      await until(() => suggestionRows().length === 2, 'rows');
+      await click(all('[data-suggestion] .task__open', page())[0]);
+      await until(() => !!button('Add to tasks', panel()!), 'first');
+
+      const release = holdAccept();
+      await click(button('Add to tasks', panel()!));
+      const second = all('[data-suggestion] .task__open', page())[1]!;
+      const secondTitle = text(second.querySelector('.task__title'));
+      await click(second);
+      await until(() => text(page().querySelector('.panel--suggestion h2')) === secondTitle, 'B');
+      // The first answer is still written: the second suggestion's answers wait.
+      button('Adding…', panel()!)?.click();
+      await stable();
+      expect(await openTitles()).toEqual([]);
+
+      release();
+      await until(() => !!button('Add to tasks', panel()!), 'free');
+      expect(await openTitles()).toHaveLength(1);
+      await click(button('Add to tasks', panel()!));
+      await until(() => suggestionRows().length === 0, 'both answered');
+      expect(await openTitles()).toHaveLength(2);
+    });
+
+    it('keeps a half-typed task when an answer elsewhere is undone', async () => {
+      wide.set(true);
+      const id = await dry(herbBasil);
+      await open();
+      await until(() => suggestionRows().length === 1, 'row');
+      await click(all('[data-suggestion] .task__open', page())[0]);
+      await until(
+        () => text(page().querySelector('.panel--suggestion h2')) === 'Water Basil',
+        'shown',
+      );
+
+      await TestBed.inject(SuggestionService).dismiss(garden.id, id);
+      await until(() => text(page().querySelector('aside.panel h2')) === 'Add a task', 'add');
+      // Reminders and dismissed shows too, so name the side panel's field itself.
+      const title = () => page().querySelector<HTMLInputElement>('aside.panel input')!;
+      title().value = 'Net the brassicas';
+      title().dispatchEvent(new Event('input'));
+      await stable();
+      await TestBed.inject(SuggestionService).undoDismiss(garden.id, id);
+      await until(() => suggestionRows().length === 1, 'reopened');
+
+      expect(text(page().querySelector('aside.panel h2'))).toBe('Add a task');
+      expect(title().value).toBe('Net the brassicas');
+    });
+
     it('shows suggestions in French', async () => {
       TestBed.inject(AppLanguage).select('fr');
       await dry(herbBasil);

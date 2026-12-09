@@ -42,6 +42,7 @@ import { Today } from '../../../utils/today';
 import { type HortinisUuid, generateUuidV7 } from '../../../utils/uuid-v7';
 import { type LoggedWork, type SoilObservation, type WorkTarget } from '../../activity';
 import { CropCatalog } from '../../planting/crop-catalog';
+import { plantNameText } from '../../planting/crop-search.rule';
 import { PastDateField } from '../../planting/planting-form/past-date-field';
 import { PlantingFields } from '../../planting/planting-form/planting-fields';
 import {
@@ -240,7 +241,6 @@ export class LogWork {
               }
               return this.saveFailure(result.failure, fields);
             }
-            const closing = check.observation === 'moist' ? this.closedByMoist() : undefined;
             const result = await this.suggestions.recordCheck(
               this.data.space.gardenId,
               this.checkId,
@@ -258,8 +258,9 @@ export class LogWork {
                 return undefined;
               }
             }
-            if (closing) {
-              this.message('moistSaved', { title: suggestionTitle(closing, this.language) });
+            // A Moist check names the suggestion it closed: the message says what the save did.
+            if (result.value && check.observation === 'moist') {
+              this.message('moistSaved', { title: this.waterTitle() });
             }
             this.dialog.close(true);
             return undefined;
@@ -380,7 +381,10 @@ export class LogWork {
   protected readonly checkNote = computed(() => {
     const work = this.model();
     if (work.check === 'dry' && work.activity === 'watering') {
-      return this.language.text('dryWithWatering');
+      // A watering dated before the open suggestion's latest Dry check settles nothing, and the
+      // Dry check then counts in that suggestion.
+      const open = this.plantingSuggestions().unanswered;
+      return !open || work.date >= open.observedOn ? this.language.text('dryWithWatering') : '';
     }
     const closing = work.check === 'moist' ? this.closedByMoist() : undefined;
     if (!closing) {
@@ -396,6 +400,8 @@ export class LogWork {
   protected readonly saveWatering: SaveWatering = async (input) => {
     const result = await this.flow.recordWatering(input);
     if (result?.ok) {
+      // The watering is in history, so closing Log work afterwards reports logged work.
+      this.logged = true;
       this.answered();
     }
     return result;
@@ -676,6 +682,13 @@ export class LogWork {
         this.failed.set(true);
         return undefined;
     }
+  }
+
+  /** "Water Basil": the watering suggestion of the planting For names. */
+  private waterTitle(): string {
+    const planting = this.planting();
+    const crop = planting ? plantNameText(planting.crop, this.language.language()).text : '';
+    return this.language.text('waterCrop', { crop });
   }
 
   private message(key: 'moistSaved', parameters: Record<string, string>): void {

@@ -151,7 +151,8 @@ export class SuggestionService {
 
   /**
    * Records a check on a planting, with work from the same save when given. Returns the
-   * suggestion a Dry check is counted in, so the view can continue with it.
+   * suggestion a Dry check is counted in, so the view can continue with it, or the one a
+   * Moist check closed.
    */
   async recordCheck(
     gardenId: HortinisUuid,

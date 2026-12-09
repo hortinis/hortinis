@@ -69,7 +69,8 @@ export class SuggestionPersistence {
    * Records a check on a planting, with work from the same save when given, both on the
    * check's date. A Dry check joins the active suggestion or opens a new episode; a Moist
    * one closes an unanswered suggestion. A retry with the same check ID writes nothing.
-   * Returns the suggestion the check is counted in.
+   * Returns the suggestion the check is counted in: the one a Dry check joined or opened, or
+   * the one a Moist check closed.
    */
   async recordCheck(
     gardenId: HortinisUuid,
@@ -114,7 +115,8 @@ export class SuggestionPersistence {
           await suggestion.put({ ...current.record, state: 'closed', closedBy: 'moist' });
         }
         await activity.add(check);
-        return undefined;
+        // The suggestion this Moist check closed, if any.
+        return check.suggestionId;
       }
       const outcome = afterDry(current?.episode, input.date, {
         dismissed: (await dismissal.get(dismissalKey(input.plantingId, 'watering'))) !== undefined,

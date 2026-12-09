@@ -203,19 +203,20 @@ export class Tasks {
   });
   /** Keys the panel's form, so another task or a new one shows a fresh form. */
   protected readonly panelKey = computed(() => this.selected()?.id ?? this.newTaskId());
-  /** The suggestion the desktop panel shows instead of a task form. */
-  protected readonly selectedSuggestionId = linkedSignal<HortinisUuid | undefined, string | null>({
-    source: () => this.gardenId(),
-    computation: () => null,
-  });
-
   /**
-   * The suggestion the desktop panel shows: the selected one while it is unanswered. One that
-   * another tab or window answers leaves the panel, which shows Add a task again.
+   * The suggestion the desktop panel shows instead of a task form. Once it is answered, here or
+   * in another tab, it is no longer selected, so an answer undone elsewhere never replaces the
+   * form the panel shows by then. Another garden starts with none.
    */
-  protected readonly panelSuggestionId = computed(() => {
-    const id = this.selectedSuggestionId();
-    return id && !this.flow.answered() ? id : null;
+  protected readonly selectedSuggestionId = linkedSignal<
+    { gardenId: HortinisUuid | undefined; answered: boolean },
+    string | null
+  >({
+    source: () => ({ gardenId: this.gardenId(), answered: this.flow.answered() }),
+    computation: (source, previous) =>
+      !source.answered && previous?.source.gardenId === source.gardenId
+        ? (previous?.value ?? null)
+        : null,
   });
 
   private readonly selectedTaskSuggestion = this.suggestionService.taskSuggestion(
@@ -233,17 +234,19 @@ export class Tasks {
   );
 
   protected readonly saveWatering: SaveWatering = async (input) => {
+    const id = this.selectedSuggestionId();
     const result = await this.flow.recordWatering(input);
     if (result?.ok) {
-      this.closeSuggestionPanel(true);
+      this.answeredInPanel(id);
     }
     return result;
   };
 
   protected readonly saveReminder: SaveReminder = async (on) => {
+    const id = this.selectedSuggestionId();
     const result = await this.flow.remind(on);
     if (result?.ok) {
-      this.closeSuggestionPanel(true);
+      this.answeredInPanel(id);
     }
     return result;
   };
@@ -337,7 +340,7 @@ export class Tasks {
       return this.heading().nativeElement;
     }
     if (target.part === 'panel') {
-      return this.panelSuggestionId()
+      return this.selectedSuggestionId()
         ? this.document.querySelector<HTMLElement>('.panel--suggestion h2')
         : this.panelHeading()?.nativeElement;
     }
@@ -469,7 +472,7 @@ export class Tasks {
       ? this.flow.accept(undone)
       : this.flow.dismiss(undone));
     if (result?.ok) {
-      this.closeSuggestionPanel(true);
+      this.answeredInPanel(id);
     }
   }
 
@@ -495,9 +498,20 @@ export class Tasks {
     this.focusTarget.set(!answered && id ? { part: 'suggestion', id } : { part: 'panel' });
   }
 
+  /**
+   * After a response to `id`, the panel goes back to Add a task, unless the gardener opened a
+   * task or another suggestion in it while the response was written.
+   */
+  private answeredInPanel(id: string | null): void {
+    const shown = this.selectedSuggestionId();
+    if (this.selectedId() === null && (shown === null || shown === id)) {
+      this.closeSuggestionPanel(true);
+    }
+  }
+
   /** Escape in the desktop panel leaves a step, or returns a suggestion to Add a task. */
   protected panelEscape(event: Event): void {
-    if (!this.panelSuggestionId()) {
+    if (!this.selectedSuggestionId()) {
       return;
     }
     event.preventDefault();

@@ -304,4 +304,19 @@ describe('SuggestionDialog', () => {
     expect(text(pane().querySelector('h2'))).toBe('Water Basil');
     expect(button('Record watering')).toBeDefined();
   });
+
+  it('shows a refused reminder day on its field and moves focus there', async () => {
+    const id = await dry();
+    vi.spyOn(TestBed.inject(SuggestionService), 'remind').mockResolvedValueOnce({
+      ok: false,
+      failure: 'reminder-not-future',
+    });
+    await open(id);
+    await click(button('Remind me later'));
+    await click(button('Set reminder'));
+
+    expect(text(pane().querySelector('mat-error'))).toBe('Choose a day after today.');
+    expect(document.activeElement).toBe(pane().querySelector('mat-form-field input'));
+    expect(isOpen()).toBe(true);
+  });
 });

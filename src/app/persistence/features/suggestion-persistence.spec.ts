@@ -161,7 +161,7 @@ describe('SuggestionPersistence', () => {
       await check('moist', twoDaysAgo);
       expect(await state(id)).toEqual({ kind: 'open' });
 
-      await check('moist', today);
+      await expect(check('moist', today)).resolves.toBe(id);
       expect(await state(id)).toEqual({ kind: 'closed' });
       await expect(suggestions.listGarden(gardenId)).resolves.toMatchObject({ suggestions: [] });
     });
@@ -171,7 +171,8 @@ describe('SuggestionPersistence', () => {
       const taskId = generateUuidV7();
       await suggestions.accept(gardenId, id, taskId, 'Water Carrot', today, evidence);
 
-      await check('moist');
+      // Moist closes nothing here, so it names no suggestion.
+      await expect(check('moist')).resolves.toBeUndefined();
       expect(await state(id)).toEqual({ kind: 'accepted', taskId });
       await expect(check('dry')).resolves.toBe(id);
       await expect(database.suggestion.count()).resolves.toBe(1);

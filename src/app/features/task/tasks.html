@@ -33,7 +33,7 @@
       </div>
     }
     @default {
-      <div class="split" [class.split--suggestion]="wide && !!panelSuggestionId()">
+      <div class="split" [class.split--suggestion]="wide && !!selectedSuggestionId()">
         <div class="list">
           @switch (current) {
             @case ('loading') {
@@ -65,7 +65,7 @@
                     </div>
                     <ul class="card rows">
                       @for (suggestion of open; track suggestion.id) {
-                        @let chosen = wide && panelSuggestionId() === suggestion.id;
+                        @let chosen = wide && selectedSuggestionId() === suggestion.id;
                         <li
                           class="task suggestion"
                           [class.task--selected]="chosen"
@@ -176,7 +176,7 @@
         </div>
 
         <!-- The suggestion panel stays while the next suggestion is read, so Add a task never flashes. -->
-        @if (wide && panelSuggestionId()) {
+        @if (wide && selectedSuggestionId()) {
           @let suggestion = flow.suggestion();
           <aside
             class="card panel panel--suggestion"
