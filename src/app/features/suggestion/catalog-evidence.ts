@@ -1,4 +1,4 @@
-import { inject, resource, type ResourceRef, Service } from '@angular/core';
+import { computed, inject, resource, type ResourceRef, Service } from '@angular/core';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { liveResource } from '../../persistence/live-resource';
 import { type PlantName } from '../planting';
@@ -9,6 +9,7 @@ import {
   evidenceSubjects,
   type EvidenceSubject,
   factReferenceIds,
+  sameEvidencePlanting,
   sourceIdOf,
   type SubjectRecords,
   wateringEvidence,
@@ -33,6 +34,9 @@ export class CatalogEvidenceService {
    * snapshot and planting crop and variety (ADR-0024). Call in an injection context.
    */
   evidence(planting: () => EvidencePlanting | undefined): ResourceRef<CatalogEvidence | undefined> {
+    // A live read emits a new planting object after unrelated writes; the same crop and
+    // variety keep the evidence shown instead of reading it again.
+    const current = computed(planting, { equal: sameEvidencePlanting });
     const snapshot = liveResource({
       query: async () => {
         const active = await this.persistence.activeSnapshot();
@@ -42,8 +46,8 @@ export class CatalogEvidenceService {
     return resource({
       params: ({ chain }) => {
         const active = chain(snapshot);
-        const current = planting();
-        return current && { active, crop: current.crop, variety: current.variety };
+        const shown = current();
+        return shown && { active, crop: shown.crop, variety: shown.variety };
       },
       loader: async ({ params: { active, crop, variety } }) => {
         if (crop.source === 'own') {

@@ -129,6 +129,11 @@ export class SuggestionService {
     });
   }
 
+  /** A plain read of one suggestion in any state, for a command that decides what follows. */
+  get(gardenId: HortinisUuid, suggestionId: string): Promise<Suggestion | undefined> {
+    return this.persistence.get(gardenId, suggestionId);
+  }
+
   /** Live suggestion a task was made from, with the evidence copy that explains the task. */
   taskSuggestion(
     gardenId: () => HortinisUuid | undefined,
@@ -146,7 +151,8 @@ export class SuggestionService {
 
   /**
    * Records a check on a planting, with work from the same save when given. Returns the
-   * suggestion a Dry check is counted in, so the view can continue with it.
+   * suggestion a Dry check is counted in, so the view can continue with it, or the one a
+   * Moist check closed.
    */
   async recordCheck(
     gardenId: HortinisUuid,
@@ -289,6 +295,10 @@ export class SuggestionService {
     }
     const evidence: EvidenceCopy = {
       observation: { check: suggestion.check, observation: 'dry', date: suggestion.observedOn },
+      planting: {
+        crop: suggestion.target.crop,
+        ...(suggestion.target.variety ? { variety: suggestion.target.variety } : {}),
+      },
       catalog: await this.evidence.read(suggestion.target),
       savedOn: this.clock.today(),
     };

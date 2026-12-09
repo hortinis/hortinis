@@ -57,12 +57,6 @@ export interface Activity {
   suggestionId?: string;
 }
 
-/**
- * Work that Activity history shows. Check entries stay out until history has labels for
- * them (Garden walk milestone 3, subsession 2).
- */
-export type HistoryWork = Exclude<Work, { kind: 'check' }>;
-
 export interface LogWorkInput {
   work: LoggedWork;
   target: WorkTarget;
@@ -79,7 +73,7 @@ export type HistoryEntry =
       type: 'activity';
       id: HortinisUuid;
       date: LocalDate;
-      activity: Activity & { work: HistoryWork };
+      activity: Activity;
       target?: TargetDetails;
     }
   | {

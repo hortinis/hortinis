@@ -15,6 +15,7 @@ import { form, FormField, FormRoot, validate } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import { MatOptgroup, MatOption } from '@angular/material/core';
 import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
+import { MatExpansionModule } from '@angular/material/expansion';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatSelect, MatSelectTrigger } from '@angular/material/select';
@@ -30,6 +31,7 @@ import { type GardenPlanting, type PlantName } from '../planting';
 import { plantNameText } from '../planting/crop-search.rule';
 import { type Space } from '../space';
 import { type Task, type TaskInput } from '../task';
+import { type TaskWhy, WhyTask } from '../suggestion/why-task';
 import { dueDateAllowed } from './due-date.rule';
 import { DueDateField } from './due-date-field';
 import { type TaskFailure } from './task-service';
@@ -86,6 +88,8 @@ function workTarget(key: string): WorkTarget | undefined {
     MatOption,
     MatSelect,
     MatSelectTrigger,
+    MatExpansionModule,
+    WhyTask,
   ],
   selector: 'hortinis-task-form',
   styleUrl: './task-form.scss',
@@ -103,6 +107,8 @@ export class TaskForm implements OnInit {
   readonly save = input.required<SaveTask>();
   /** Whether the form offers Cancel. */
   readonly cancellable = input(true);
+  /** The saved explanation of a task made from a suggestion. */
+  readonly why = input<TaskWhy>();
 
   readonly cancelled = output();
   readonly deleted = output();

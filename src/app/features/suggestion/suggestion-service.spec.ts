@@ -244,6 +244,10 @@ describe('SuggestionService', () => {
       const copy = why.value()?.evidence;
       expect(copy).toMatchObject({
         observation: { check: 'watering', observation: 'dry', date: today },
+        planting: {
+          crop: { source: 'catalog', subjectId: 'check_growing_type' },
+          variety: { source: 'catalog', subjectId: 'check_cultivar' },
+        },
         savedOn: today,
         catalog: {
           status: 'evidence',

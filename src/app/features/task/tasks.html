@@ -33,7 +33,7 @@
       </div>
     }
     @default {
-      <div class="split">
+      <div class="split" [class.split--suggestion]="wide && !!selectedSuggestionId()">
         <div class="list">
           @switch (current) {
             @case ('loading') {
@@ -53,6 +53,46 @@
               </div>
             }
             @default {
+              @if (suggestions().open; as open) {
+                @if (open.length) {
+                  <section class="group" aria-labelledby="group-suggestions">
+                    <div class="group__head group__head--suggestions">
+                      <h2 id="group-suggestions">
+                        <mat-icon svgIcon="hortinis:bulb" />
+                        {{ language.text('suggestions') }}
+                      </h2>
+                      <span>{{ language.number(open.length) }}</span>
+                    </div>
+                    <ul class="card rows">
+                      @for (suggestion of open; track suggestion.id) {
+                        @let chosen = wide && selectedSuggestionId() === suggestion.id;
+                        <li
+                          class="task suggestion"
+                          [class.task--selected]="chosen"
+                          [attr.data-suggestion]="suggestion.id">
+                          <button
+                            type="button"
+                            class="task__open"
+                            [attr.aria-current]="chosen ? 'true' : null"
+                            (click)="openSuggestion(suggestion)">
+                            <span class="suggestion__icon">
+                              <mat-icon svgIcon="hortinis:water" />
+                            </span>
+                            <span class="task__text">
+                              <span class="task__title">{{ suggestionTitle(suggestion) }}</span>
+                              &ngsp;
+                              <span class="task__meta">{{ suggestionTarget(suggestion) }}</span>
+                              &ngsp;
+                              <span class="task__meta">{{ reason(suggestion) }}</span>
+                            </span>
+                            <mat-icon class="suggestion__chevron" svgIcon="hortinis:next" />
+                          </button>
+                        </li>
+                      }
+                    </ul>
+                  </section>
+                }
+              }
               @for (group of groups(); track group.key) {
                 <section class="group" [attr.aria-labelledby]="'group-' + group.key">
                   <div class="group__head" [class.group__head--overdue]="group.key === 'overdue'">
@@ -74,7 +114,7 @@
                           [checked]="done"
                           [disabled]="pendingIds().has(task.id)"
                           disabledInteractive
-                          [aria-label]="language.text('markDone', { title: task.title })"
+                          [aria-label]="markDone(task)"
                           (change)="toggled(task, $event)" />
                         <button
                           type="button"
@@ -100,6 +140,13 @@
                                 {{ target }}
                               </span>
                             }
+                            @if (task.suggestionId) {
+                              <span class="from-suggestion">
+                                <mat-icon svgIcon="hortinis:bulb" />
+                                {{ language.text('fromSuggestion') }} ·
+                                {{ language.text('marksDoneWatering') }}
+                              </span>
+                            }
                           </span>
                           @if (wide && due) {
                             <span class="task__date" [class.task__overdue]="overdue(task)">
@@ -114,9 +161,61 @@
               }
             }
           }
+          @if (current === 'tasks' || current === 'empty') {
+            @let all = suggestions();
+            @if (all.reminders.length || all.dismissed.length) {
+              <hortinis-reminders
+                [reminders]="all.reminders"
+                [dismissed]="all.dismissed"
+                [pendingIds]="pendingSuggestions()"
+                (showNow)="showNow($event)"
+                (changeDate)="changeDate($event)"
+                (restore)="restore($event)" />
+            }
+          }
         </div>
 
-        @if (wide) {
+        <!-- The suggestion panel stays while the next suggestion is read, so Add a task never flashes. -->
+        @if (wide && selectedSuggestionId()) {
+          @let suggestion = flow.suggestion();
+          <aside
+            class="card panel panel--suggestion"
+            tabindex="-1"
+            [attr.aria-label]="language.text('suggestion')"
+            (keydown.escape)="panelEscape($event)">
+            @if (suggestion && flow.step() === 'record') {
+              <hortinis-record-watering
+                layout="panel"
+                [suggestion]="suggestion"
+                [save]="saveWatering"
+                [alert]="flow.alert()"
+                (back)="showSuggestionView()" />
+            } @else if (suggestion && flow.step() === 'remind') {
+              <hortinis-remind-date
+                layout="panel"
+                [suggestion]="suggestion"
+                [save]="saveReminder"
+                [alert]="flow.alert()"
+                (back)="showSuggestionView()" />
+            } @else if (!suggestion && !flow.gone() && !flow.failedRead()) {
+              <div class="skeleton skeleton--field" aria-hidden="true"></div>
+              <div class="skeleton skeleton--field" aria-hidden="true"></div>
+            } @else {
+              <hortinis-suggestion-view
+                layout="panel"
+                [suggestion]="suggestion"
+                [evidence]="flow.evidence()"
+                [evidenceFailed]="flow.evidenceFailed()"
+                [busy]="flow.busy()"
+                [failed]="flow.failed()"
+                [alert]="flow.alert()"
+                [readFailed]="flow.failedRead()"
+                (retry)="flow.retryRead()"
+                (respond)="respond($event)"
+                (closed)="closeSuggestionPanel()" />
+            }
+          </aside>
+        } @else if (wide) {
           @let task = selected();
           <aside class="card panel" aria-labelledby="panel-heading">
             <h2 id="panel-heading" tabindex="-1" #panelHeading>
@@ -136,6 +235,7 @@
                   [spaces]="spaces()"
                   [plantings]="plantings()"
                   [save]="savePanel"
+                  [why]="selectedWhy()"
                   [cancellable]="!!task"
                   (cancelled)="cancelPanel()"
                   (deleted)="task && deleteTask(task)" />

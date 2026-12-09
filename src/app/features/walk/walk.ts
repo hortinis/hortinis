@@ -40,6 +40,10 @@ import { CreateGardenHandler } from '../garden/create-garden/create-garden-handl
 import { CurrentGarden } from '../garden/current-garden';
 import { GardenSwitcher } from '../garden/garden-switcher/garden-switcher';
 import { type Planting } from '../planting';
+import { plantNameText } from '../planting/crop-search.rule';
+import { type Suggestion } from '../suggestion';
+import { SuggestionDialogs } from '../suggestion/suggestion-dialogs';
+import { SuggestionService } from '../suggestion/suggestion-service';
 import { PlantingDialogs } from '../planting/planting-dialogs';
 import { PlantingService } from '../planting/planting-service';
 import { type Space } from '../space';
@@ -98,6 +102,7 @@ export class Walk {
   private readonly today = inject(Today).date;
   private readonly logWorkHandler = inject(LogWorkHandler);
   private readonly plantingDialogs = inject(PlantingDialogs);
+  private readonly suggestionDialogs = inject(SuggestionDialogs);
 
   readonly gardenId = input<HortinisUuid>();
   readonly spaceId = input<HortinisUuid>();
@@ -125,6 +130,14 @@ export class Walk {
   /** The visited space's plantings, or `undefined` while they load. */
   protected readonly plantings = computed(() =>
     this.plantingsResource.hasValue() ? this.plantingsResource.value() : undefined,
+  );
+  private readonly suggestionsResource = inject(SuggestionService).spaceSuggestions(
+    () => this.gardenId(),
+    () => this.spaceId(),
+  );
+  /** Open suggestions of the visited space's plantings, marked on their rows. */
+  protected readonly suggestions = computed(() =>
+    this.suggestionsResource.hasValue() ? (this.suggestionsResource.value() ?? []) : [],
   );
   private readonly dueResource = this.taskService.dueHere(
     () => this.gardenId(),
@@ -372,6 +385,17 @@ export class Walk {
     }
   }
 
+  /**
+   * The suggestion mark of a planting on a larger screen opens the suggestion. Once it is
+   * answered, here or in another tab, its mark is gone, so focus goes to the planting's row.
+   */
+  protected async openSuggestion(suggestion: Suggestion): Promise<void> {
+    const gardenId = this.gardenId();
+    if (gardenId && (await this.suggestionDialogs.open(gardenId, suggestion.id))) {
+      this.spaceWork()?.focusPlanting(suggestion.plantingId);
+    }
+  }
+
   protected async addPlanting(): Promise<void> {
     const space = this.selected();
     if (space) {
@@ -421,11 +445,10 @@ export class Walk {
     if (!this.isTicked(task)) {
       return;
     }
-    const message = this.snackBar.open(
-      this.language.text('taskDone', { title: task.title }),
-      this.language.text('undo'),
-      { duration: undoDuration, panelClass: 'hortinis-snackbar' },
-    );
+    const message = this.snackBar.open(this.doneText(task), this.language.text('undo'), {
+      duration: undoDuration,
+      panelClass: 'hortinis-snackbar',
+    });
     this.undoMessage = { taskId: task.id, ref: message };
     message.onAction().subscribe(() => void this.undo(gardenId, task));
     await firstValueFrom(message.afterDismissed());
@@ -458,6 +481,16 @@ export class Walk {
     } else if (shown) {
       this.spaceWork()?.focusTask(task.id);
     }
+  }
+
+  /** "Done: Stake tomatoes", or "Watering recorded: Lettuce" for a task from a suggestion. */
+  private doneText(task: Task): string {
+    const target = task.target;
+    if (task.suggestionId && target?.kind === 'planting') {
+      const crop = plantNameText(target.crop, this.language.language()).text;
+      return this.language.text('wateringRecorded', { crop });
+    }
+    return this.language.text('taskDone', { title: task.title });
   }
 
   private async write<T>(task: Task, command: () => Promise<T>): Promise<T> {

@@ -20,7 +20,9 @@ import { Device } from '../../utils/device';
 import { Today } from '../../utils/today';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type Planting } from '../planting';
+import { plantNameText } from '../planting/crop-search.rule';
 import { plantingText } from '../planting/planting-form/planting-model';
+import { type Suggestion } from '../suggestion';
 import { type Task } from '../task';
 
 /** A due task the gardener ticked or unticked. */
@@ -63,6 +65,8 @@ export class SpaceWork {
   readonly pendingIds = input<ReadonlySet<HortinisUuid>>(new Set());
   /** The plantings or the due tasks could not be read. */
   readonly failed = input(false);
+  /** The open suggestions of the space's plantings, marked under each planting's date. */
+  readonly suggestions = input<readonly Suggestion[]>([]);
 
   /** Log work for a planting, or for the whole space with `null`. */
   readonly logWork = output<HortinisUuid | null>();
@@ -70,6 +74,8 @@ export class SpaceWork {
   readonly changePlanting = output<Planting>();
   readonly removePlanting = output<Planting>();
   readonly toggleTask = output<TaskToggle>();
+  /** The suggestion mark of a planting, a button of its own on a larger screen. */
+  readonly openSuggestion = output<Suggestion>();
   readonly retry = output();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -83,8 +89,24 @@ export class SpaceWork {
   private readonly leavingTaskId = signal<HortinisUuid | null>(null);
   /** A task whose checkbox takes focus once its row is back. */
   private readonly focusTaskId = signal<HortinisUuid | null>(null);
+  /** A planting whose row takes focus once the walk shows it. */
+  private readonly focusPlantingId = signal<HortinisUuid | null>(null);
 
   protected readonly empty = computed(() => this.plantings()?.length === 0);
+
+  /** Each planting's suggestions with their titles, by planting ID. */
+  protected readonly marks = computed(() => {
+    const marks = new Map<HortinisUuid, { suggestion: Suggestion; title: string }[]>();
+    for (const suggestion of this.suggestions()) {
+      const crop = plantNameText(suggestion.target.crop, this.language.language()).text;
+      const title = this.language.text('waterCrop', { crop });
+      marks.set(suggestion.plantingId, [
+        ...(marks.get(suggestion.plantingId) ?? []),
+        { suggestion, title },
+      ]);
+    }
+    return marks;
+  });
 
   constructor() {
     afterRenderEffect(() => {
@@ -108,6 +130,22 @@ export class SpaceWork {
       }
     });
     afterRenderEffect(() => {
+      const id = this.focusPlantingId();
+      const plantings = this.plantings();
+      if (!id || !plantings) {
+        return;
+      }
+      this.focusPlantingId.set(null);
+      const row = this.host.nativeElement.querySelector(`[data-planting="${id}"]`);
+      // The row's first button: Log work on a phone and on a larger screen alike.
+      const button = row?.querySelector<HTMLElement>('.planting__main, button[matButton]');
+      if (button) {
+        button.focus();
+      } else {
+        this.focusPlantings();
+      }
+    });
+    afterRenderEffect(() => {
       const taskId = this.focusTaskId();
       const checkbox = this.checkboxes().find(({ value }) => value === taskId);
       if (taskId && checkbox) {
@@ -115,6 +153,14 @@ export class SpaceWork {
         checkbox.focus();
       }
     });
+  }
+
+  /**
+   * Moves focus to a planting's row, for example after its suggestion was answered and its
+   * mark is gone; to Plantings when the row is gone too.
+   */
+  focusPlanting(id: HortinisUuid): void {
+    this.focusPlantingId.set(id);
   }
 
   /**
@@ -154,6 +200,13 @@ export class SpaceWork {
   protected toggled(task: Task, change: MatCheckboxChange): void {
     change.source.checked = this.doneIds().has(task.id);
     this.toggleTask.emit({ task, done: change.checked });
+  }
+
+  /** "Mark done: Water Lettuce. Records Watering." for a task made from a suggestion. */
+  protected markDone(task: Task): string {
+    return this.language.text(task.suggestionId ? 'markDoneWatering' : 'markDone', {
+      title: task.title,
+    });
   }
 
   protected plantingName(planting: Planting): string {

@@ -37,6 +37,7 @@ describe('SuggestionPersistence', () => {
 
   const evidence: EvidenceCopy = {
     observation: { check: 'watering', observation: 'dry', date: today },
+    planting: { crop: { source: 'own', name: 'Carrot' } },
     catalog: { status: 'own-crop' },
     savedOn: today,
   };
@@ -161,7 +162,7 @@ describe('SuggestionPersistence', () => {
       await check('moist', twoDaysAgo);
       expect(await state(id)).toEqual({ kind: 'open' });
 
-      await check('moist', today);
+      await expect(check('moist', today)).resolves.toBe(id);
       expect(await state(id)).toEqual({ kind: 'closed' });
       await expect(suggestions.listGarden(gardenId)).resolves.toMatchObject({ suggestions: [] });
     });
@@ -171,7 +172,8 @@ describe('SuggestionPersistence', () => {
       const taskId = generateUuidV7();
       await suggestions.accept(gardenId, id, taskId, 'Water Carrot', today, evidence);
 
-      await check('moist');
+      // Moist closes nothing here, so it names no suggestion.
+      await expect(check('moist')).resolves.toBeUndefined();
       expect(await state(id)).toEqual({ kind: 'accepted', taskId });
       await expect(check('dry')).resolves.toBe(id);
       await expect(database.suggestion.count()).resolves.toBe(1);
@@ -506,8 +508,8 @@ describe('SuggestionPersistence', () => {
   describe('deleting checks', () => {
     it('closes an unanswered suggestion with its last Dry entry, and Undo opens it again', async () => {
       const id = await check('dry');
-      // Check entries stay out of Activity history until it can label them.
-      await expect(activities.history(gardenId)).resolves.toHaveLength(2);
+      // The check is an Activity history entry, beside the carrot's Sown entry and the other one.
+      await expect(activities.history(gardenId)).resolves.toHaveLength(3);
       const record = await database.activity
         .where('suggestionId')
         .equals(id ?? '')

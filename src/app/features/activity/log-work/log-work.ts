@@ -1,14 +1,25 @@
 import {
   afterNextRender,
+  afterRenderEffect,
   Component,
   computed,
+  effect,
   type ElementRef,
   inject,
   Injector,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
-import { form, FormField, FormRoot, hidden, validate } from '@angular/forms/signals';
+import {
+  type FieldTree,
+  form,
+  FormField,
+  FormRoot,
+  hidden,
+  validate,
+  type ValidationError,
+} from '@angular/forms/signals';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import {
   MatChipAvatar,
@@ -22,14 +33,16 @@ import { MatError, MatFormField, MatHint, MatLabel, MatSuffix } from '@angular/m
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatSelect, type MatSelectChange } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { AppLanguage } from '../../../localization/app-language';
 import { dateLocale, dayText, nearDay } from '../../../utils/day-text.rule';
 import { Device } from '../../../utils/device';
 import { type LocalDate } from '../../../utils/local-date.rule';
 import { Today } from '../../../utils/today';
 import { type HortinisUuid, generateUuidV7 } from '../../../utils/uuid-v7';
-import { type LoggedWork, type WorkTarget } from '../../activity';
+import { type LoggedWork, type SoilObservation, type WorkTarget } from '../../activity';
 import { CropCatalog } from '../../planting/crop-catalog';
+import { plantNameText } from '../../planting/crop-search.rule';
 import { PastDateField } from '../../planting/planting-form/past-date-field';
 import { PlantingFields } from '../../planting/planting-form/planting-fields';
 import {
@@ -41,7 +54,18 @@ import {
 } from '../../planting/planting-form/planting-model';
 import { PlantingService } from '../../planting/planting-service';
 import { type Space } from '../../space';
-import { ActivityService } from '../activity-service';
+import { type Suggestion } from '../../suggestion';
+import { RecordWatering, type SaveWatering } from '../../suggestion/record-watering';
+import { RemindDate, type SaveReminder } from '../../suggestion/remind-date';
+import {
+  type SuggestionResponse,
+  SuggestionResponses,
+  suggestionTitle,
+} from '../../suggestion/suggestion-responses';
+import { type SuggestionFailure, SuggestionService } from '../../suggestion/suggestion-service';
+import { SuggestionView } from '../../suggestion/suggestion-view';
+import { closesOnMoist } from '../../suggestion/suggestions.rule';
+import { type ActivityFailure, ActivityService } from '../activity-service';
 import { parseLitres } from '../litres.rule';
 
 export interface LogWorkData {
@@ -56,10 +80,19 @@ const wholeSpace = 'space';
 /** The For option that opens the Add a planting step. */
 const addPlanting = 'add-planting';
 
+/** The width of Log work and of the suggestion it continues with, on a larger screen. */
+const workWidth = '600px';
+const suggestionWidth = '860px';
+
+/** How long a message stays, in milliseconds. */
+const messageDuration = 6000;
+
 interface WorkModel {
-  activity: Activity | null;
   /** `wholeSpace` or the ID of a planting in the space. */
   target: string;
+  activity: Activity | null;
+  /** The answer to "Soil near the roots", for a planting only. */
+  check: SoilObservation | null;
   date: LocalDate;
   litres: string;
   otherName: string;
@@ -67,8 +100,10 @@ interface WorkModel {
 }
 
 /**
- * Dialog that logs work on a space or on one of its plantings. Its Add a planting step adds a
- * missing planting and returns to the work entry with the new planting chosen.
+ * Dialog that logs work on a space or on one of its plantings, and checks on a planting. Its
+ * Add a planting step adds a missing planting and returns to the work entry with the new
+ * planting chosen. After a Dry check, or Show on the banner of an open suggestion, the dialog
+ * continues with the suggestion and its responses.
  */
 @Component({
   imports: [
@@ -91,7 +126,11 @@ interface WorkModel {
     MatSuffix,
     PastDateField,
     PlantingFields,
+    RecordWatering,
+    RemindDate,
+    SuggestionView,
   ],
+  providers: [SuggestionResponses],
   selector: 'hortinis-log-work',
   styleUrl: './log-work.scss',
   templateUrl: './log-work.html',
@@ -102,7 +141,10 @@ export class LogWork {
   protected readonly data = inject<LogWorkData>(MAT_DIALOG_DATA);
 
   private readonly dialog = inject<MatDialogRef<LogWork, boolean>>(MatDialogRef);
+  private readonly snackBar = inject(MatSnackBar);
   private readonly activities = inject(ActivityService);
+  private readonly suggestions = inject(SuggestionService);
+  protected readonly flow = inject(SuggestionResponses);
   private readonly plantingService = inject(PlantingService);
   private readonly today = inject(Today).date;
   private readonly injector = inject(Injector);
@@ -114,6 +156,7 @@ export class LogWork {
     { kind: 'harvest', icon: 'harvest' },
     { kind: 'other', icon: 'other' },
   ] as const;
+  protected readonly soilAnswers: readonly SoilObservation[] = ['dry', 'moist'];
   protected readonly wholeSpace = wholeSpace;
   protected readonly addPlanting = addPlanting;
 
@@ -127,20 +170,32 @@ export class LogWork {
     this.catalog.hasValue() ? this.catalog.value() : undefined,
   );
 
-  protected readonly step = signal<'work' | 'planting'>('work');
+  private readonly gardenSuggestions = this.suggestions.gardenSuggestions(
+    () => this.data.space.gardenId,
+  );
+
+  protected readonly step = signal<'work' | 'planting' | 'suggestion'>('work');
+  /** The suggestion step was opened from the banner, so Back returns to the work entry. */
+  protected readonly fromBanner = signal(false);
+  /** Whether the work entry was saved, for the result once the suggestion closes. */
+  private logged = false;
+  /** The suggestion's title takes focus once its view is shown, after its live read. */
+  private readonly focusSuggestion = signal(false);
   /** A planting added in the step, marked under For while it stays chosen. */
   protected readonly newPlantingId = signal<HortinisUuid | null>(null);
 
-  /** Generated when the dialog opens, so Save again never logs the work twice. */
+  /** Generated when the dialog opens, so Save again never logs the work or check twice. */
   private readonly id = generateUuidV7();
+  private readonly checkId = generateUuidV7();
   protected readonly failed = signal(false);
   /** The garden or the space is gone: logging cannot succeed, so only Close remains. */
   protected readonly gone = signal<'gardenUnavailable' | 'spaceUnavailable' | null>(null);
   protected readonly plantingGone = signal(false);
 
   private readonly model = signal<WorkModel>({
-    activity: null,
     target: this.data.target.kind === 'space' ? wholeSpace : this.data.target.plantingId,
+    activity: null,
+    check: null,
     date: this.today(),
     litres: '',
     otherName: '',
@@ -149,7 +204,12 @@ export class LogWork {
   protected readonly workForm = form(
     this.model,
     (work) => {
-      validate(work.activity, ({ value }) => (value() ? undefined : { kind: 'activity-required' }));
+      hidden(work.check, { when: ({ valueOf }) => valueOf(work.target) === wholeSpace });
+      validate(work.activity, ({ value, valueOf }) =>
+        value() || (valueOf(work.check) && valueOf(work.target) !== wholeSpace)
+          ? undefined
+          : { kind: 'activity-required' },
+      );
       hidden(work.otherName, { when: ({ valueOf }) => valueOf(work.activity) !== 'other' });
       validate(work.otherName, ({ value }) =>
         value().trim() ? undefined : { kind: 'other-name-blank' },
@@ -168,32 +228,42 @@ export class LogWork {
           this.failed.set(false);
           this.plantingGone.set(false);
           try {
-            const result = await this.activities.logWork(
+            const check = this.checkInput();
+            if (!check) {
+              const result = await this.activities.logWork(
+                this.data.space.gardenId,
+                this.id,
+                this.workInput(),
+              );
+              if (result.ok) {
+                this.dialog.close(true);
+                return undefined;
+              }
+              return this.saveFailure(result.failure, fields);
+            }
+            const result = await this.suggestions.recordCheck(
               this.data.space.gardenId,
-              this.id,
-              this.workInput(),
+              this.checkId,
+              check,
+              this.model().activity ? { id: this.id, ...this.workInput() } : undefined,
             );
-            if (result.ok) {
-              this.dialog.close(true);
-              return undefined;
+            if (!result.ok) {
+              return this.saveFailure(result.failure, fields);
             }
-            switch (result.failure) {
-              case 'other-name-blank':
-                return { kind: result.failure, fieldTree: fields.otherName };
-              case 'litres-invalid':
-                return { kind: result.failure, fieldTree: fields.litres };
-              case 'date-in-future':
-                return { kind: result.failure, fieldTree: fields.date };
-              case 'planting-unavailable':
-                this.plantingGone.set(true);
+            this.logged = true;
+            if (result.value && check.observation === 'dry') {
+              const next = await this.afterDry(result.value);
+              if (next === 'show') {
+                this.showSuggestion(result.value, check.date);
                 return undefined;
-              case 'garden-unavailable':
-                this.gone.set('gardenUnavailable');
-                return undefined;
-              default:
-                this.gone.set('spaceUnavailable');
-                return undefined;
+              }
             }
+            // A Moist check names the suggestion it closed: the message says what the save did.
+            if (result.value && check.observation === 'moist') {
+              this.message('moistSaved', { title: this.waterTitle() });
+            }
+            this.dialog.close(true);
+            return undefined;
           } catch {
             this.failed.set(true);
             afterNextRender(() => this.alert()?.nativeElement.focus(), {
@@ -241,7 +311,10 @@ export class LogWork {
     },
   });
 
-  private readonly chips = viewChild(MatChipListbox);
+  private readonly chips = viewChild('activityChips', { read: MatChipListbox });
+  private readonly suggestionView = viewChild(SuggestionView);
+  private readonly recordStep = viewChild(RecordWatering);
+  private readonly remindStep = viewChild(RemindDate);
   private readonly forSelect = viewChild(MatSelect);
   private readonly stepTitle = viewChild<ElementRef<HTMLElement>>('stepTitle');
   private readonly alert = viewChild<ElementRef<HTMLElement>>('alert');
@@ -251,29 +324,101 @@ export class LogWork {
     () => this.workForm().submitting() || this.plantingForm().submitting(),
   );
 
-  /** "Watering · Basil · Patio container · Today · 2 L", or `undefined` before a choice. */
+  /** The planting For names, or `undefined` for the whole space. */
+  protected readonly planting = computed(() =>
+    this.plantings().find(({ id }) => id === this.model().target),
+  );
+
+  /**
+   * What Save records, one line each: "Watering · Basil · Patio container · Today · 2 L" and
+   * "Soil near the roots: Dry · Basil · Patio container · Today". Empty before a choice.
+   */
   protected readonly summary = computed(() => {
     const work = this.model();
-    if (!work.activity) {
-      return undefined;
-    }
     const text = this.language;
-    const name = work.otherName.trim();
-    const parts = [work.activity === 'other' && name ? name : text.text(work.activity)];
-    const planting = this.plantings().find(({ id }) => id === work.target);
-    if (planting) {
-      parts.push(plantingText(planting, text.language()));
+    const planting = this.planting();
+    const where = [
+      ...(planting ? [plantingText(planting, text.language())] : []),
+      this.data.space.name,
+      this.dateText(work.date),
+    ];
+    const lines: string[] = [];
+    if (work.activity) {
+      const name = work.otherName.trim();
+      const parts = [work.activity === 'other' && name ? name : text.text(work.activity), ...where];
+      const litres = parseLitres(work.litres);
+      if (work.activity === 'watering' && litres.valid && litres.litres !== undefined) {
+        parts.push(text.text('litresAmount', { amount: text.number(litres.litres) }));
+      }
+      lines.push(parts.join(' · '));
     }
-    parts.push(this.data.space.name, this.dateText(work.date));
-    const litres = parseLitres(work.litres);
-    if (work.activity === 'watering' && litres.valid && litres.litres !== undefined) {
-      parts.push(text.text('litresAmount', { amount: text.number(litres.litres) }));
+    if (work.check && planting) {
+      const answer = text.text('checkSummary', { answer: text.text(work.check) });
+      lines.push([answer, ...where].join(' · '));
     }
-    return parts.join(' · ');
+    return lines;
   });
 
+  /** The planting's suggestions that a Moist check would close, and the one it shows now. */
+  private readonly plantingSuggestions = computed(() => {
+    const id = this.planting()?.id;
+    const all = this.gardenSuggestions.hasValue() ? this.gardenSuggestions.value() : undefined;
+    return {
+      open: all?.open.find(({ plantingId }) => plantingId === id),
+      unanswered: [...(all?.open ?? []), ...(all?.reminders ?? [])].find(
+        ({ plantingId }) => plantingId === id,
+      ),
+    };
+  });
+
+  /** The open suggestion of the planting For names, for the banner. */
+  protected readonly bannerSuggestion = computed(() => this.plantingSuggestions().open);
+
+  /**
+   * The note under the check: what Moist closes, or why Dry suggests nothing. With Watering
+   * selected, the watering is saved first and answers the open suggestion itself.
+   */
+  protected readonly checkNote = computed(() => {
+    const work = this.model();
+    if (work.check === 'dry' && work.activity === 'watering') {
+      // A watering dated before the open suggestion's latest Dry check settles nothing, and the
+      // Dry check then counts in that suggestion.
+      const open = this.plantingSuggestions().unanswered;
+      return !open || work.date >= open.observedOn ? this.language.text('dryWithWatering') : '';
+    }
+    const closing = work.check === 'moist' ? this.closedByMoist() : undefined;
+    if (!closing) {
+      return '';
+    }
+    const title = suggestionTitle(closing, this.language);
+    return this.language.text(
+      work.activity === 'watering' ? 'answersSuggestion' : 'moistClosesSuggestion',
+      { title },
+    );
+  });
+
+  protected readonly saveWatering: SaveWatering = async (input) => {
+    const result = await this.flow.recordWatering(input);
+    if (result?.ok) {
+      // The watering is in history, so closing Log work afterwards reports logged work.
+      this.logged = true;
+      this.answered();
+    }
+    return result;
+  };
+
+  protected readonly saveReminder: SaveReminder = async (on) => {
+    const result = await this.flow.remind(on);
+    if (result?.ok) {
+      this.answered();
+    }
+    return result;
+  };
+
   protected readonly summaryIcon = computed(
-    () => this.activityKinds.find(({ kind }) => kind === this.model().activity)?.icon ?? 'info',
+    () =>
+      this.activityKinds.find(({ kind }) => kind === this.model().activity)?.icon ??
+      (this.model().check ? 'eye' : 'info'),
   );
 
   constructor() {
@@ -286,6 +431,28 @@ export class LogWork {
       }
     });
     this.dialog.backdropClick().subscribe(() => this.dismiss());
+
+    afterRenderEffect(() => {
+      const view = this.suggestionView();
+      if (view && this.focusSuggestion()) {
+        this.focusSuggestion.set(false);
+        view.focusTitle();
+      }
+    });
+
+    // Closes the dialog, which lives outside Angular's signal graph, once another tab or
+    // window answered the suggestion shown after a check. One opened from the banner stays, so
+    // the work entry is never lost; its responses then say it was already answered.
+    effect(() => {
+      if (
+        this.step() === 'suggestion' &&
+        !this.fromBanner() &&
+        this.flow.answered() &&
+        !this.flow.busy()
+      ) {
+        untracked(() => this.dialog.close(this.logged));
+      }
+    });
   }
 
   protected chooseActivity(kind: Activity, change: MatChipSelectionChange): void {
@@ -294,6 +461,15 @@ export class LogWork {
       activity.set(kind);
     } else if (change.isUserInput && activity() === kind) {
       activity.set(null);
+    }
+  }
+
+  protected chooseCheck(answer: SoilObservation, change: MatChipSelectionChange): void {
+    const check = this.workForm.check().value;
+    if (change.selected) {
+      check.set(answer);
+    } else if (change.isUserInput && check() === answer) {
+      check.set(null);
     }
   }
 
@@ -312,14 +488,83 @@ export class LogWork {
     return planting ? plantingText(planting, this.language.language()) : '';
   }
 
+  protected suggestionTitle(suggestion: Suggestion): string {
+    return suggestionTitle(suggestion, this.language);
+  }
+
   protected activityName(): string {
     const activity = this.model().activity;
     return activity ? this.language.text(activity) : '';
   }
 
   protected close(): void {
-    if (!this.submitting()) {
-      this.dialog.close(false);
+    if (!this.submitting() && !this.flow.busy()) {
+      this.dialog.close(this.logged);
+    }
+  }
+
+  /** Show on the banner: the open suggestion, with Back to the work entry. */
+  protected showBannerSuggestion(suggestion: Suggestion): void {
+    this.fromBanner.set(true);
+    this.showSuggestion(suggestion.id, null);
+  }
+
+  protected async respond(response: SuggestionResponse): Promise<void> {
+    if (response === 'record' || response === 'remind') {
+      this.flow.step.set(response);
+      this.resize(workWidth);
+      afterNextRender(
+        () => (response === 'record' ? this.recordStep() : this.remindStep())?.focusTitle(),
+        { injector: this.injector },
+      );
+      return;
+    }
+    const result = await (response === 'accept' ? this.flow.accept() : this.flow.dismiss());
+    if (result?.ok) {
+      this.answered();
+    }
+  }
+
+  /**
+   * After a response: back to the work entry as it was when the suggestion came from the
+   * banner, else the dialog closes, its check saved.
+   */
+  private answered(): void {
+    if (this.fromBanner()) {
+      this.leaveSuggestion();
+    } else {
+      this.dialog.close(true);
+    }
+  }
+
+  /** Back from a response step to the suggestion. */
+  protected showSuggestionView(): void {
+    this.flow.alert.set(null);
+    this.flow.failed.set(null);
+    this.flow.step.set('view');
+    this.resize(suggestionWidth);
+    this.focusSuggestion.set(true);
+  }
+
+  /** Back from a suggestion opened from the banner, to the work entry as it was. */
+  protected leaveSuggestion(): void {
+    if (!this.flow.busy()) {
+      this.fromBanner.set(false);
+      this.resize(workWidth);
+      this.showWork();
+    }
+  }
+
+  private showSuggestion(suggestionId: string, saved: LocalDate | null): void {
+    this.flow.open(this.data.space.gardenId, suggestionId, saved);
+    this.step.set('suggestion');
+    this.resize(suggestionWidth);
+    this.focusSuggestion.set(true);
+  }
+
+  private resize(width: string): void {
+    if (this.device.wide()) {
+      this.dialog.updateSize(width);
     }
   }
 
@@ -347,6 +592,12 @@ export class LogWork {
   private dismiss(): void {
     if (this.step() === 'planting') {
       this.leaveStep();
+    } else if (this.step() === 'suggestion' && this.flow.step() !== 'view') {
+      if (!this.flow.busy()) {
+        this.showSuggestionView();
+      }
+    } else if (this.step() === 'suggestion' && this.fromBanner()) {
+      this.leaveSuggestion();
     } else {
       this.close();
     }
@@ -358,6 +609,94 @@ export class LogWork {
     } else {
       this.workForm().errorSummary()[0]?.fieldTree().focusBoundControl();
     }
+  }
+
+  /**
+   * The unanswered suggestion a Moist check on the planting would close: one whose latest Dry
+   * check is on or before the check's day.
+   */
+  private closedByMoist(): Suggestion | undefined {
+    const suggestion = this.plantingSuggestions().unanswered;
+    return suggestion &&
+      closesOnMoist(
+        { state: suggestion.state, observedOn: suggestion.observedOn },
+        this.model().date,
+      )
+      ? suggestion
+      : undefined;
+  }
+
+  /**
+   * What follows a saved Dry check: its suggestion, unless the check joined one already added
+   * to tasks. The check is saved either way, so a failed read still shows the suggestion step,
+   * which says the read failed and offers Try again.
+   */
+  private async afterDry(suggestionId: string): Promise<'show' | 'close'> {
+    try {
+      const joined = await this.suggestions.get(this.data.space.gardenId, suggestionId);
+      return joined && (joined.state.kind === 'open' || joined.state.kind === 'reminded')
+        ? 'show'
+        : 'close';
+    } catch {
+      return 'show';
+    }
+  }
+
+  /** The check to record, when one is answered for a planting. */
+  private checkInput() {
+    const work = this.model();
+    if (!work.check || work.target === wholeSpace) {
+      return undefined;
+    }
+    const note = work.note.trim();
+    return {
+      plantingId: work.target as HortinisUuid,
+      observation: work.check,
+      date: work.date,
+      ...(note ? { note } : {}),
+    };
+  }
+
+  /** Shows a failed save on its field or as a dialog error. */
+  private saveFailure(
+    failure: ActivityFailure | SuggestionFailure,
+    fields: FieldTree<WorkModel>,
+  ): ValidationError.WithOptionalFieldTree | undefined {
+    switch (failure) {
+      case 'other-name-blank':
+        return { kind: failure, fieldTree: fields.otherName };
+      case 'litres-invalid':
+        return { kind: failure, fieldTree: fields.litres };
+      case 'date-in-future':
+        return { kind: failure, fieldTree: fields.date };
+      case 'planting-unavailable':
+        this.plantingGone.set(true);
+        return undefined;
+      case 'garden-unavailable':
+        this.gone.set('gardenUnavailable');
+        return undefined;
+      case 'space-unavailable':
+        this.gone.set('spaceUnavailable');
+        return undefined;
+      default:
+        this.failed.set(true);
+        afterNextRender(() => this.alert()?.nativeElement.focus(), { injector: this.injector });
+        return undefined;
+    }
+  }
+
+  /** "Water Basil": the watering suggestion of the planting For names. */
+  private waterTitle(): string {
+    const planting = this.planting();
+    const crop = planting ? plantNameText(planting.crop, this.language.language()).text : '';
+    return this.language.text('waterCrop', { crop });
+  }
+
+  private message(key: 'moistSaved', parameters: Record<string, string>): void {
+    this.snackBar.open(this.language.text(key, parameters), undefined, {
+      duration: messageDuration,
+      panelClass: 'hortinis-snackbar',
+    });
   }
 
   private dateText(date: LocalDate): string {

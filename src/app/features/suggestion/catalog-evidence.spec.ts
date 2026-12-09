@@ -158,5 +158,18 @@ describe('CatalogEvidenceService', () => {
       planting.set({ crop: { source: 'own', name: 'Basil' } });
       await settled(() => evidence.value()?.status === 'own-crop');
     });
+
+    it('keeps the evidence shown when the same planting is emitted again', async () => {
+      const planting = signal<EvidencePlanting | undefined>({ crop: catalog('check_crop') });
+      const evidence = TestBed.runInInjectionContext(() => service.evidence(planting));
+      await settled(() => evidence.value()?.status === 'evidence');
+      const shown = evidence.value();
+
+      // A live read emits a new object for the same crop after an unrelated write.
+      planting.set({ crop: catalog('check_crop') });
+      await TestBed.inject(ApplicationRef).whenStable();
+      expect(evidence.status()).toBe('resolved');
+      expect(evidence.value()).toBe(shown);
+    });
   });
 });

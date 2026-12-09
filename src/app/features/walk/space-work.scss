@@ -1,3 +1,4 @@
+@use '../suggestion/suggestion';
 @use '@angular/material' as mat;
 
 // Sizes follow the approved Garden walk milestone 2 design (work/designs/garden-walk-m2).
@@ -196,5 +197,50 @@ $wide: '(min-width: 760px)';
   &__log {
     flex: none;
     color: var(--mat-sys-primary);
+  }
+}
+
+.task__from {
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  vertical-align: -2px;
+  color: suggestion.$on-tint;
+}
+
+// One amber mark per open suggestion, under the planting's date.
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px 2px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: suggestion.$tint;
+  color: suggestion.$on-tint;
+  font: 500 0.75rem/1rem system-ui;
+  overflow-wrap: anywhere;
+  text-align: left;
+
+  mat-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+
+  &--button {
+    min-height: 32px;
+    padding: 4px 12px 4px 8px;
+    border-radius: 16px;
+    font-size: 0.8125rem;
+    cursor: pointer;
   }
 }

@@ -1,5 +1,36 @@
 @let saving = submitting();
-@if (step() === 'work') {
+@if (step() === 'suggestion') {
+  @let suggestion = flow.suggestion();
+  @if (suggestion && flow.step() === 'record') {
+    <hortinis-record-watering
+      [suggestion]="suggestion"
+      [save]="saveWatering"
+      [alert]="flow.alert()"
+      (back)="showSuggestionView()" />
+  } @else if (suggestion && flow.step() === 'remind') {
+    <hortinis-remind-date
+      [suggestion]="suggestion"
+      [save]="saveReminder"
+      [alert]="flow.alert()"
+      (back)="showSuggestionView()" />
+  } @else if (suggestion || flow.gone() || flow.failedRead()) {
+    <hortinis-suggestion-view
+      [suggestion]="suggestion"
+      [evidence]="flow.evidence()"
+      [evidenceFailed]="flow.evidenceFailed()"
+      [saved]="flow.saved()"
+      [busy]="flow.busy()"
+      [failed]="flow.failed()"
+      [alert]="flow.alert()"
+      [layout]="device.wide() ? 'wide' : 'phone'"
+      [canGoBack]="fromBanner()"
+      [readFailed]="flow.failedRead()"
+      (retry)="flow.retryRead()"
+      (respond)="respond($event)"
+      (back)="leaveSuggestion()"
+      (closed)="close()" />
+  }
+} @else if (step() === 'work') {
   @let work = workForm;
   <form class="sheet" [formRoot]="workForm">
     <div class="sheet__head">
@@ -18,8 +49,41 @@
     <mat-dialog-content class="sheet__body">
       <p class="sheet__context">{{ language.text('inSpace', { space: data.space.name }) }}</p>
 
+      @if (bannerSuggestion(); as suggestion) {
+        <div class="banner">
+          <mat-icon svgIcon="hortinis:bulb" />
+          <span>
+            {{ language.text('suggestionNamed', { title: suggestionTitle(suggestion) }) }}
+          </span>
+          <button matButton type="button" (click)="showBannerSuggestion(suggestion)">
+            {{ language.text('show') }}
+          </button>
+        </div>
+      }
+
+      <mat-form-field class="field" subscriptSizing="dynamic">
+        <mat-label>{{ language.text('workFor') }}</mat-label>
+        <mat-select [value]="work.target().value()" (selectionChange)="chooseTarget($event)">
+          <mat-option [value]="wholeSpace">{{ language.text('wholeSpace') }}</mat-option>
+          @for (planting of plantings(); track planting.id) {
+            <mat-option [value]="planting.id">{{ plantingName(planting.id) }}</mat-option>
+          }
+          <mat-option class="add-option" [value]="addPlanting">
+            <mat-icon svgIcon="hortinis:plus" />
+            {{ language.text('addPlantingOption') }}
+          </mat-option>
+        </mat-select>
+        @if (newPlantingId() && newPlantingId() === work.target().value()) {
+          <mat-hint class="added">
+            <mat-icon svgIcon="hortinis:check" />
+            {{ language.text('newPlantingAdded') }}
+          </mat-hint>
+        }
+      </mat-form-field>
+
       <p class="group-label" id="activity-label">{{ language.text('activity') }}</p>
       <mat-chip-listbox
+        #activityChips
         class="activities"
         aria-labelledby="activity-label"
         [attr.aria-invalid]="work.activity().touched() && work.activity().invalid()">
@@ -53,25 +117,32 @@
         </mat-form-field>
       }
 
-      <mat-form-field class="field" subscriptSizing="dynamic">
-        <mat-label>{{ language.text('workFor') }}</mat-label>
-        <mat-select [value]="work.target().value()" (selectionChange)="chooseTarget($event)">
-          <mat-option [value]="wholeSpace">{{ language.text('wholeSpace') }}</mat-option>
-          @for (planting of plantings(); track planting.id) {
-            <mat-option [value]="planting.id">{{ plantingName(planting.id) }}</mat-option>
+      <p class="group-label" id="check-label">{{ language.text('check') }}</p>
+      @if (work.check().hidden()) {
+        <p class="check-none">
+          <mat-icon svgIcon="hortinis:info" />
+          {{ language.text('checksNeedPlanting') }}
+        </p>
+      } @else {
+        <div class="check" role="group" aria-labelledby="check-label">
+          <p class="check__question" id="soil-label">{{ language.text('soilNearRoots') }}</p>
+          <mat-chip-listbox class="answers" aria-labelledby="soil-label">
+            @for (answer of soilAnswers; track answer) {
+              <mat-chip-option
+                [selected]="work.check().value() === answer"
+                (selectionChange)="chooseCheck(answer, $event)">
+                {{ language.text(answer) }}
+              </mat-chip-option>
+            }
+          </mat-chip-listbox>
+          @if (checkNote(); as note) {
+            <p class="check__note">
+              <mat-icon svgIcon="hortinis:info" />
+              {{ note }}
+            </p>
           }
-          <mat-option class="add-option" [value]="addPlanting">
-            <mat-icon svgIcon="hortinis:plus" />
-            {{ language.text('addPlantingOption') }}
-          </mat-option>
-        </mat-select>
-        @if (newPlantingId() && newPlantingId() === work.target().value()) {
-          <mat-hint class="added">
-            <mat-icon svgIcon="hortinis:check" />
-            {{ language.text('newPlantingAdded') }}
-          </mat-hint>
-        }
-      </mat-form-field>
+        </div>
+      }
 
       <hortinis-past-date-field [formField]="work.date" [label]="language.text('date')" />
 
@@ -109,12 +180,15 @@
             {{ language.text(plantingGone() ? 'plantingUnavailable' : 'workSaveFailed') }}
           </p>
         }
-        @if (summary(); as summary) {
+        @if (summary().length) {
           <div class="summary" aria-live="polite">
             <mat-icon [svgIcon]="'hortinis:' + summaryIcon()" />
             <span>
               <span class="summary__label">{{ language.text('summaryLabel') }}</span>
-              {{ summary }}
+              @for (line of summary(); track $index) {
+                &ngsp;
+                <span class="summary__line">{{ line }}</span>
+              }
             </span>
           </div>
         } @else {
