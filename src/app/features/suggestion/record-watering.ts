@@ -23,7 +23,7 @@ import { Today } from '../../utils/today';
 import { parseLitres } from '../activity/litres.rule';
 import { targetText } from '../activity/target-text.rule';
 import { PastDateField } from '../planting/planting-form/past-date-field';
-import { type Suggestion } from '../suggestion';
+import { type WateringSuggestion } from '../suggestion';
 import { type SuggestionAlert, suggestionTitle } from './suggestion-responses';
 import { type SuggestionFailure } from './suggestion-service';
 
@@ -68,7 +68,7 @@ export class RecordWatering {
   protected readonly language = inject(AppLanguage);
   private readonly today = inject(Today).date;
 
-  readonly suggestion = input.required<Suggestion>();
+  readonly suggestion = input.required<WateringSuggestion>();
   readonly save = input.required<SaveWatering>();
   readonly alert = input<SuggestionAlert | null>(null);
   /** `sheet` fills a dialog; `panel` fits the Tasks side panel. */

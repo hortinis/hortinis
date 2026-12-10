@@ -2,15 +2,22 @@ import { computed, inject, resource, type ResourceRef, Service } from '@angular/
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { liveResource } from '../../persistence/live-resource';
 import { type PlantName } from '../planting';
-import { type CatalogEvidence } from '../suggestion';
+import {
+  type CatalogEvidence,
+  type EvidenceItem,
+  type EvidencePredicate,
+  type SowingTimings,
+} from '../suggestion';
 import {
   broaderCropId,
   type CatalogRecord,
+  evidenceItems,
   evidenceSubjects,
   type EvidenceSubject,
   factReferenceIds,
   sameEvidencePlanting,
   sourceIdOf,
+  sowingPredicates,
   type SubjectRecords,
   wateringEvidence,
 } from './catalog-evidence.rule';
@@ -19,6 +26,12 @@ import {
 export interface EvidencePlanting {
   crop: PlantName;
   variety?: PlantName;
+}
+
+/** The active catalog snapshot: its ID and its release. */
+export interface CatalogSnapshotRef {
+  id: string;
+  release: string;
 }
 
 /**
@@ -108,6 +121,70 @@ export class CatalogEvidenceService {
     return items.length
       ? { status: 'evidence', release: snapshot.release, items }
       : { status: 'no-guidance', release: snapshot.release };
+  }
+
+  /** The active snapshot's ID and release, or `null` with no catalog. A plain read. */
+  async snapshot(): Promise<CatalogSnapshotRef | null> {
+    const active = await this.persistence.activeSnapshot();
+    return active ? { id: active.id, release: active.catalogVersion } : null;
+  }
+
+  /**
+   * Every germination and time-to-harvest fact of a snapshot, in one read, by subject, with
+   * each growing type's broader crop. `undefined` when the snapshot is no longer active. The
+   * items carry the crop scope; a check sets the scope the planting gives each subject.
+   */
+  sowingTimings(snapshot: CatalogSnapshotRef): Promise<SowingTimings | undefined> {
+    return this.persistence.withSnapshot(snapshot.id, async (byKind, get) => {
+      const [facts, concepts, names] = await Promise.all([
+        byKind('plant-fact'),
+        byKind('plant-concept'),
+        byKind('localized-name'),
+      ]);
+      const broader = new Map<string, string>();
+      for (const { record } of concepts) {
+        const parent = broaderCropId(record);
+        if (parent) {
+          broader.set(record.id, parent);
+        }
+      }
+      const sowing = facts.filter(({ record }) =>
+        sowingPredicates.includes(record['predicate'] as EvidencePredicate),
+      );
+      const related = new Map<string, CatalogRecord>();
+      const load = async (id: string | undefined) => {
+        const record = id === undefined ? undefined : (related.get(id) ?? (await get(id))?.record);
+        if (id !== undefined && record) {
+          related.set(id, record);
+        }
+        return record;
+      };
+      for (const { record } of sowing) {
+        for (const id of factReferenceIds(record)) {
+          await load(sourceIdOf(await load(id)));
+        }
+      }
+      const items = new Map<string, EvidenceItem[]>();
+      for (const subjectId of new Set(sowing.map(({ subjectId }) => subjectId))) {
+        const subject = subjectId && (await get(subjectId))?.record;
+        if (!subject) {
+          continue;
+        }
+        const entries = [
+          ...sowing.filter((entry) => entry.subjectId === subjectId),
+          ...names.filter((entry) => entry.subjectId === subjectId),
+        ];
+        const shown = evidenceItems(
+          [{ scope: 'crop', subject, entries, related }],
+          snapshot.release,
+          sowingPredicates,
+        );
+        if (shown.length) {
+          items.set(subject.id, shown);
+        }
+      }
+      return { release: snapshot.release, items, broader };
+    });
   }
 
   /**

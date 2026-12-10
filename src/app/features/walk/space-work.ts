@@ -20,9 +20,9 @@ import { Device } from '../../utils/device';
 import { Today } from '../../utils/today';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type Planting } from '../planting';
-import { plantNameText } from '../planting/crop-search.rule';
 import { plantingText } from '../planting/planting-form/planting-model';
 import { type Suggestion } from '../suggestion';
+import { suggestionIcon, suggestionTitle } from '../suggestion/suggestion-responses';
 import { type Task } from '../task';
 
 /** A due task the gardener ticked or unticked. */
@@ -94,15 +94,17 @@ export class SpaceWork {
 
   protected readonly empty = computed(() => this.plantings()?.length === 0);
 
-  /** Each planting's suggestions with their titles, by planting ID. */
+  /** Each planting's suggestions with their titles and icons, by planting ID. */
   protected readonly marks = computed(() => {
-    const marks = new Map<HortinisUuid, { suggestion: Suggestion; title: string }[]>();
+    const marks = new Map<
+      HortinisUuid,
+      { suggestion: Suggestion; title: string; icon: string }[]
+    >();
     for (const suggestion of this.suggestions()) {
-      const crop = plantNameText(suggestion.target.crop, this.language.language()).text;
-      const title = this.language.text('waterCrop', { crop });
+      const title = suggestionTitle(suggestion, this.language);
       marks.set(suggestion.plantingId, [
         ...(marks.get(suggestion.plantingId) ?? []),
-        { suggestion, title },
+        { suggestion, title, icon: suggestionIcon(suggestion) },
       ]);
     }
     return marks;

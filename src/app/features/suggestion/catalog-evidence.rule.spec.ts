@@ -182,6 +182,7 @@ describe('catalog evidence rules', () => {
         subjectId: 'touchon',
         subjectNames: { en: 'Touchon', fr: 'Touchon' },
         factId: 'variety_fact',
+        predicate: 'watering_guidance',
         steps: [
           {
             role: 'irrigation',
@@ -206,6 +207,7 @@ describe('catalog evidence rules', () => {
         subjectId: 'carrot',
         subjectNames: { en: 'Cultivated carrot', fr: 'Carotte' },
         factId: 'crop_fact',
+        predicate: 'watering_guidance',
         steps: [
           {
             role: 'irrigation',

@@ -35,11 +35,17 @@ function toWork(record: ActivityRecord): Work {
       return work;
     }
     case 'check':
-      return {
-        kind: 'check',
-        check: record.check ?? 'watering',
-        observation: record.observation ?? 'dry',
-      };
+      return record.check === 'emergence'
+        ? {
+            kind: 'check',
+            check: 'emergence',
+            observation: record.observation === 'nothing' ? 'nothing' : 'came-up',
+          }
+        : {
+            kind: 'check',
+            check: 'watering',
+            observation: record.observation === 'moist' ? 'moist' : 'dry',
+          };
     case 'other':
       return { kind: 'other', name: record.name ?? '' };
     case 'task-done':

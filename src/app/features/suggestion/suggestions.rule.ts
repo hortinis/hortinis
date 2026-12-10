@@ -5,6 +5,7 @@ import {
   type Suggestion,
   type SuggestionState,
 } from '../suggestion';
+import { sowingCheckDue } from './sowing-checks.rule';
 
 /** What the rules need to know about the latest episode of a check on a planting. */
 export interface Episode {
@@ -67,24 +68,41 @@ export function reminderDue(state: SuggestionState, today: LocalDate): boolean {
 }
 
 /**
- * Groups a garden's suggestions for Tasks: open ones (with reminders due today or earlier) by
- * latest observation, then future reminders by date, then dismissed checks.
+ * Whether a suggestion is asked today: open or with its reminder due; a sowing check also
+ * once its due day has come.
+ */
+export function asked(suggestion: Suggestion, today: LocalDate): boolean {
+  if (suggestion.check !== 'watering') {
+    return sowingCheckDue(suggestion, today);
+  }
+  return suggestion.state.kind === 'open' || reminderDue(suggestion.state, today);
+}
+
+/**
+ * Groups a garden's suggestions for Tasks: sowing checks asked today, oldest due first, then
+ * open watering suggestions (with reminders due today or earlier) by latest observation; then
+ * future reminders by date, then dismissed checks.
  */
 export function groupSuggestions(
   suggestions: readonly Suggestion[],
   dismissals: readonly Dismissal[],
   today: LocalDate,
 ): GardenSuggestions {
-  const open = suggestions.filter(
-    ({ state }) => state.kind === 'open' || reminderDue(state, today),
-  );
+  const open = suggestions.filter((suggestion) => asked(suggestion, today));
   const reminders = suggestions.filter(
     ({ state }) => state.kind === 'reminded' && !reminderDue(state, today),
   );
   const remindOn = ({ state }: Suggestion) => (state.kind === 'reminded' ? state.on : '');
+  const order = (suggestion: Suggestion) =>
+    suggestion.check === 'watering' ? `1${invert(suggestion.observedOn)}` : `0${suggestion.dueOn}`;
   return {
-    open: [...open].sort((a, b) => b.observedOn.localeCompare(a.observedOn)),
+    open: [...open].sort((a, b) => order(a).localeCompare(order(b))),
     reminders: [...reminders].sort((a, b) => remindOn(a).localeCompare(remindOn(b))),
     dismissed: [...dismissals],
   };
+}
+
+/** A date key that sorts the latest day first. */
+function invert(date: LocalDate): string {
+  return date.replace(/\d/g, (digit) => String(9 - Number(digit)));
 }

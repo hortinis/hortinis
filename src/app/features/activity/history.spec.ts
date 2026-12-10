@@ -13,6 +13,7 @@ import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { CLOCK, fixedClock } from '../../utils/clock';
 import { SuggestionPersistence } from '../../persistence/features/suggestion-persistence';
 import { SuggestionService } from '../suggestion/suggestion-service';
+import { AppLanguage } from '../../localization/app-language';
 import { Device } from '../../utils/device';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7 } from '../../utils/uuid-v7';
@@ -398,6 +399,48 @@ describe('History', () => {
       await click(menuItem('Delete'));
       await until(() => !entry('Watering'), 'deleted');
       expect(snackBar()).toBe('Entry deleted. The task is open again. Undo');
+    });
+
+    it('labels the emergence answers, and deleting one asks the check again', async () => {
+      const emergenceId = `${garden.id}:${basil.id}:emergence:1`;
+      const answer = (observation: 'came-up' | 'nothing', plantingId = basil.id) =>
+        TestBed.inject(SuggestionPersistence).answerEmergence(
+          garden.id,
+          `${garden.id}:${plantingId}:emergence:1`,
+          generateUuidV7(),
+          observation,
+          '2026-06-16' as LocalDate,
+          {
+            observation: { check: 'emergence', observation, date: '2026-06-16' as LocalDate },
+            planting: { crop: { source: 'own', name: 'Basil' } },
+            catalog: { status: 'own-crop' },
+            savedOn: '2026-06-16' as LocalDate,
+          },
+        );
+      const radish = await TestBed.inject(PlantingService).add(garden.id, generateUuidV7(), {
+        spaceId: bed.id,
+        crop: { source: 'own', name: 'Radish' },
+        start: 'sown',
+        date: '2026-06-03' as LocalDate,
+      });
+      if (!radish.ok) throw new Error(radish.failure);
+      await answer('came-up');
+      await answer('nothing', radish.value.id);
+      await open();
+
+      await until(() => !!entry('Came up') && !!entry('Nothing came up'), 'entries');
+      const icon = entry('Came up')?.querySelector('.icon--check mat-icon');
+      expect(icon?.getAttribute('data-mat-icon-name')).toBe('sown');
+      await click(more('Came up'));
+      expect(menuNote()).toBe('Hortinis asks again whether it came up.');
+      await click(menuItem('Delete'));
+      await until(() => !entry('Came up'), 'deleted');
+      await expect(
+        TestBed.inject(SuggestionPersistence).sowingPlanting(garden.id, emergenceId),
+      ).resolves.toMatchObject({ emergence: { state: { kind: 'open' } } });
+
+      TestBed.inject(AppLanguage).select('fr');
+      await until(() => !!entry('Rien n’a levé'), 'French label');
     });
 
     it('says deleting a Moist check that closed a suggestion can reopen it', async () => {

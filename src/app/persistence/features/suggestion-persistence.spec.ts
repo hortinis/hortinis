@@ -104,7 +104,7 @@ describe('SuggestionPersistence', () => {
       const id = await check('dry');
 
       expect(id).toBe(`${gardenId}:${carrot.id}:watering:1`);
-      await expect(suggestions.listGarden(gardenId)).resolves.toEqual({
+      await expect(suggestions.listGarden(gardenId)).resolves.toMatchObject({
         suggestions: [
           {
             id,
@@ -469,7 +469,7 @@ describe('SuggestionPersistence', () => {
       await expect(check('dry', '2026-06-17' as LocalDate)).resolves.toBeUndefined();
 
       await suggestions.restore(gardenId, carrot.id, 'watering');
-      await expect(suggestions.listGarden(gardenId)).resolves.toEqual({
+      await expect(suggestions.listGarden(gardenId)).resolves.toMatchObject({
         suggestions: [],
         dismissals: [],
       });
@@ -495,7 +495,7 @@ describe('SuggestionPersistence', () => {
         SuggestionUnavailable,
       );
       await expect(suggestions.get(otherGardenId, id)).resolves.toBeUndefined();
-      await expect(suggestions.listGarden(otherGardenId)).resolves.toEqual({
+      await expect(suggestions.listGarden(otherGardenId)).resolves.toMatchObject({
         suggestions: [],
         dismissals: [],
       });
@@ -584,7 +584,7 @@ describe('SuggestionPersistence', () => {
         work: {
           kind: 'check',
           check: 'watering',
-          observation: record.observation ?? 'dry',
+          observation: record.observation === 'moist' ? 'moist' : 'dry',
         },
         target: { kind: 'planting', plantingId: carrot.id },
         date: record.date as LocalDate,
@@ -721,6 +721,274 @@ describe('SuggestionPersistence', () => {
       await expect(suggestions.recordCheck(otherGardenId, checkId, input)).rejects.toThrow(
         PlantingUnavailable,
       );
+    });
+  });
+
+  describe('sowing checks', () => {
+    let emergenceId: string;
+    let harvestId: string;
+    const copy = (observation: 'came-up' | 'nothing' | 'not-yet'): EvidenceCopy => ({
+      ...evidence,
+      observation: { check: 'emergence', observation, date: today },
+    });
+    const emergence = async () => (await suggestions.sowingPlanting(gardenId, emergenceId))!;
+
+    beforeEach(() => {
+      emergenceId = `${gardenId}:${carrot.id}:emergence:1`;
+      harvestId = `${gardenId}:${carrot.id}:harvest:1`;
+    });
+
+    it('lists each planting with its answers, came-up day and harvest', async () => {
+      const { sowing } = await suggestions.listGarden(gardenId);
+
+      expect(sowing).toEqual([
+        expect.objectContaining({
+          gardenId,
+          start: 'sown',
+          date: '2026-05-12',
+          emergenceId,
+          harvestId,
+          target: expect.objectContaining({ plantingId: carrot.id, spaceName: 'East bed' }),
+        }),
+        expect.objectContaining({ target: expect.objectContaining({ plantingId: lettuce.id }) }),
+      ]);
+    });
+
+    it('records Came up as a history entry linked to the check, once', async () => {
+      const entryId = generateUuidV7();
+      const answer = () =>
+        suggestions.answerEmergence(
+          gardenId,
+          emergenceId,
+          entryId,
+          'came-up',
+          yesterday,
+          copy('came-up'),
+        );
+      await answer();
+      await answer();
+
+      await expect(
+        database.activity.where('suggestionId').equals(emergenceId).toArray(),
+      ).resolves.toMatchObject([
+        { id: entryId, kind: 'check', check: 'emergence', observation: 'came-up', date: yesterday },
+      ]);
+      await expect(emergence()).resolves.toMatchObject({
+        cameUpOn: yesterday,
+        emergence: { state: { kind: 'settled', activityId: entryId }, evidence: copy('came-up') },
+      });
+      const history = await activities.history(gardenId);
+      expect(history.find(({ id }) => id === entryId)).toMatchObject({
+        activity: { work: { kind: 'check', check: 'emergence', observation: 'came-up' } },
+      });
+    });
+
+    it('refuses a second answer, and one from another tab writes once', async () => {
+      const otherTab = new HortinisDatabase(database.name);
+      const injector = Injector.create({
+        providers: [{ provide: HortinisDatabase, useValue: otherTab }],
+      });
+      const otherSuggestions = runInInjectionContext(injector, () => new SuggestionPersistence());
+
+      const results = await Promise.allSettled([
+        suggestions.answerEmergence(
+          gardenId,
+          emergenceId,
+          generateUuidV7(),
+          'came-up',
+          today,
+          copy('came-up'),
+        ),
+        otherSuggestions.answerEmergence(
+          gardenId,
+          emergenceId,
+          generateUuidV7(),
+          'nothing',
+          today,
+          copy('nothing'),
+        ),
+      ]);
+      otherTab.close();
+
+      expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+      expect(results.find(({ status }) => status === 'rejected')).toMatchObject({
+        reason: expect.any(SuggestionAnswered),
+      });
+      await expect(
+        database.activity.where('suggestionId').equals(emergenceId).count(),
+      ).resolves.toBe(1);
+    });
+
+    it('reopens the check when its entry is deleted, and Undo answers it again', async () => {
+      const entryId = generateUuidV7();
+      await suggestions.answerEmergence(
+        gardenId,
+        emergenceId,
+        entryId,
+        'nothing',
+        today,
+        copy('nothing'),
+      );
+      await expect(emergence()).resolves.toMatchObject({
+        emergence: { state: { kind: 'closed' } },
+      });
+      const history = await activities.history(gardenId);
+      const shown = history.find(({ id }) => id === entryId);
+      const entry = shown?.type === 'activity' ? shown.activity : undefined;
+
+      await activities.delete(gardenId, entryId);
+      await expect(emergence()).resolves.toMatchObject({ emergence: { state: { kind: 'open' } } });
+
+      await activities.restore(entry!);
+      await expect(emergence()).resolves.toMatchObject({
+        emergence: { state: { kind: 'closed' } },
+      });
+    });
+
+    it('undoes Came up from its message: the entry goes and the check is asked again', async () => {
+      const entryId = generateUuidV7();
+      await suggestions.answerEmergence(
+        gardenId,
+        emergenceId,
+        entryId,
+        'came-up',
+        today,
+        copy('came-up'),
+      );
+
+      await suggestions.undoEmergence(gardenId, emergenceId, entryId);
+      await suggestions.undoEmergence(gardenId, emergenceId, entryId);
+
+      await expect(database.activity.get(entryId)).resolves.toBeUndefined();
+      const answered = await emergence();
+      expect(answered.emergence?.state).toEqual({ kind: 'open' });
+      expect(answered.cameUpOn).toBeUndefined();
+    });
+
+    it('asks again on the chosen day, and Undo asks at once', async () => {
+      await suggestions.askAgain(gardenId, harvestId, '2026-06-23' as LocalDate, copy('not-yet'));
+      await expect(emergence()).resolves.toMatchObject({
+        harvest: { state: { kind: 'reminded', on: '2026-06-23' } },
+      });
+      // A reminder shows under Reminders and dismissed: Change date and Show now apply to it.
+      await suggestions.remind(gardenId, harvestId, '2026-06-25' as LocalDate);
+      await suggestions.showNow(gardenId, harvestId);
+      await suggestions.askAgain(gardenId, harvestId, '2026-06-23' as LocalDate, copy('not-yet'));
+
+      await suggestions.undoAskAgain(gardenId, harvestId);
+      await expect(emergence()).resolves.toMatchObject({ harvest: { state: { kind: 'open' } } });
+    });
+
+    it('takes no Not yet once a harvest or Nothing came up ended the harvest check', async () => {
+      await activities.log({
+        id: generateUuidV7(),
+        gardenId,
+        work: { kind: 'harvest' },
+        target: { kind: 'planting', plantingId: carrot.id },
+        date: today,
+      });
+      await expect(
+        suggestions.askAgain(gardenId, harvestId, '2026-06-23' as LocalDate, copy('not-yet')),
+      ).rejects.toThrow(SuggestionAnswered);
+      await expect(emergence()).resolves.toMatchObject({ harvestedBy: expect.any(String) });
+
+      const lettuceHarvest = `${gardenId}:${lettuce.id}:harvest:1`;
+      await suggestions.answerEmergence(
+        gardenId,
+        `${gardenId}:${lettuce.id}:emergence:1`,
+        generateUuidV7(),
+        'nothing',
+        today,
+        copy('nothing'),
+      );
+      await expect(
+        suggestions.askAgain(gardenId, lettuceHarvest, '2026-06-23' as LocalDate, copy('not-yet')),
+      ).rejects.toThrow(SuggestionAnswered);
+    });
+
+    it('records sowing answers given in Log work in the same save as the soil check', async () => {
+      const checkId = generateUuidV7();
+      const entryId = generateUuidV7();
+      const input = {
+        plantingId: carrot.id,
+        observation: 'moist',
+        emergence: { answer: 'came-up', entryId },
+        date: yesterday,
+        note: 'Rows even',
+      } as const;
+      const save = () =>
+        suggestions.recordCheck(gardenId, checkId, input, undefined, {
+          emergence: copy('came-up'),
+        });
+      await save();
+      await save();
+
+      await expect(
+        database.activity.where('plantingId').equals(carrot.id).toArray(),
+      ).resolves.toMatchObject([
+        { kind: 'check', check: expect.any(String) },
+        { kind: 'check', check: expect.any(String) },
+      ]);
+      await expect(database.activity.get(entryId)).resolves.toMatchObject({
+        observation: 'came-up',
+        suggestionId: emergenceId,
+      });
+      await expect(database.activity.get(checkId)).resolves.toMatchObject({ note: 'Rows even' });
+      await expect(emergence()).resolves.toMatchObject({ cameUpOn: yesterday });
+    });
+
+    it('records Not yet from Log work without a history entry', async () => {
+      await suggestions.recordCheck(gardenId, generateUuidV7(), {
+        plantingId: carrot.id,
+        emergence: { answer: 'not-yet', entryId: generateUuidV7() },
+        harvestAgainOn: '2026-06-22' as LocalDate,
+        date: yesterday,
+      });
+
+      await expect(database.activity.where('plantingId').equals(carrot.id).count()).resolves.toBe(
+        0,
+      );
+      await expect(emergence()).resolves.toMatchObject({
+        emergence: { state: { kind: 'reminded', on: '2026-06-18' } },
+        harvest: { state: { kind: 'reminded', on: '2026-06-22' } },
+      });
+    });
+
+    it('keeps sowing checks to their garden', async () => {
+      const otherId = `${otherGardenId}:${otherPlanting.id}:emergence:1`;
+      await expect(
+        suggestions.answerEmergence(
+          gardenId,
+          otherId,
+          generateUuidV7(),
+          'came-up',
+          today,
+          copy('came-up'),
+        ),
+      ).rejects.toThrow(SuggestionUnavailable);
+      await expect(
+        suggestions.askAgain(
+          gardenId,
+          `${gardenId}:${otherPlanting.id}:harvest:1`,
+          today,
+          copy('not-yet'),
+        ),
+      ).rejects.toThrow(PlantingUnavailable);
+      await expect(suggestions.sowingPlanting(gardenId, otherId)).resolves.toBeUndefined();
+    });
+
+    it('removes the answers with the planting', async () => {
+      await suggestions.answerEmergence(
+        gardenId,
+        emergenceId,
+        generateUuidV7(),
+        'came-up',
+        today,
+        copy('came-up'),
+      );
+
+      await TestBed.inject(PlantingPersistence).remove(carrot.id);
+      await expect(database.suggestion.count()).resolves.toBe(0);
     });
   });
 

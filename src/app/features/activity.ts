@@ -19,11 +19,22 @@ export interface PlantingTargetDetails {
   variety?: PlantName;
 }
 
-/** A check Hortinis can suggest work from. Subsession 3 adds emergence and harvest. */
-export type CheckKind = 'watering';
+/**
+ * A check Hortinis can suggest work from: the soil check that can lead to watering, and the
+ * sowing checks that ask whether a crop came up and whether it is ready to harvest.
+ */
+export type CheckKind = 'watering' | 'emergence' | 'harvest';
 
 /** The gardener's answer to "Soil near the roots". */
 export type SoilObservation = 'dry' | 'moist';
+
+/** An answer to "Has … come up?" that history keeps. "Not yet" is a reminder instead. */
+export type EmergenceObservation = 'came-up' | 'nothing';
+
+/** A check entry: the soil near the roots of a planting, or whether it came up. */
+export type CheckWork =
+  | { kind: 'check'; check: 'watering'; observation: SoilObservation }
+  | { kind: 'check'; check: 'emergence'; observation: EmergenceObservation };
 
 /**
  * The work an activity records. Litres are in litres. A watering made by marking a suggested
@@ -36,7 +47,7 @@ export type Work =
   | { kind: 'harvest' }
   | { kind: 'other'; name: string }
   | { kind: 'task-done'; taskId: HortinisUuid; taskTitle: string }
-  | { kind: 'check'; check: CheckKind; observation: SoilObservation };
+  | CheckWork;
 
 export type ActivityKind = Work['kind'];
 

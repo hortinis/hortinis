@@ -65,17 +65,30 @@ class ReminderDayAdapter extends NativeDateAdapter {
   }
 }
 
-/** The reminder shortcuts, in days from today. */
-const shortcuts = [
-  { key: 'tomorrow', days: 1 },
-  { key: 'inThreeDays', days: 3 },
-  { key: 'inAWeek', days: 7 },
-] as const;
+/** The reminder shortcuts, in days from today, and the day chosen first. */
+const reminderShortcuts = {
+  remind: {
+    days: [
+      { key: 'tomorrow', days: 1 },
+      { key: 'inThreeDays', days: 3 },
+      { key: 'inAWeek', days: 7 },
+    ],
+    first: 3,
+  },
+  'ask-again': {
+    days: [
+      { key: 'inThreeDays', days: 3 },
+      { key: 'inAWeek', days: 7 },
+      { key: 'inTwoWeeks', days: 14 },
+    ],
+    first: 7,
+  },
+} as const;
 
 /**
- * Remind me later, and Change reminder date: a day after today, from a shortcut or the
- * calendar. `sheet` fills a dialog, `panel` fits the Tasks side panel and `small` is the
- * Change reminder date dialog.
+ * Remind me later, Ask again later (Not yet to a harvest check), and Change reminder date: a
+ * day after today, from a shortcut or the calendar. `sheet` fills a dialog, `panel` fits the
+ * Tasks side panel and `small` is the Change reminder date dialog.
  */
 @Component({
   imports: [
@@ -121,6 +134,8 @@ export class RemindDate {
   readonly save = input.required<SaveReminder>();
   readonly alert = input<SuggestionAlert | null>(null);
   readonly layout = input<'sheet' | 'panel' | 'small'>('sheet');
+  /** `ask-again` asks when Hortinis should ask a sowing check again. */
+  readonly mode = input<'remind' | 'ask-again'>('remind');
 
   readonly back = output();
 
@@ -129,7 +144,7 @@ export class RemindDate {
   private readonly matInput = viewChild(MatInput);
   private readonly injector = inject(Injector);
 
-  protected readonly shortcuts = shortcuts;
+  protected readonly shortcuts = computed(() => reminderShortcuts[this.mode()].days);
   /** The suggestion's ID; a computed, so a live read of the same suggestion leaves it as is. */
   private readonly suggestionId = computed(() => this.suggestion().id);
   /**
@@ -142,7 +157,10 @@ export class RemindDate {
     computation: () => {
       const state = untracked(() => this.suggestion().state);
       const today = untracked(() => this.today());
-      return { on: state.kind === 'reminded' && state.on > today ? state.on : addDays(today, 3) };
+      const first = reminderShortcuts[untracked(() => this.mode())].first;
+      return {
+        on: state.kind === 'reminded' && state.on > today ? state.on : addDays(today, first),
+      };
     },
   });
   protected readonly reminderForm = form(
@@ -191,6 +209,15 @@ export class RemindDate {
     targetText(this.suggestion().target, this.language.language()),
   );
   protected readonly failed = computed(() => !!this.alert() && !this.saving());
+  protected readonly askAgain = computed(() => this.mode() === 'ask-again');
+  protected readonly heading = computed(() =>
+    this.language.text(this.askAgain() ? 'askAgainLater' : 'remindLater'),
+  );
+  protected readonly question = computed(() =>
+    this.askAgain()
+      ? this.language.text('askAgainQuestion')
+      : this.language.text('remindQuestion', { title: this.titleText() }),
+  );
 
   /** Moves focus to the day, for a refused day. */
   private focusField(): void {

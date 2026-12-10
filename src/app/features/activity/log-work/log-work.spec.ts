@@ -23,6 +23,8 @@ import { SpaceService } from '../../space/space-service';
 import { SuggestionPersistence } from '../../../persistence/features/suggestion-persistence';
 import { TaskPersistence } from '../../../persistence/features/task-persistence';
 import { SuggestionService } from '../../suggestion/suggestion-service';
+import { CatalogPreviewService } from '../../catalog-preview/catalog-preview-service';
+import { previewFixture } from '../../../../../test/catalog-preview-fixture';
 import { LogWork, type LogWorkData } from './log-work';
 
 describe('LogWork', () => {
@@ -155,6 +157,147 @@ describe('LogWork', () => {
     await stable();
     database.close();
     await database.delete();
+  });
+
+  describe('sowing checks', () => {
+    let carrot: Planting;
+    const questions = () =>
+      Array.from(pane().querySelectorAll('.check__question'), (element) => text(element));
+    const chip = (name: string, group: string) =>
+      Array.from(pane().querySelectorAll(`[aria-labelledby="${group}"] mat-chip-option`)).find(
+        (element) => text(element) === name,
+      )!;
+    const choose = (name: string, group: string) =>
+      click(chip(name, group).querySelector<HTMLElement>('.mdc-evolution-chip__action--primary')!);
+    const selected = (name: string, group: string) =>
+      chip(name, group).querySelector('[aria-selected="true"]') !== null;
+
+    async function openCarrot(harvest = false): Promise<void> {
+      dialog = TestBed.inject(MatDialog).open<LogWork, LogWorkData, boolean>(
+        LogWork,
+        sheetDialogConfig(false, {
+          space: patio,
+          target: { kind: 'planting', plantingId: carrot.id },
+          ...(harvest ? { harvest } : {}),
+        }),
+      );
+      closed = firstValueFrom(dialog.afterClosed());
+      await stable();
+      await stable();
+    }
+
+    beforeEach(async () => {
+      const files = previewFixture({ gardenChecks: true });
+      await TestBed.inject(CatalogPreviewService).import(
+        [...files].map(([name, bytes]) => ({
+          name,
+          size: bytes.length,
+          arrayBuffer: () => Promise.resolve(Uint8Array.from(bytes).buffer),
+        })),
+        new AbortController().signal,
+      );
+      // Emergence due 5 January from the broader crop; harvest due 1 May from the variety.
+      const result = await TestBed.inject(PlantingService).add(garden.id, generateUuidV7(), {
+        spaceId: patio.id,
+        crop: {
+          source: 'catalog',
+          subjectId: 'check_growing_type',
+          release: '1.0.0',
+          names: { en: 'Carrot' },
+        },
+        variety: {
+          source: 'catalog',
+          subjectId: 'check_cultivar',
+          release: '1.0.0',
+          names: { en: 'Touchon' },
+        },
+        start: 'sown',
+        date: '2026-01-01' as Planting['date'],
+      });
+      if (!result.ok) throw new Error(result.failure);
+      carrot = result.value;
+    });
+
+    it('asks the sowing checks due for the planting, with the day they were due', async () => {
+      await openCarrot();
+
+      expect(questions()).toEqual([
+        'Soil near the roots',
+        'Has Carrot come up? Due since 5 January',
+        'Ready to harvest? Due since 1 May',
+      ]);
+
+      await chooseFor('Whole space');
+      expect(text(pane().querySelector('.check-none'))).toBe(
+        'Checks are about one planting. Choose one in For.',
+      );
+    });
+
+    it('saves Came up alone as a history entry, and the check is no longer asked', async () => {
+      await openCarrot();
+      await choose('Came up', 'emergence-label');
+      expect(summary()).toContain('Came up · Carrot · Touchon · Patio container · Today');
+
+      await click(submit());
+      await expect(closed).resolves.toBe(true);
+      expect(await activities()).toMatchObject([
+        { work: { kind: 'check', check: 'emergence', observation: 'came-up' }, date: '2026-06-16' },
+      ]);
+      await expect(
+        TestBed.inject(SuggestionService).get(garden.id, `${garden.id}:${carrot.id}:emergence:1`),
+      ).resolves.toMatchObject({ state: { kind: 'settled' } });
+    });
+
+    it('notes when Not yet asks again', async () => {
+      await openCarrot();
+      await choose('Not yet', 'emergence-label');
+      expect(text(pane().querySelector('.check__note'))).toBe('Asks again on Friday 19 June.');
+
+      await choose('Not yet', 'harvest-label');
+      expect(Array.from(pane().querySelectorAll('.check__note'), text)).toEqual([
+        'Asks again on Friday 19 June.',
+        'Asks again on Tuesday 23 June.',
+      ]);
+      await click(submit());
+      await expect(closed).resolves.toBe(true);
+      expect(await activities()).toEqual([]);
+    });
+
+    it('selects Harvest with Yes, and Save ends the harvest check', async () => {
+      await openCarrot();
+      await choose('Yes', 'harvest-label');
+
+      expect(selected('Harvest', 'activity-label')).toBe(true);
+      expect(text(pane().querySelector('.check__note'))).toBe(
+        'Harvest is selected above, so Save records it.',
+      );
+
+      await click(submit());
+      await expect(closed).resolves.toBe(true);
+      expect(await activities()).toMatchObject([{ work: { kind: 'harvest' } }]);
+      await expect(
+        TestBed.inject(SuggestionService).get(garden.id, `${garden.id}:${carrot.id}:harvest:1`),
+      ).resolves.toMatchObject({ state: { kind: 'settled' } });
+    });
+
+    it('opens from Yes with Harvest selected and the question answered', async () => {
+      await openCarrot(true);
+
+      expect(selected('Yes', 'harvest-label')).toBe(true);
+      expect(selected('Harvest', 'activity-label')).toBe(true);
+      expect(summary()).toContain('Harvest · Carrot · Touchon · Patio container · Today');
+    });
+
+    it('asks the checks in French', async () => {
+      TestBed.inject(AppLanguage).select('fr');
+      await openCarrot();
+
+      expect(questions()).toEqual([
+        'Sol près des racines',
+        'Carrot : levée visible ? Prévu depuis le 5 janvier',
+        'Récolte possible ? Prévu depuis le 1 mai',
+      ]);
+    });
   });
 
   it('opens on a planting with that planting chosen and offers only this space', async () => {

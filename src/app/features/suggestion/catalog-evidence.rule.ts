@@ -6,9 +6,12 @@ import {
   type CatalogText,
   type EvidenceContext,
   type EvidenceItem,
+  type EvidencePredicate,
   type EvidenceScope,
   type EvidenceSource,
+  type GerminationTime,
   type GuidanceStep,
+  type HarvestTime,
   type ReviewStatus,
 } from '../suggestion';
 
@@ -77,12 +80,27 @@ export function broaderCropId(crop: CatalogRecord): string | undefined {
   return typeof parent === 'string' ? parent : undefined;
 }
 
-/** Hortinis shows active watering guidance whose content review was not rejected. */
-export function isWateringFact(kind: string, record: CatalogRecord, review?: CatalogRecord) {
+/** The facts the watering check shows. */
+export const wateringPredicates: readonly EvidencePredicate[] = ['watering_guidance'];
+
+/** The facts the emergence and harvest checks count from and show. */
+export const sowingPredicates: readonly EvidencePredicate[] = [
+  'germination_profile',
+  'harvest_guidance',
+  'days_to_first_harvest',
+];
+
+/** Hortinis shows an active fact of the given predicates whose content review was not rejected. */
+export function isShownFact(
+  kind: string,
+  record: CatalogRecord,
+  predicates: readonly EvidencePredicate[],
+  review?: CatalogRecord,
+) {
   const status = review?.['status'];
   return (
     kind === 'plant-fact' &&
-    record['predicate'] === 'watering_guidance' &&
+    predicates.includes(record['predicate'] as EvidencePredicate) &&
     record['status'] === 'active' &&
     status !== 'rejected' &&
     status !== 'superseded'
@@ -168,14 +186,29 @@ export function wateringEvidence(
   subjects: readonly SubjectRecords[],
   release: string,
 ): EvidenceItem[] {
+  return evidenceItems(subjects, release, wateringPredicates);
+}
+
+/**
+ * The evidence items of the given predicates, in the order of the subjects, each subject's
+ * facts in ID order. A harvest guidance fact counts only with a time to harvest.
+ */
+export function evidenceItems(
+  subjects: readonly SubjectRecords[],
+  release: string,
+  predicates: readonly EvidencePredicate[],
+): EvidenceItem[] {
   return subjects.flatMap(({ scope, subject, entries, related }) =>
     entries
       .filter(({ kind, record }) =>
-        isWateringFact(kind, record, related.get(String(record['reviewId']))),
+        isShownFact(kind, record, predicates, related.get(String(record['reviewId']))),
       )
       .map(({ record }) => record)
       .sort((a, b) => a.id.localeCompare(b.id))
-      .map((fact) => toItem(scope, subject, entries, related, fact, release)),
+      .map((fact) => toItem(scope, subject, entries, related, fact, release))
+      .filter(
+        (item) => item.predicate !== 'harvest_guidance' || (item.harvestTimes ?? []).length > 0,
+      ),
   );
 }
 
@@ -189,11 +222,13 @@ function toItem(
 ): EvidenceItem {
   const value = object(fact['value']);
   const context = related.get(String(fact['contextId']));
+  const predicate = fact['predicate'] as EvidencePredicate;
   const item: EvidenceItem = {
     scope,
     subjectId: subject.id,
     subjectNames: subjectNames(subject, entries),
     factId: fact.id,
+    predicate,
     steps: array(value['steps']).map((step) => toStep(object(step))),
     context: toContext(context),
     qualifications: [
@@ -222,7 +257,72 @@ function toItem(
   if (typeof review === 'string') {
     item.reviewStatus = review as ReviewStatus;
   }
+  if (predicate === 'germination_profile') {
+    item.germination = toGermination(value);
+  }
+  if (predicate === 'harvest_guidance') {
+    const guidance = text(value['guidance']);
+    if (guidance !== undefined) {
+      item.guidance = guidance;
+    }
+    item.harvestTimes = array(value['timing'])
+      .map(object)
+      .filter((timing) => timing['role'] === 'time-to-harvest')
+      .map(toHarvestTime);
+    const conditions = [...texts(value['allOfConditions']), ...texts(value['anyOfConditions'])];
+    if (conditions.length) {
+      item.conditions = conditions;
+    }
+  }
+  if (predicate === 'days_to_first_harvest') {
+    item.harvestTimes = [toHarvestTime({ ...value, start: value['anchor'], duration: value })];
+  }
   return item;
+}
+
+function toGermination(value: Readonly<Record<string, unknown>>): GerminationTime {
+  const result: GerminationTime = {};
+  const duration = object(value['duration']);
+  const days = numbers(duration, ['minimum', 'maximum']);
+  Object.assign(result, days);
+  const temperature = numbers(object(value['temperature']), ['optimum', 'minimum', 'maximum']);
+  if (Object.keys(temperature).length) {
+    result.temperature = temperature;
+  }
+  return result;
+}
+
+/** A time to harvest from a timing item, or from a `days_to_first_harvest` value. */
+function toHarvestTime(timing: Readonly<Record<string, unknown>>): HarvestTime {
+  const duration = object(timing['duration']);
+  const time: HarvestTime = {
+    start: String(timing['start']),
+    unit: String(duration['unit']) as HarvestTime['unit'],
+    ...numbers(duration, ['minimum', 'maximum']),
+  };
+  if (typeof timing['qualifier'] === 'string') {
+    time.qualifier = timing['qualifier'] as HarvestTime['qualifier'];
+  }
+  const condition = text(timing['condition']);
+  if (condition !== undefined) {
+    time.condition = condition;
+  }
+  return time;
+}
+
+/** The numeric fields of a catalog value, by name. */
+function numbers<K extends string>(
+  value: Readonly<Record<string, unknown>>,
+  fields: readonly K[],
+): Partial<Record<K, number>> {
+  const result: Partial<Record<K, number>> = {};
+  for (const field of fields) {
+    const number = value[field];
+    if (typeof number === 'number') {
+      result[field] = number;
+    }
+  }
+  return result;
 }
 
 function toStep(step: Readonly<Record<string, unknown>>): GuidanceStep {

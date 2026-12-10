@@ -1,18 +1,58 @@
-import { type CheckKind, type PlantingTargetDetails, type SoilObservation } from './activity';
-import { type CatalogNames, type PlantName } from './planting';
+import {
+  type CheckKind,
+  type EmergenceObservation,
+  type PlantingTargetDetails,
+  type SoilObservation,
+} from './activity';
+import { type CatalogNames, type PlantingStart, type PlantName } from './planting';
 import { type LocalDate } from '../utils/local-date.rule';
 import { type HortinisUuid } from '../utils/uuid-v7';
 
 /** Catalog text: one string in its recorded language, or both translations (ADR-0025). */
 export type CatalogText = string | { en: string; fr: string };
 
-export type { CheckKind, SoilObservation };
+export type { CheckKind, EmergenceObservation, SoilObservation };
+
+/** A check answer: the soil near the roots, whether a crop came up, or "Not yet". */
+export type CheckAnswer = SoilObservation | EmergenceObservation | 'not-yet';
 
 /** A dated check answer, as the gardener recorded it. */
 export interface Observation {
   check: CheckKind;
-  observation: SoilObservation;
+  observation: CheckAnswer;
   date: LocalDate;
+}
+
+/** The plant facts Hortinis shows with a check. */
+export type EvidencePredicate =
+  'watering_guidance' | 'germination_profile' | 'harvest_guidance' | 'days_to_first_harvest';
+
+/** Temperatures in °C as the source gives them, never evaluated. */
+export interface CatalogTemperature {
+  optimum?: number;
+  minimum?: number;
+  maximum?: number;
+}
+
+/** A germination time in days, measured at the temperature the source names. */
+export interface GerminationTime {
+  minimum?: number;
+  maximum?: number;
+  temperature?: CatalogTemperature;
+}
+
+/**
+ * A time to harvest as the source gives it, counted from `start`: a `harvest_guidance` start
+ * such as `sowing` or `germination`, or a `days_to_first_harvest` anchor such as
+ * `after_transplant`. Hortinis counts only supported starts in days or weeks without a condition.
+ */
+export interface HarvestTime {
+  start: string;
+  unit: 'h' | 'd' | 'wk' | 'mo';
+  minimum?: number;
+  maximum?: number;
+  qualifier?: 'estimate' | 'approximate' | 'as-little-as';
+  condition?: CatalogText;
 }
 
 /** Whose guidance a catalog item is: the planting's variety, its crop or the crop above it. */
@@ -81,7 +121,17 @@ export interface EvidenceItem {
   subjectId: string;
   subjectNames: CatalogNames;
   factId: string;
+  predicate: EvidencePredicate;
+  /** Watering guidance only. */
   steps: GuidanceStep[];
+  /** `germination_profile` only. */
+  germination?: GerminationTime;
+  /** `harvest_guidance` only: its text, quoted as recorded. */
+  guidance?: CatalogText;
+  /** `harvest_guidance` time-to-harvest items, or the `days_to_first_harvest` value. */
+  harvestTimes?: HarvestTime[];
+  /** `harvest_guidance` conditions on the whole fact: none of its times is counted. */
+  conditions?: CatalogText[];
   applicability?: CatalogText;
   setting?: CatalogText;
   context: EvidenceContext;
@@ -114,7 +164,8 @@ export interface EvidenceCopy {
 
 /**
  * Where an episode stands. Reminded comes back on its date; accepted holds its task; settled
- * names the watering entry that settled it.
+ * names the entry that answered it: a watering, a Came up entry or a harvest. A sowing check
+ * closes when nothing came up.
  */
 export type SuggestionState =
   | { kind: 'open' }
@@ -123,24 +174,87 @@ export type SuggestionState =
   | { kind: 'settled'; activityId: HortinisUuid }
   | { kind: 'closed' };
 
-/**
- * One episode of a check on a planting, unique per garden, planting, check and episode
- * number. Its dates come from the Dry entries counted in it.
- */
-export interface Suggestion {
+interface SuggestionBase {
   id: string;
   gardenId: HortinisUuid;
   plantingId: HortinisUuid;
-  check: CheckKind;
   episode: number;
+  state: SuggestionState;
+  target: PlantingTargetDetails;
+  /** Saved with a response; before a response, read the catalog live. */
+  evidence?: EvidenceCopy;
+}
+
+/**
+ * One episode of the watering check on a planting, unique per garden, planting, check and
+ * episode number. Its dates come from the Dry entries counted in it.
+ */
+export interface WateringSuggestion extends SuggestionBase {
+  check: 'watering';
   /** The latest Dry check of the episode. */
   observedOn: LocalDate;
   firstObservedOn: LocalDate;
   dryChecks: number;
-  state: SuggestionState;
+}
+
+/** The planting a sowing check is about: how it started, and when it came up. */
+export interface SowingRecord {
+  start: PlantingStart;
+  date: LocalDate;
+  cameUpOn?: LocalDate;
+}
+
+/** The catalog time a sowing check's due date is counted from, for the date line. */
+export interface SowingTiming {
+  factId: string;
+  scope: EvidenceScope;
+  /** What the time counts from: the sowing or planting day, or the day it came up. */
+  from: 'sown' | 'planted' | 'came-up';
+  startOn: LocalDate;
+  amount: number;
+  unit: 'd' | 'wk';
+}
+
+/**
+ * "Has … come up?" or "Is … ready to harvest?": one per planting (episode 1). Hortinis
+ * derives it from the planting, its answers and the active catalog; it is stored only once
+ * answered.
+ */
+export interface SowingSuggestion extends SuggestionBase {
+  check: 'emergence' | 'harvest';
+  dueOn: LocalDate;
+  record: SowingRecord;
+  timing: SowingTiming;
+}
+
+export type Suggestion = WateringSuggestion | SowingSuggestion;
+
+/**
+ * A planting with what its sowing checks need from the garden: the stored answers, the day
+ * it came up and the harvest that ended its harvest check.
+ */
+export interface SowingPlanting {
   target: PlantingTargetDetails;
-  /** Saved with a task or a watering; before a response, read the catalog live. */
-  evidence?: EvidenceCopy;
+  gardenId: HortinisUuid;
+  start: PlantingStart;
+  date: LocalDate;
+  emergenceId: string;
+  harvestId: string;
+  emergence?: { state: SuggestionState; evidence?: EvidenceCopy };
+  harvest?: { state: SuggestionState; evidence?: EvidenceCopy };
+  cameUpOn?: LocalDate;
+  /** A harvest entry on the planting: the harvest check does not return. */
+  harvestedBy?: HortinisUuid;
+}
+
+/**
+ * The germination and time-to-harvest facts of one catalog snapshot by subject ID, with each
+ * growing type's broader crop. Both checks read the same items.
+ */
+export interface SowingTimings {
+  release: string;
+  items: ReadonlyMap<string, EvidenceItem[]>;
+  broader: ReadonlyMap<string, string>;
 }
 
 /** The gardener's "Doesn't apply here" for a check on a planting, until they restore it. */
@@ -160,10 +274,20 @@ export interface GardenSuggestions {
   dismissed: Dismissal[];
 }
 
-/** A check answer to record for a planting, optionally saved with work in the same save. */
+/**
+ * Check answers to record for a planting, optionally saved with work in the same save: the
+ * soil near the roots, and the sowing checks due for it.
+ */
 export interface CheckInput {
   plantingId: HortinisUuid;
-  observation: SoilObservation;
+  observation?: SoilObservation;
+  /**
+   * "Has … come up?": Came up and Nothing came up are history entries with this ID, Not yet a
+   * reminder.
+   */
+  emergence?: { answer: EmergenceObservation | 'not-yet'; entryId: HortinisUuid };
+  /** "Ready to harvest?" Not yet: asks again on this day. */
+  harvestAgainOn?: LocalDate;
   date: LocalDate;
   /** Goes on the work entry when there is one, else on the check entry. */
   note?: string;

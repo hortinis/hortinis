@@ -1024,6 +1024,122 @@ describe('Tasks', () => {
       );
     });
 
+    describe('sowing checks', () => {
+      const iconOf = (element: Element | null) =>
+        element?.getAttribute('data-mat-icon-name') ?? null;
+
+      beforeEach(async () => {
+        await TestBed.inject(CatalogPreviewService).import(
+          [...previewFixture({ gardenChecks: true })].map(([name, bytes]) => ({
+            name,
+            size: bytes.length,
+            arrayBuffer: () => Promise.resolve(Uint8Array.from(bytes).buffer),
+          })),
+          new AbortController().signal,
+        );
+        // Emergence due 5 January (broader crop); harvest due 1 May (variety, 120 days).
+        const result = await TestBed.inject(PlantingService).add(garden.id, generateUuidV7(), {
+          spaceId: patio.id,
+          crop: {
+            source: 'catalog',
+            subjectId: 'check_growing_type',
+            release: '1.0.0',
+            names: { en: 'Carrot', fr: 'Carotte' },
+          },
+          variety: {
+            source: 'catalog',
+            subjectId: 'check_cultivar',
+            release: '1.0.0',
+            names: { en: 'Touchon', fr: 'Touchon' },
+          },
+          start: 'sown',
+          date: '2026-01-01' as LocalDate,
+        });
+        if (!result.ok) throw new Error(result.failure);
+      });
+
+      it('lists the checks due, oldest first, with their icon and reason', async () => {
+        await open();
+
+        await until(() => suggestionRows().length === 2, 'sowing rows');
+        expect(suggestionRows()).toEqual([
+          'Has Carrot come up? Carrot · Touchon · Patio container Sown 1 January · due since 5 January',
+          'Is Carrot ready to harvest? Carrot · Touchon · Patio container Sown 1 January · due since 1 May',
+        ]);
+        expect(
+          all('[data-suggestion] .suggestion__icon mat-icon', page()).map((icon) => iconOf(icon)),
+        ).toEqual(['sown', 'harvest']);
+      });
+
+      it('records Came up from the phone dialog, with Undo', async () => {
+        await open();
+        await until(() => suggestionRows().length === 2, 'sowing rows');
+
+        await click(all('[data-suggestion] .task__open', page())[0]);
+        await until(() => text(dialog()?.querySelector('h2')) === 'Has Carrot come up?', 'dialog');
+        expect(text(dialog()?.querySelector('.ev__due'))).toBe(
+          'Due 5 January: sown 1 January + 4 days.',
+        );
+        await click(button('Came up', dialog()!));
+        await until(() => text(dialog()?.querySelector('h2')) === 'Came up', 'step');
+        expect(document.activeElement).toBe(dialog()?.querySelector('h2'));
+        expect(text(dialog()?.querySelector('.next'))).toBe(
+          'Next: “Is Carrot ready to harvest?” from 1 May.',
+        );
+        await click(button('Save', dialog()!));
+
+        await until(() => snackBar() === 'Carrot came up today. Recorded. Undo', 'message');
+        await until(() => suggestionRows().length === 1, 'answered');
+        expect(document.activeElement).toBe(page().querySelector('h1'));
+        await click(snackButton());
+        await until(() => suggestionRows().length === 2, 'undone');
+      });
+
+      it('asks again after Not yet, with Undo', async () => {
+        await open();
+        await until(() => suggestionRows().length === 2, 'sowing rows');
+
+        await click(all('[data-suggestion] .task__open', page())[0]);
+        await until(() => !!button('Not yet', dialog() ?? body()), 'dialog');
+        await click(button('Not yet', dialog()!));
+
+        await until(() => snackBar() === 'Hortinis asks again on Friday 19 June. Undo', 'message');
+        await until(() => suggestionRows().length === 1, 'reminded');
+        await click(snackButton());
+        await until(() => suggestionRows().length === 2, 'undone');
+      });
+
+      it('opens Log work with Harvest selected from Yes in the desktop panel', async () => {
+        wide.set(true);
+        await open();
+        await until(() => suggestionRows().length === 2, 'sowing rows');
+
+        await click(all('[data-suggestion] .task__open', page())[1]);
+        await until(
+          () => text(panel()?.querySelector('h2')) === 'Is Carrot ready to harvest?',
+          'panel',
+        );
+        const yes = button('Yes, record harvest', panel()!);
+        expect(iconOf(yes!.querySelector('mat-icon'))).toBe('harvest');
+        await click(yes);
+
+        await until(() => text(dialog()?.querySelector('h2')) === 'Log work', 'Log work');
+        expect(text(dialog()?.querySelector('.summary'))).toContain(
+          'Harvest · Carrot · Touchon · Patio container · Today',
+        );
+      });
+
+      it('names the checks in French', async () => {
+        TestBed.inject(AppLanguage).select('fr');
+        await open();
+
+        await until(() => suggestionRows().length === 2, 'sowing rows');
+        expect(suggestionRows()[0]).toBe(
+          'Carotte : levée visible ? Carotte · Touchon · Patio container Semis du 1 janvier · prévu depuis le 5 janvier',
+        );
+      });
+    });
+
     describe('why this task notes', () => {
       const checkCrop = {
         source: 'catalog',

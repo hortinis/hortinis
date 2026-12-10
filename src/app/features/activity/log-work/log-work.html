@@ -1,7 +1,7 @@
 @let saving = submitting();
 @if (step() === 'suggestion') {
   @let suggestion = flow.suggestion();
-  @if (suggestion && flow.step() === 'record') {
+  @if (suggestion && suggestion.check === 'watering' && flow.step() === 'record') {
     <hortinis-record-watering
       [suggestion]="suggestion"
       [save]="saveWatering"
@@ -140,6 +140,53 @@
               <mat-icon svgIcon="hortinis:info" />
               {{ note }}
             </p>
+          }
+          @if (sowingChecks().emergence; as emergence) {
+            <div class="check__rule"></div>
+            <p class="check__question" id="emergence-label">
+              {{ suggestionTitle(emergence) }}
+              <span class="due">{{ dueSince(emergence) }}</span>
+            </p>
+            <mat-chip-listbox class="answers" aria-labelledby="emergence-label">
+              @for (answer of emergenceAnswers; track answer.value) {
+                <mat-chip-option
+                  [selected]="work.emergence().value() === answer.value"
+                  (selectionChange)="chooseEmergence(answer.value, $event)">
+                  {{ language.text(answer.label) }}
+                </mat-chip-option>
+              }
+            </mat-chip-listbox>
+            @if (emergenceNote(); as note) {
+              <p class="check__note">
+                <mat-icon svgIcon="hortinis:calendar" />
+                {{ note }}
+              </p>
+            }
+          }
+          @if (sowingChecks().harvest; as harvest) {
+            <div class="check__rule"></div>
+            <p class="check__question" id="harvest-label">
+              {{ language.text('harvestQuestion') }}
+              <span class="due">{{ dueSince(harvest) }}</span>
+            </p>
+            <mat-chip-listbox class="answers" aria-labelledby="harvest-label">
+              @for (answer of harvestAnswers; track answer.value) {
+                <mat-chip-option
+                  [selected]="work.harvest().value() === answer.value"
+                  (selectionChange)="chooseHarvest(answer.value, $event)">
+                  {{ language.text(answer.label) }}
+                </mat-chip-option>
+              }
+            </mat-chip-listbox>
+            @if (harvestNote(); as note) {
+              <p class="check__note">
+                <mat-icon
+                  [svgIcon]="
+                    work.harvest().value() === 'yes' ? 'hortinis:harvest' : 'hortinis:calendar'
+                  " />
+                {{ note }}
+              </p>
+            }
           }
         </div>
       }

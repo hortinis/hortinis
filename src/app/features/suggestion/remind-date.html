@@ -21,15 +21,15 @@
         <mat-icon svgIcon="hortinis:back" />
       </button>
       @if (layout() === 'sheet') {
-        <h2 mat-dialog-title tabindex="-1" #title>{{ language.text('remindLater') }}</h2>
+        <h2 mat-dialog-title tabindex="-1" #title>{{ heading() }}</h2>
       } @else {
-        <h2 class="panel-title" tabindex="-1" #title>{{ language.text('remindLater') }}</h2>
+        <h2 class="panel-title" tabindex="-1" #title>{{ heading() }}</h2>
       }
     </div>
     @if (layout() === 'sheet') {
       <mat-dialog-content class="sheet__body">
         <p class="sheet__context">{{ context() }}</p>
-        <p class="question">{{ language.text('remindQuestion', { title: titleText() }) }}</p>
+        <p class="question">{{ question() }}</p>
         <ng-container [ngTemplateOutlet]="fields" />
       </mat-dialog-content>
       <mat-dialog-actions class="sheet__foot">
@@ -37,7 +37,7 @@
       </mat-dialog-actions>
     } @else {
       <p class="sheet__context">{{ context() }}</p>
-      <p class="question">{{ language.text('remindQuestion', { title: titleText() }) }}</p>
+      <p class="question">{{ question() }}</p>
       <ng-container [ngTemplateOutlet]="fields" />
       <div class="panel-foot"><ng-container [ngTemplateOutlet]="foot" /></div>
     }
@@ -45,7 +45,7 @@
 
   <ng-template #fields>
     <div class="shortcuts" role="group" [attr.aria-label]="language.text('dateShortcuts')">
-      @for (shortcut of shortcuts; track shortcut.key) {
+      @for (shortcut of shortcuts(); track shortcut.key) {
         @let on = pressed(shortcut.days);
         <button
           matButton="outlined"
@@ -62,7 +62,7 @@
       }
     </div>
     <mat-form-field class="field" subscriptSizing="dynamic">
-      <mat-label>{{ language.text('remindOn') }}</mat-label>
+      <mat-label>{{ language.text(askAgain() ? 'askAgainOn' : 'remindOn') }}</mat-label>
       <input
         matInput
         readonly
@@ -83,7 +83,7 @@
       <mat-datepicker #picker />
       @if (refused()) {
         <mat-error>{{ language.text('reminderNotFuture') }}</mat-error>
-      } @else {
+      } @else if (!askAgain()) {
         <mat-hint>{{ language.text('remindHint') }}</mat-hint>
       }
     </mat-form-field>
@@ -104,7 +104,7 @@
         @if (failed()) {
           <mat-icon svgIcon="hortinis:retry" />
         }
-        {{ language.text(busy ? 'saving' : small ? 'save' : 'setReminder') }}
+        {{ language.text(busy ? 'saving' : small || askAgain() ? 'save' : 'setReminder') }}
       </button>
     </div>
   </ng-template>
