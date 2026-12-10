@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { ApplicationRef, signal } from '@angular/core';
+import { ApplicationRef, effect, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { previewFixture } from '../../../../test/catalog-preview-fixture';
 import { GardenPersistence } from '../../persistence/features/garden-persistence';
@@ -15,6 +15,7 @@ import { ActivityService } from '../activity/activity-service';
 import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
 import { type Planting } from '../planting';
 import { type Suggestion } from '../suggestion';
+import { CatalogEvidenceService } from './catalog-evidence';
 import { SuggestionService } from './suggestion-service';
 
 const today = '2026-06-16' as LocalDate;
@@ -307,6 +308,194 @@ describe('SuggestionService', () => {
       await expect(service.undoDismiss(gardenId, id)).resolves.toEqual({ ok: true });
       await expect(service.dismiss(gardenId, id)).resolves.toEqual({ ok: true });
       await expect(service.restore(gardenId, carrot.id, 'watering')).resolves.toEqual({ ok: true });
+    });
+  });
+
+  describe('sowing checks', () => {
+    // The carrot: sown 12 May, crop Check growing type (none), broader Check crop (germination
+    // 3 to 4 days, harvest 4 weeks after germination), variety Check cultivar (harvest 120 to
+    // 150 days after sowing).
+    let emergenceId: string;
+    let harvestId: string;
+    const sowing = (items: readonly Suggestion[] | undefined) =>
+      items?.filter(({ check }) => check !== 'watering').map(({ id }) => id);
+
+    beforeEach(async () => {
+      await install(previewFixture({ gardenChecks: true }));
+      emergenceId = `${gardenId}:${carrot.id}:emergence:1`;
+      harvestId = `${gardenId}:${carrot.id}:harvest:1`;
+    });
+
+    it('asks emergence from the broader crop and dates harvest from the variety', async () => {
+      const lists = TestBed.runInInjectionContext(() => service.gardenSuggestions(() => gardenId));
+      const walk = TestBed.runInInjectionContext(() =>
+        service.spaceSuggestions(
+          () => gardenId,
+          () => bedId,
+        ),
+      );
+      await settled(() => sowing(lists.value()?.open)?.length === 1);
+
+      expect(lists.value()?.open[0]).toMatchObject({
+        id: emergenceId,
+        check: 'emergence',
+        dueOn: '2026-05-16',
+        record: { start: 'sown', date: '2026-05-12' },
+        timing: { factId: 'check_crop_germination', scope: 'broader-crop', amount: 4 },
+      });
+      await settled(() => sowing(walk.value())?.join() === emergenceId);
+      await expect(service.get(gardenId, harvestId)).resolves.toMatchObject({
+        dueOn: '2026-09-09',
+        timing: { factId: 'check_cultivar_harvest', scope: 'variety', from: 'sown' },
+      });
+    });
+
+    it('records Came up from the sowing day to today, with the evidence copy', async () => {
+      const lists = TestBed.runInInjectionContext(() => service.gardenSuggestions(() => gardenId));
+      await settled(() => sowing(lists.value()?.open)?.length === 1);
+      const entryId = generateUuidV7();
+
+      await expect(
+        service.answerEmergence(
+          gardenId,
+          emergenceId,
+          entryId,
+          'came-up',
+          '2026-05-11' as LocalDate,
+        ),
+      ).resolves.toEqual({ ok: false, failure: 'date-before-sowing' });
+      await expect(
+        service.answerEmergence(gardenId, emergenceId, entryId, 'came-up', tomorrow),
+      ).resolves.toEqual({ ok: false, failure: 'date-in-future' });
+      await expect(
+        service.answerEmergence(
+          gardenId,
+          emergenceId,
+          entryId,
+          'came-up',
+          '2026-05-18' as LocalDate,
+        ),
+      ).resolves.toEqual({ ok: true });
+
+      await settled(() => sowing(lists.value()?.open)?.length === 0);
+      await expect(service.get(gardenId, emergenceId)).resolves.toMatchObject({
+        state: { kind: 'settled', activityId: entryId },
+        evidence: {
+          observation: { check: 'emergence', observation: 'came-up', date: '2026-05-18' },
+          catalog: { status: 'evidence', items: [{ factId: 'check_crop_germination' }] },
+        },
+      });
+
+      await expect(service.undoEmergence(gardenId, emergenceId, entryId)).resolves.toEqual({
+        ok: true,
+      });
+      await settled(() => sowing(lists.value()?.open)?.join() === emergenceId);
+    });
+
+    it('asks again after Not yet on a day after today, and Undo asks at once', async () => {
+      const lists = TestBed.runInInjectionContext(() => service.gardenSuggestions(() => gardenId));
+
+      await expect(service.askAgain(gardenId, emergenceId, today)).resolves.toEqual({
+        ok: false,
+        failure: 'reminder-not-future',
+      });
+      await expect(
+        service.askAgain(gardenId, emergenceId, '2026-06-19' as LocalDate),
+      ).resolves.toEqual({ ok: true });
+      await settled(() => sowing(lists.value()?.reminders)?.join() === emergenceId);
+      expect(sowing(lists.value()?.open)).toEqual([]);
+
+      await expect(service.undoAskAgain(gardenId, emergenceId)).resolves.toEqual({ ok: true });
+      await settled(() => sowing(lists.value()?.open)?.join() === emergenceId);
+    });
+
+    it.each(['came-up', 'nothing'] as const)(
+      'refuses %s in Log work dated before sowing',
+      async (answer) => {
+        await expect(
+          service.recordCheck(gardenId, generateUuidV7(), {
+            plantingId: carrot.id,
+            emergence: { answer, entryId: generateUuidV7() },
+            date: '2026-05-01' as LocalDate,
+          }),
+        ).resolves.toEqual({ ok: false, failure: 'date-before-sowing' });
+      },
+    );
+
+    it('asks again after Not yet in Log work counted from today, whatever its date', async () => {
+      // Dated before sowing is fine for Not yet: it writes no dated entry.
+      await expect(
+        service.recordCheck(gardenId, generateUuidV7(), {
+          plantingId: carrot.id,
+          emergence: { answer: 'not-yet', entryId: generateUuidV7() },
+          date: '2026-05-01' as LocalDate,
+        }),
+      ).resolves.toEqual({ ok: true, value: undefined });
+
+      await expect(service.get(gardenId, emergenceId)).resolves.toMatchObject({
+        state: { kind: 'reminded', on: '2026-06-19' },
+        evidence: { observation: { observation: 'not-yet' } },
+      });
+    });
+
+    it('re-dates the checks when the planting changes, keeping the answers', async () => {
+      const lists = TestBed.runInInjectionContext(() => service.gardenSuggestions(() => gardenId));
+      await settled(() => sowing(lists.value()?.open)?.length === 1);
+
+      // Sown on 13 June, the emergence check is due on the 17th: not asked on the 16th.
+      await TestBed.inject(PlantingPersistence).change(carrot.id, {
+        spaceId: bedId,
+        crop: carrot.crop,
+        ...(carrot.variety ? { variety: carrot.variety } : {}),
+        start: 'sown',
+        date: '2026-06-13' as LocalDate,
+      });
+      await settled(() => sowing(lists.value()?.open)?.length === 0);
+      await expect(service.get(gardenId, emergenceId)).resolves.toMatchObject({
+        dueOn: '2026-06-17',
+      });
+
+      await TestBed.inject(PlantingPersistence).change(carrot.id, {
+        spaceId: bedId,
+        crop: carrot.crop,
+        start: 'planted',
+        date: '2026-06-13' as LocalDate,
+      });
+      await expect(service.get(gardenId, emergenceId)).resolves.toBeUndefined();
+    });
+
+    it('reads the timings once per snapshot ID, not on every catalog state write', async () => {
+      const read = vi.spyOn(TestBed.inject(CatalogEvidenceService), 'sowingTimings');
+      const lists = TestBed.runInInjectionContext(() => service.gardenSuggestions(() => gardenId));
+      const statuses: string[] = [];
+      TestBed.runInInjectionContext(() => effect(() => statuses.push(lists.status())));
+      await settled(() => sowing(lists.value()?.open)?.length === 1);
+      const reads = read.mock.calls.length;
+      statuses.length = 0;
+
+      // The same active snapshot written again, as an import or a restore can do.
+      const state = await database.catalogState.toArray();
+      await database.catalogState.bulkPut(state);
+      for (let wait = 0; wait < 10; wait++) {
+        await TestBed.inject(ApplicationRef).whenStable();
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+
+      expect(statuses.every((status) => status === 'resolved')).toBe(true);
+      expect(read.mock.calls.length).toBe(reads);
+      expect(sowing(lists.value()?.open)).toEqual([emergenceId]);
+
+      // Another snapshot is read again; it has no sowing facts, so the checks go.
+      await install(previewFixture({ version: '2.0.0' }));
+      await settled(() => sowing(lists.value()?.open)?.length === 0);
+      expect(read.mock.calls.length).toBe(reads + 1);
+      expect(read.mock.calls.at(-1)?.[0]).toMatchObject({ release: '2.0.0' });
+    });
+
+    it('names no sowing check for a crop named by the gardener', async () => {
+      await expect(
+        service.get(gardenId, `${gardenId}:${lettuce.id}:emergence:1`),
+      ).resolves.toBeUndefined();
     });
   });
 

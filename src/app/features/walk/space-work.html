@@ -102,7 +102,7 @@
                       class="mark mark--button"
                       [attr.aria-label]="language.text('suggestionNamed', { title: mark.title })"
                       (click)="openSuggestion.emit(mark.suggestion)">
-                      <mat-icon svgIcon="hortinis:bulb" />
+                      <mat-icon [svgIcon]="'hortinis:' + mark.icon" />
                       <span>{{ mark.title }}</span>
                     </button>
                   }
@@ -130,7 +130,7 @@
                   <span class="marks">
                     @for (mark of plantingMarks; track mark.suggestion.id) {
                       <span class="mark">
-                        <mat-icon svgIcon="hortinis:bulb" />
+                        <mat-icon [svgIcon]="'hortinis:' + mark.icon" />
                         <span class="cdk-visually-hidden">
                           {{ language.text('suggestionNamed', { title: mark.title }) }}
                         </span>

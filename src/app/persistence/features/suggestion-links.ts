@@ -274,6 +274,17 @@ export async function afterCheckDeleted(
   if (!suggestion) {
     return;
   }
+  if (record.check === 'emergence') {
+    // The emergence check is asked again; its due date comes from the planting.
+    if (suggestion.settledBy === record.id || suggestion.answeredBy === record.id) {
+      const asked: SuggestionRecord = { ...suggestion, state: 'open' };
+      delete asked.settledBy;
+      delete asked.closedBy;
+      delete asked.answeredBy;
+      await database.suggestion.put(asked);
+    }
+    return;
+  }
   const episode = await episodeOf(database, suggestion);
   if (record.observation === 'moist') {
     const moist = await lastMoistOn(database, suggestion.plantingId, record.id);
@@ -304,6 +315,19 @@ export async function afterCheckRestored(
 ): Promise<void> {
   const suggestion = record.suggestionId && (await database.suggestion.get(record.suggestionId));
   if (!suggestion) {
+    return;
+  }
+  if (record.check === 'emergence') {
+    // The restored answer applies again unless the check was answered meanwhile.
+    if (suggestion.state === 'open' || suggestion.state === 'reminded') {
+      const answered: SuggestionRecord = { ...suggestion };
+      delete answered.remindOn;
+      await database.suggestion.put(
+        record.observation === 'came-up'
+          ? { ...answered, state: 'settled', settledBy: record.id }
+          : { ...answered, state: 'closed', closedBy: 'nothing-came-up', answeredBy: record.id },
+      );
+    }
     return;
   }
   if (record.observation === 'moist') {

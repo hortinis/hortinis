@@ -18,14 +18,100 @@ export interface FixtureOptions {
   badCount?: boolean;
   path?: string;
   yieldSpacingReview?: unknown;
-  /** Adds crops, a growing type and a cultivar with and without watering guidance. */
+  /**
+   * Adds crops, a growing type and a cultivar with and without watering guidance, and the
+   * germination and time-to-harvest facts of the sowing checks.
+   */
   gardenChecks?: boolean;
+}
+
+/**
+ * Sowing check facts: Check crop germinates in 3 to 4 days at 26 °C and has harvest guidance
+ * with a time from germination (4 weeks), a conditioned time from sowing, a time from planting
+ * sets, a time in months and a time from flowering; the cultivar has its own time from sowing
+ * (120 to 150 days); Transplant crop has a first harvest 65 to 90 days after transplanting.
+ */
+function sowingCheckFacts(common: { status: string; evidenceReferenceIds: string[] }) {
+  const fact = (id: string, subject: { type: string; id: string }, predicate: string) => ({
+    ...common,
+    id,
+    evidenceReferenceIds: ['check_evidence_named'],
+    subject,
+    predicate,
+    contextId: 'context',
+    reviewId: 'content_review',
+  });
+  const time = (start: string, duration: object, extra: object = {}) => ({
+    role: 'time-to-harvest',
+    start,
+    end: 'harvest',
+    duration,
+    ...extra,
+  });
+  return [
+    {
+      ...fact(
+        'check_crop_germination',
+        { type: 'plant-concept', id: 'check_crop' },
+        'germination_profile',
+      ),
+      value: {
+        duration: { minimum: 3, maximum: 4, unit: 'd' },
+        temperature: { optimum: 26, unit: 'Cel' },
+      },
+    },
+    {
+      ...fact(
+        'check_crop_harvest',
+        { type: 'plant-concept', id: 'check_crop' },
+        'harvest_guidance',
+      ),
+      evidenceReferenceIds: ['check_evidence_url'],
+      value: {
+        operation: 'harvest-timing',
+        part: 'root',
+        guidance: {
+          en: 'Harvest at least 4 weeks after germination.',
+          fr: 'Récolter au moins 4 semaines après la levée.',
+        },
+        timing: [
+          time('germination', { minimum: 4, unit: 'wk' }),
+          time('sowing', { minimum: 3, unit: 'wk' }, { condition: 'Early sowings' }),
+          time('planting-sets', { minimum: 10, unit: 'wk' }),
+          time('sowing', { minimum: 2, maximum: 3, unit: 'mo' }),
+          time('flowering', { minimum: 2, unit: 'wk' }),
+        ],
+      },
+    },
+    {
+      ...fact(
+        'check_cultivar_harvest',
+        { type: 'cultivar', id: 'check_cultivar' },
+        'harvest_guidance',
+      ),
+      value: {
+        operation: 'harvest-timing',
+        part: 'root',
+        guidance: 'Harvest 120 to 150 days after sowing.',
+        timing: [time('sowing', { minimum: 120, maximum: 150, unit: 'd' })],
+      },
+    },
+    {
+      ...fact(
+        'transplant_crop_first_harvest',
+        { type: 'plant-concept', id: 'transplant_crop' },
+        'days_to_first_harvest',
+      ),
+      value: { anchor: 'after_transplant', minimum: 65, maximum: 90, unit: 'd' },
+    },
+  ];
 }
 
 /**
  * Records for garden checks: Check crop with bilingual watering guidance from a source named
  * by its URL, its growing type without guidance, a cultivar of that growing type with guidance
- * recorded in one language from a source with a real name, and Bare crop without guidance.
+ * recorded in one language from a source with a real name, Bare crop without guidance, and
+ * the sowing check facts.
  */
 function gardenCheckRecords() {
   const common = { status: 'active', evidenceReferenceIds: ['evidence'] };
@@ -62,6 +148,7 @@ function gardenCheckRecords() {
         parentPlantConceptId: 'check_crop',
       },
       { ...common, id: 'bare_crop', kind: 'generic' },
+      { ...common, id: 'transplant_crop', kind: 'generic' },
     ],
     cultivar: [
       {
@@ -76,6 +163,7 @@ function gardenCheckRecords() {
       name('name_check_crop_french', 'check_crop', 'fr', 'Culture de contrôle'),
       name('name_check_growing_type', 'check_growing_type', 'en', 'Check growing type'),
       name('name_bare_crop', 'bare_crop', 'en', 'Bare crop'),
+      name('name_transplant_crop', 'transplant_crop', 'en', 'Transplant crop'),
     ],
     'plant-fact': [
       {
@@ -117,6 +205,7 @@ function gardenCheckRecords() {
           ],
         },
       },
+      ...sowingCheckFacts(common),
     ],
     'cultivation-context': [
       {

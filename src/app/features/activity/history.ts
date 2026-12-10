@@ -189,7 +189,11 @@ export class History {
   }
 
   protected icon(entry: HistoryEntry): string {
-    return entry.type === 'activity' ? icons[entry.activity.work.kind] : 'hortinis:sown';
+    if (entry.type !== 'activity') {
+      return 'hortinis:sown';
+    }
+    const work = entry.activity.work;
+    return work.kind === 'check' && work.check === 'emergence' ? 'hortinis:sown' : icons[work.kind];
   }
 
   /** "Watering", "Done: Stake tomatoes", "Mulching", "Sown"… */
@@ -204,6 +208,9 @@ export class History {
       case 'other':
         return work.name;
       case 'check':
+        if (work.check === 'emergence') {
+          return this.language.text(work.observation === 'came-up' ? 'cameUp' : 'nothingCameUp');
+        }
         return this.language.text(work.observation === 'dry' ? 'checkedDry' : 'checkedMoist');
       default:
         return this.language.text(work.kind);
@@ -250,9 +257,11 @@ export class History {
     if (!entry.activity.suggestionId) {
       return undefined;
     }
-    return entry.activity.work.observation === 'dry'
-      ? 'closesSuggestionNote'
-      : 'reopensSuggestionNote';
+    const work = entry.activity.work;
+    if (work.check === 'emergence') {
+      return work.observation === 'came-up' ? 'cameUpDeleteNote' : 'nothingDeleteNote';
+    }
+    return work.observation === 'dry' ? 'closesSuggestionNote' : 'reopensSuggestionNote';
   }
 
   protected target(entry: HistoryEntry): string {

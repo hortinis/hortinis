@@ -1,0 +1,22 @@
+@use 'step';
+
+// What follows Came up: the harvest check and when it is due.
+.next {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 8px 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--hortinis-field);
+  color: var(--mat-sys-on-surface);
+  font: 400 0.9375rem/1.375rem system-ui;
+  overflow-wrap: anywhere;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}

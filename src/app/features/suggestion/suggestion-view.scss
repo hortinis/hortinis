@@ -93,6 +93,12 @@
   }
 }
 
+// Nothing came up, centred under the two main answers of an emergence check.
+.sheet__buttons--extra {
+  justify-content: center;
+  margin-top: -4px;
+}
+
 // The two main responses share the phone footer and wrap rather than truncate.
 .main {
   flex-wrap: wrap;

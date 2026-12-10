@@ -1,0 +1,70 @@
+@let busy = saving();
+<form class="sheet" [class.sheet--panel]="layout() === 'panel'" [formRoot]="cameUpForm">
+  <div class="sheet__head">
+    <button
+      matIconButton
+      type="button"
+      [attr.aria-label]="language.text('backToSuggestion')"
+      [disabled]="busy"
+      (click)="leave()">
+      <mat-icon svgIcon="hortinis:back" />
+    </button>
+    @if (layout() === 'sheet') {
+      <h2 mat-dialog-title tabindex="-1" #title>{{ language.text('cameUp') }}</h2>
+    } @else {
+      <h2 class="panel-title" tabindex="-1" #title>{{ language.text('cameUp') }}</h2>
+    }
+  </div>
+  @if (layout() === 'sheet') {
+    <mat-dialog-content class="sheet__body">
+      <ng-container [ngTemplateOutlet]="fields" />
+    </mat-dialog-content>
+    <mat-dialog-actions class="sheet__foot">
+      <ng-container [ngTemplateOutlet]="foot" />
+    </mat-dialog-actions>
+  } @else {
+    <ng-container [ngTemplateOutlet]="fields" />
+    <div class="panel-foot"><ng-container [ngTemplateOutlet]="foot" /></div>
+  }
+
+  <ng-template #fields>
+    <p class="sheet__context">{{ context() }}</p>
+    <hortinis-past-date-field
+      [formField]="cameUpForm.date"
+      [label]="language.text('cameUpDateLabel')"
+      [firstDay]="suggestion().record.date" />
+    @if (nextLine(); as next) {
+      <p class="next" aria-live="polite">
+        <mat-icon svgIcon="hortinis:harvest" />
+        <span>{{ next }}</span>
+      </p>
+    }
+    @if (harvest(); as harvest) {
+      <hortinis-evidence-blocks
+        [target]="suggestion().target"
+        [timing]="harvest.timing"
+        [dueOn]="harvest.dueOn"
+        [catalog]="harvest.evidence" />
+    }
+  </ng-template>
+
+  <ng-template #foot>
+    @if (alert(); as alert) {
+      <p class="sheet__alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text(alert) }}
+      </p>
+    }
+    <div class="sheet__buttons">
+      <button matButton type="button" [disabled]="busy" (click)="leave()">
+        {{ language.text('cancel') }}
+      </button>
+      <button matButton="filled" class="sheet__submit" type="submit" [disabled]="busy">
+        @if (failed()) {
+          <mat-icon svgIcon="hortinis:retry" />
+        }
+        {{ language.text(busy ? 'saving' : failed() ? 'saveAgain' : 'save') }}
+      </button>
+    </div>
+  </ng-template>
+</form>

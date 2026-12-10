@@ -29,6 +29,7 @@ import { AppLanguage } from '../../localization/app-language';
 import { type MessageKey } from '../../localization/messages.en';
 import { dateLocale, dayText, nearDay } from '../../utils/day-text.rule';
 import { Device, phoneDialogTop } from '../../utils/device';
+import { type LocalDate } from '../../utils/local-date.rule';
 import { keepFocusInfo } from '../../utils/routing';
 import { Today } from '../../utils/today';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
@@ -41,12 +42,15 @@ import { plantNameText } from '../planting/crop-search.rule';
 import { PlantingService } from '../planting/planting-service';
 import { SpaceService } from '../space/space-service';
 import { type Dismissal, type Suggestion } from '../suggestion';
+import { CameUp, type NextHarvest, type SaveCameUp } from '../suggestion/came-up';
 import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
 import { RecordWatering, type SaveWatering } from '../suggestion/record-watering';
 import { Reminders } from '../suggestion/reminders';
 import { RemindDate, type SaveReminder } from '../suggestion/remind-date';
 import { SuggestionDialogs } from '../suggestion/suggestion-dialogs';
 import {
+  stepOf,
+  suggestionIcon,
   type SuggestionResponse,
   SuggestionResponses,
   suggestionTitle,
@@ -94,6 +98,7 @@ interface TickedTask {
  */
 @Component({
   imports: [
+    CameUp,
     GardenSwitcher,
     MatButton,
     MatCheckbox,
@@ -153,10 +158,8 @@ export class Tasks {
     this.gardenId(),
   );
   /** Open suggestions, future reminders and dismissed checks; empty until they are read. */
-  protected readonly suggestions = computed(() =>
-    this.suggestionsResource.hasValue()
-      ? this.suggestionsResource.value()
-      : { open: [], reminders: [], dismissed: [] },
+  protected readonly suggestions = computed(
+    () => this.suggestionsResource.value() ?? { open: [], reminders: [], dismissed: [] },
   );
   /** Suggestions and dismissed plantings whose reminder or restore is being written. */
   protected readonly pendingSuggestions = signal<ReadonlySet<string>>(new Set());
@@ -251,6 +254,28 @@ export class Tasks {
     }
     return result;
   };
+
+  protected readonly saveAskAgain: SaveReminder = async (on) => {
+    const id = this.selectedSuggestionId();
+    const undone = () => id && this.focusTarget.set({ part: 'suggestion', id });
+    const result = await this.flow.askAgain(on, undone);
+    if (result?.ok) {
+      this.answeredInPanel(id);
+    }
+    return result;
+  };
+
+  protected readonly saveCameUp: SaveCameUp = async (date) => {
+    const id = this.selectedSuggestionId();
+    const undone = () => id && this.focusTarget.set({ part: 'suggestion', id });
+    const result = await this.flow.cameUp(date, undone);
+    if (result?.ok) {
+      this.answeredInPanel(id);
+    }
+    return result;
+  };
+
+  protected readonly nextHarvest: NextHarvest = (cameUpOn) => this.flow.nextHarvest(cameUpOn);
 
   private readonly panelForm = viewChild(TaskForm);
   private readonly panelHeading = viewChild<ElementRef<HTMLElement>>('panelHeading');
@@ -411,23 +436,41 @@ export class Tasks {
     return result;
   };
 
-  /** "Soil dry today", "Soil dry on 13 June" or "Reminder · soil dry on 13 June". */
+  /**
+   * "Soil dry today", "Soil dry on 13 June" or "Reminder · soil dry on 13 June"; for a sowing
+   * check "Sown 10 June · due since 14 June" or "Reminder · due since 14 June".
+   */
   protected reason(suggestion: Suggestion): string {
-    const date = suggestion.observedOn;
     const today = this.today();
-    const day = dayText(date, dateLocale(this.language.language()), today);
+    const day = (date: LocalDate) => dayText(date, dateLocale(this.language.language()), today);
+    if (suggestion.check !== 'watering') {
+      if (suggestion.state.kind === 'reminded') {
+        return this.language.text('reminderDue', { date: day(suggestion.dueOn) });
+      }
+      const { timing } = suggestion;
+      const key = { sown: 'sownDue', planted: 'plantedDue', 'came-up': 'cameUpDue' } as const;
+      return this.language.text(key[timing.from], {
+        start: day(timing.startOn),
+        date: day(suggestion.dueOn),
+      });
+    }
+    const date = suggestion.observedOn;
     if (suggestion.state.kind === 'reminded') {
-      return this.language.text('reminderDryOn', { date: day });
+      return this.language.text('reminderDryOn', { date: day(date) });
     }
     const near = nearDay(date, today);
     if (near) {
       return this.language.text(near === 'today' ? 'soilDryToday' : 'soilDryYesterday');
     }
-    return this.language.text('soilDryOn', { date: day });
+    return this.language.text('soilDryOn', { date: day(date) });
   }
 
   protected suggestionTitle(suggestion: Suggestion): string {
     return suggestionTitle(suggestion, this.language);
+  }
+
+  protected suggestionIcon(suggestion: Suggestion): string {
+    return suggestionIcon(suggestion);
   }
 
   protected suggestionTarget(suggestion: Suggestion): string {
@@ -464,18 +507,33 @@ export class Tasks {
     }
   }
 
-  /** A response in the desktop panel; Record watering and Remind me later are panel steps. */
+  /**
+   * A response in the desktop panel. Record watering, Remind me later, Came up and Ask again
+   * later are panel steps; Yes to a harvest check opens Log work with Harvest selected.
+   */
   protected async respond(response: SuggestionResponse): Promise<void> {
-    if (response === 'record' || response === 'remind') {
-      this.flow.step.set(response);
+    const suggestion = this.flow.suggestion();
+    const step = stepOf(response, suggestion?.check);
+    if (step) {
+      this.flow.step.set(step);
       this.focusTarget.set({ part: 'panel' });
+      return;
+    }
+    if (response === 'harvest') {
+      if (suggestion) {
+        await this.suggestionDialogs.recordHarvest(suggestion);
+      }
       return;
     }
     const id = this.selectedSuggestionId();
     const undone = () => id && this.focusTarget.set({ part: 'suggestion', id });
     const result = await (response === 'accept'
       ? this.flow.accept(undone)
-      : this.flow.dismiss(undone));
+      : response === 'dismiss'
+        ? this.flow.dismiss(undone)
+        : response === 'nothing'
+          ? this.flow.nothingCameUp(undone)
+          : this.flow.askAgain(undefined, undone));
     if (result?.ok) {
       this.answeredInPanel(id);
     }

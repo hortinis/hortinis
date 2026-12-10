@@ -59,6 +59,7 @@ function item(
         ? { en: 'Touchon', fr: 'Touchon' }
         : { en: 'Cultivated carrot', fr: 'Carotte cultivée' },
     factId: `fact-${scope}`,
+    predicate: 'watering_guidance',
     steps: [
       {
         role: 'irrigation',
@@ -88,6 +89,12 @@ describe('SuggestionView', () => {
     Array.from(host().querySelectorAll<HTMLButtonElement>('button')).find((element) =>
       text(element).includes(name),
     )!;
+  /** The icon a button shows, `namespace:name`, or `null` without one. */
+  const iconOf = (element: Element) => {
+    const icon = element.querySelector('mat-icon');
+    const name = icon?.getAttribute('data-mat-icon-name');
+    return icon && name ? `${icon.getAttribute('data-mat-icon-namespace')}:${name}` : null;
+  };
 
   async function render(inputs: Partial<Record<string, unknown>>): Promise<void> {
     fixture = TestBed.createComponent(SuggestionView);
@@ -339,9 +346,186 @@ describe('SuggestionView', () => {
       'Quantité :environ 1 po · environ 25 mm par semaine (irrigation seule)',
       'Fréquence :tous les 10–14 jours',
       'Contexte de la source :culture en pleine terre',
-      'Cadre de la source :En plein air · En pleine terre · Culture commerciale',
+      'Conditions de culture :En plein air · En pleine terre · Culture commerciale',
       'Réserve :No locally calibrated dose.',
     ]);
+  });
+
+  describe('sowing checks', () => {
+    const icon = (name: string) => iconOf(button(name));
+    const germination: EvidenceItem = {
+      ...item('crop', ''),
+      factId: 'carrot-germination',
+      predicate: 'germination_profile',
+      steps: [],
+      qualifications: [],
+      setting: undefined as never,
+      source: { label: 'GROW Edible Plant Database' },
+      germination: { minimum: 4, maximum: 4, temperature: { optimum: 26 } },
+    };
+    delete (germination as Partial<EvidenceItem>).setting;
+    const radishHarvest: EvidenceItem = {
+      ...germination,
+      factId: 'radish-harvest',
+      predicate: 'harvest_guidance',
+      guidance: 'Harvest at least 4 weeks after germination.',
+      harvestTimes: [{ start: 'germination', unit: 'wk', minimum: 4 }],
+      source: { label: 'rhs.org.uk', url: 'https://www.rhs.org.uk/radish' },
+    };
+    delete (radishHarvest as Partial<EvidenceItem>).germination;
+
+    function sowing(check: 'emergence' | 'harvest'): Suggestion {
+      const base = suggestion();
+      return {
+        id: `g:p:${check}:1`,
+        gardenId: base.gardenId,
+        plantingId,
+        check,
+        episode: 1,
+        state: { kind: 'open' },
+        target: base.target,
+        ...(check === 'emergence'
+          ? {
+              dueOn: '2026-06-14' as LocalDate,
+              record: { start: 'sown', date: '2026-06-10' as LocalDate },
+              timing: {
+                factId: 'carrot-germination',
+                scope: 'crop',
+                from: 'sown',
+                startOn: '2026-06-10' as LocalDate,
+                amount: 4,
+                unit: 'd',
+              },
+            }
+          : {
+              dueOn: '2026-06-10' as LocalDate,
+              record: {
+                start: 'sown',
+                date: '2026-05-08' as LocalDate,
+                cameUpOn: '2026-05-13' as LocalDate,
+              },
+              timing: {
+                factId: 'radish-harvest',
+                scope: 'crop',
+                from: 'came-up',
+                startOn: '2026-05-13' as LocalDate,
+                amount: 4,
+                unit: 'wk',
+              },
+            }),
+      } as Suggestion;
+    }
+
+    it('asks whether it came up, with the record, the germination time and its count', async () => {
+      await render({
+        suggestion: sowing('emergence'),
+        evidence: { status: 'evidence', release: '2026.12.1-internal', items: [germination] },
+      });
+      const responses: string[] = [];
+      fixture.componentInstance.respond.subscribe((response) => responses.push(response));
+
+      expect(text(host().querySelector('h2'))).toBe('Has Carrot come up?');
+      const [record, crop] = Array.from(host().querySelectorAll('.ev'));
+      expect(text(record?.querySelector('.ev__head'))).toBe('Your record');
+      expect(text(record?.querySelector('.ev__say'))).toBe('Sown 10 June');
+      expect(text(record?.querySelector('.ev__meta'))).toBe('Carrot · Touchon');
+      expect(text(host().querySelector('.missing'))).toBe('No Touchon guidance.');
+      expect(text(crop?.querySelector('.ev__say'))).toBe('Germination: 4 days at 26 °C');
+      expect(text(crop?.querySelector('.ev__due'))).toBe('Due 14 June: sown 10 June + 4 days.');
+      expect(text(crop?.querySelector('.source'))).toBe(
+        'GROW Edible Plant Database Curator accepted Catalog 2026.12.1-internal',
+      );
+      expect(host().querySelector('#other-heading')).toBeNull();
+      // The phone footer shows its answers without icons, as designed.
+      expect(Array.from(host().querySelectorAll('.sheet__foot .response'), text)).toEqual([
+        'Came up',
+        'Not yet',
+        'Nothing came up',
+      ]);
+      expect(icon('Came up')).toBeNull();
+
+      for (const name of ['Came up', 'Not yet', 'Nothing came up']) {
+        button(name).click();
+      }
+      expect(responses).toEqual(['came-up', 'not-yet', 'nothing']);
+    });
+
+    it('asks whether it is ready to harvest, counted from the day it came up', async () => {
+      await render({
+        suggestion: sowing('harvest'),
+        evidence: { status: 'evidence', release: '2026.12.1-internal', items: [radishHarvest] },
+        layout: 'panel',
+      });
+      const responses: string[] = [];
+      fixture.componentInstance.respond.subscribe((response) => responses.push(response));
+
+      expect(text(host().querySelector('h2'))).toBe('Is Carrot ready to harvest?');
+      const [record, crop] = Array.from(host().querySelectorAll('.ev'));
+      expect(text(record?.querySelector('.ev__say'))).toBe('Came up 13 May');
+      expect(text(record?.querySelector('.ev__meta'))).toBe('Sown 8 May · Carrot · Touchon');
+      expect(text(crop?.querySelector('.ev__say'))).toBe(
+        '“Harvest at least 4 weeks after germination.”',
+      );
+      expect(text(crop?.querySelector('.ev__due'))).toBe('Due 10 June: came up 13 May + 4 weeks.');
+      expect(Array.from(host().querySelectorAll('.response'), text)).toEqual([
+        'Yes, record harvest',
+        'Not yet',
+      ]);
+      expect(icon('Yes, record harvest')).toBe('hortinis:harvest');
+      expect(icon('Not yet')).toBeNull();
+
+      button('Yes, record harvest').click();
+      button('Not yet').click();
+      expect(responses).toEqual(['harvest', 'not-yet']);
+    });
+
+    it('shows a conditioned time as written, and the check in French', async () => {
+      const conditioned: EvidenceItem = {
+        ...radishHarvest,
+        harvestTimes: [
+          { start: 'germination', unit: 'wk', minimum: 4 },
+          {
+            start: 'sowing',
+            unit: 'wk',
+            minimum: 3,
+            condition: { en: 'Early sowings', fr: 'Semis précoces' },
+          },
+        ],
+      };
+      await render({
+        suggestion: sowing('emergence'),
+        evidence: { status: 'evidence', release: 'r1', items: [germination, conditioned] },
+      });
+      TestBed.inject(AppLanguage).select('fr');
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(text(host().querySelector('h2'))).toBe('Carotte : levée visible ?');
+      expect(text(host().querySelector('.ev__head'))).toBe('Votre relevé');
+      expect(text(host().querySelector('.ev--crop .ev__say'))).toBe(
+        'Germination : 4 jours à 26 °C',
+      );
+      expect(text(host().querySelector('.ev--crop .ev__due'))).toBe(
+        'Prévu le 14 juin : semis du 10 juin + 4 jours.',
+      );
+      expect(Array.from(host().querySelectorAll('.ev--crop .quals > div'), text)).toContain(
+        'Quand :Semis précoces',
+      );
+      expect(Array.from(host().querySelectorAll('.sheet__foot .response'), text)).toEqual([
+        'Levée',
+        'Pas encore',
+        'Rien n’a levé',
+      ]);
+    });
+  });
+
+  it.each<['phone' | 'wide' | 'panel', (string | null)[]]>([
+    ['phone', [null, null]],
+    ['wide', ['hortinis:water', 'hortinis:plus']],
+    ['panel', ['hortinis:water', 'hortinis:plus']],
+  ])('gives the main watering responses their icons in the %s layout', async (layout, icons) => {
+    await render({ evidence: { status: 'no-catalog' }, layout });
+
+    expect(['Record watering', 'Add to tasks'].map((name) => iconOf(button(name)))).toEqual(icons);
   });
 
   it('reads each amount with its own qualifier and dimension', async () => {

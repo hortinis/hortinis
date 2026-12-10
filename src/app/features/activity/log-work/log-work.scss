@@ -132,8 +132,27 @@ hortinis-past-date-field {
   border-radius: 16px;
 
   &__question {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
     margin: 0 0 6px;
     font: 500 0.875rem/1.25rem system-ui;
+  }
+
+  // Between Soil near the roots and a sowing check question.
+  &__rule {
+    margin: 4px -12px 12px;
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  // "Due since 14 June", in the amber tint of what Hortinis asks.
+  .due {
+    padding: 1px 8px;
+    border-radius: 8px;
+    background: suggestion.$tint;
+    color: suggestion.$on-tint;
+    font: 400 0.8125rem/1.25rem system-ui;
   }
 
   &__note {

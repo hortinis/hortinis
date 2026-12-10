@@ -101,6 +101,21 @@
   opacity: 0.9;
 }
 
+.ev__due {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 6px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.875rem/1.25rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+  }
+}
+
 .quals {
   margin: 6px 0 0;
   color: var(--mat-sys-on-surface-variant);

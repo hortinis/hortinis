@@ -1,5 +1,6 @@
 @let current = suggestion();
 @let busyNow = !!busy();
+@let watering = current?.check === 'watering';
 @switch (layout()) {
   @case ('phone') {
     <div class="sheet">
@@ -11,33 +12,41 @@
         <ng-container [ngTemplateOutlet]="intro" />
         @if (current) {
           <ng-container [ngTemplateOutlet]="why" />
-          <section class="other" aria-labelledby="other-heading">
-            <h3 class="why-heading" id="other-heading">{{ language.text('otherResponses') }}</h3>
-            @for (item of responses.slice(2); track item.response) {
-              <ng-container
-                [ngTemplateOutlet]="responseButton"
-                [ngTemplateOutletContext]="{ $implicit: item, look: 'text' }" />
-              <p class="hint">{{ hint(item.hint) }}</p>
-            }
-          </section>
+          @if (watering) {
+            <section class="other" aria-labelledby="other-heading">
+              <h3 class="why-heading" id="other-heading">{{ language.text('otherResponses') }}</h3>
+              @for (item of otherResponses(); track item.response) {
+                <ng-container
+                  [ngTemplateOutlet]="responseButton"
+                  [ngTemplateOutletContext]="{ $implicit: item, look: 'text', icon: true }" />
+                <p class="hint">{{ hint(item) }}</p>
+              }
+            </section>
+          }
         }
       </mat-dialog-content>
       <mat-dialog-actions class="sheet__foot">
         <ng-container [ngTemplateOutlet]="alertLine" />
         <div class="sheet__buttons main">
           @if (current) {
-            @for (item of responses.slice(0, 2); track item.response) {
+            @for (item of mainResponses(); track item.response) {
               <ng-container
                 [ngTemplateOutlet]="responseButton"
-                [ngTemplateOutletContext]="{
-                  $implicit: item,
-                  look: item.response === 'record' ? 'filled' : 'tonal',
-                }" />
+                [ngTemplateOutletContext]="{ $implicit: item, look: item.look, icon: false }" />
             }
           } @else {
             <ng-container [ngTemplateOutlet]="closeButton" />
           }
         </div>
+        @if (current && !watering) {
+          @for (item of otherResponses(); track item.response) {
+            <div class="sheet__buttons sheet__buttons--extra">
+              <ng-container
+                [ngTemplateOutlet]="responseButton"
+                [ngTemplateOutletContext]="{ $implicit: item, look: 'text', icon: false }" />
+            </div>
+          }
+        }
       </mat-dialog-actions>
     </div>
   }
@@ -61,22 +70,18 @@
           <div class="column">
             <ng-container [ngTemplateOutlet]="alertLine" />
             @if (current) {
-              @for (item of responses; track item.response) {
-                @if (item.response === 'remind') {
+              @for (item of responses(); track item.response) {
+                @if (
+                  item.look === 'text' && $index > 0 && responses()[$index - 1]?.look !== 'text'
+                ) {
                   <div class="column__rule"></div>
                 }
                 <ng-container
                   [ngTemplateOutlet]="responseButton"
-                  [ngTemplateOutletContext]="{
-                    $implicit: item,
-                    look:
-                      item.response === 'record'
-                        ? 'filled'
-                        : item.response === 'accept'
-                          ? 'tonal'
-                          : 'text',
-                  }" />
-                <p class="hint">{{ hint(item.hint) }}</p>
+                  [ngTemplateOutletContext]="{ $implicit: item, look: item.look, icon: true }" />
+                @if (hint(item); as text) {
+                  <p class="hint">{{ text }}</p>
+                }
               }
             } @else {
               <ng-container [ngTemplateOutlet]="closeButton" />
@@ -98,22 +103,21 @@
       <ng-container [ngTemplateOutlet]="intro" />
       @if (current) {
         <div class="panel__row">
-          @for (item of responses.slice(0, 2); track item.response) {
+          @for (item of mainResponses(); track item.response) {
             <ng-container
               [ngTemplateOutlet]="responseButton"
-              [ngTemplateOutletContext]="{
-                $implicit: item,
-                look: item.response === 'record' ? 'filled' : 'tonal',
-              }" />
+              [ngTemplateOutletContext]="{ $implicit: item, look: item.look, icon: true }" />
           }
         </div>
-        <div class="panel__row panel__row--secondary">
-          @for (item of responses.slice(2); track item.response) {
-            <ng-container
-              [ngTemplateOutlet]="responseButton"
-              [ngTemplateOutletContext]="{ $implicit: item, look: 'text' }" />
-          }
-        </div>
+        @if (otherResponses().length) {
+          <div class="panel__row panel__row--secondary">
+            @for (item of otherResponses(); track item.response) {
+              <ng-container
+                [ngTemplateOutlet]="responseButton"
+                [ngTemplateOutletContext]="{ $implicit: item, look: 'text', icon: true }" />
+            }
+          </div>
+        }
         <ng-container [ngTemplateOutlet]="alertLine" />
         <ng-container [ngTemplateOutlet]="why" />
       } @else {
@@ -171,8 +175,17 @@
     <hortinis-evidence-blocks
       [observation]="observation"
       [target]="current.target"
-      [dryChecks]="current.dryChecks"
-      [firstObservedOn]="current.firstObservedOn"
+      [dryChecks]="current.check === 'watering' ? current.dryChecks : 1"
+      [firstObservedOn]="current.check === 'watering' ? current.firstObservedOn : undefined"
+      [catalog]="evidence()"
+      [failed]="evidenceFailed()" />
+  } @else if (sowing(); as sowing) {
+    <h3 class="why-heading">{{ language.text('whySuggestion') }}</h3>
+    <hortinis-evidence-blocks
+      [target]="sowing.target"
+      [record]="sowing.record"
+      [timing]="sowing.timing"
+      [dueOn]="sowing.dueOn"
       [catalog]="evidence()"
       [failed]="evidenceFailed()" />
   }
@@ -206,7 +219,8 @@
   </div>
 </ng-template>
 
-<ng-template #responseButton let-item let-look="look">
+<!-- `icon`: whether the button shows its icon. The phone footer shows none, as designed. -->
+<ng-template #responseButton let-item let-look="look" let-icon="icon">
   @let retry = failed() === item.response && !busyNow;
   <button
     type="button"
@@ -219,7 +233,7 @@
     (click)="choose(item.response)">
     @if (retry) {
       <mat-icon svgIcon="hortinis:retry" />
-    } @else if (look === 'text') {
+    } @else if (icon && item.icon) {
       <mat-icon [svgIcon]="'hortinis:' + item.icon" />
     }
     {{ label(item.response, item.label) }}

@@ -37,10 +37,15 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { AppLanguage } from '../../../localization/app-language';
 import { dateLocale, dayText, nearDay } from '../../../utils/day-text.rule';
 import { Device } from '../../../utils/device';
-import { type LocalDate } from '../../../utils/local-date.rule';
+import { addDays, type LocalDate } from '../../../utils/local-date.rule';
 import { Today } from '../../../utils/today';
 import { type HortinisUuid, generateUuidV7 } from '../../../utils/uuid-v7';
-import { type LoggedWork, type SoilObservation, type WorkTarget } from '../../activity';
+import {
+  type EmergenceObservation,
+  type LoggedWork,
+  type SoilObservation,
+  type WorkTarget,
+} from '../../activity';
 import { CropCatalog } from '../../planting/crop-catalog';
 import { plantNameText } from '../../planting/crop-search.rule';
 import { PastDateField } from '../../planting/planting-form/past-date-field';
@@ -54,7 +59,13 @@ import {
 } from '../../planting/planting-form/planting-model';
 import { PlantingService } from '../../planting/planting-service';
 import { type Space } from '../../space';
-import { type Suggestion } from '../../suggestion';
+import {
+  type CheckInput,
+  type SowingSuggestion,
+  type Suggestion,
+  type WateringSuggestion,
+} from '../../suggestion';
+import { emergenceAskAgainDays, harvestAskAgainDays } from '../../suggestion/sowing-checks.rule';
 import { RecordWatering, type SaveWatering } from '../../suggestion/record-watering';
 import { RemindDate, type SaveReminder } from '../../suggestion/remind-date';
 import {
@@ -71,9 +82,21 @@ import { parseLitres } from '../litres.rule';
 export interface LogWorkData {
   readonly space: Space;
   readonly target: WorkTarget;
+  /** Opened from Yes to "Is … ready to harvest?": Harvest is selected and Yes answered. */
+  readonly harvest?: boolean;
 }
 
+/** An answer to "Has … come up?" in the Check section. */
+type EmergenceAnswer = EmergenceObservation | 'not-yet';
+
 type Activity = LoggedWork['kind'];
+
+/** How each answer to "Has … come up?" reads. */
+const emergenceKeys = {
+  'came-up': 'cameUp',
+  'not-yet': 'notYet',
+  nothing: 'nothingCameUp',
+} as const;
 
 /** The For value of the whole space; any other value is a planting ID. */
 const wholeSpace = 'space';
@@ -93,6 +116,9 @@ interface WorkModel {
   activity: Activity | null;
   /** The answer to "Soil near the roots", for a planting only. */
   check: SoilObservation | null;
+  /** The answers to the planting's sowing checks due today, when asked. */
+  emergence: EmergenceAnswer | null;
+  harvest: 'yes' | 'not-yet' | null;
   date: LocalDate;
   litres: string;
   otherName: string;
@@ -157,6 +183,15 @@ export class LogWork {
     { kind: 'other', icon: 'other' },
   ] as const;
   protected readonly soilAnswers: readonly SoilObservation[] = ['dry', 'moist'];
+  protected readonly emergenceAnswers = [
+    { value: 'came-up', label: 'cameUp' },
+    { value: 'not-yet', label: 'notYet' },
+    { value: 'nothing', label: 'nothingCameUp' },
+  ] as const;
+  protected readonly harvestAnswers = [
+    { value: 'yes', label: 'yes' },
+    { value: 'not-yet', label: 'notYet' },
+  ] as const;
   protected readonly wholeSpace = wholeSpace;
   protected readonly addPlanting = addPlanting;
 
@@ -192,10 +227,13 @@ export class LogWork {
   protected readonly gone = signal<'gardenUnavailable' | 'spaceUnavailable' | null>(null);
   protected readonly plantingGone = signal(false);
 
+  private readonly emergenceId = generateUuidV7();
   private readonly model = signal<WorkModel>({
     target: this.data.target.kind === 'space' ? wholeSpace : this.data.target.plantingId,
-    activity: null,
+    activity: this.data.harvest ? 'harvest' : null,
     check: null,
+    emergence: null,
+    harvest: this.data.harvest ? 'yes' : null,
     date: this.today(),
     litres: '',
     otherName: '',
@@ -206,9 +244,18 @@ export class LogWork {
     (work) => {
       hidden(work.check, { when: ({ valueOf }) => valueOf(work.target) === wholeSpace });
       validate(work.activity, ({ value, valueOf }) =>
-        value() || (valueOf(work.check) && valueOf(work.target) !== wholeSpace)
+        value() ||
+        (valueOf(work.target) !== wholeSpace &&
+          (valueOf(work.check) || valueOf(work.emergence) || valueOf(work.harvest)))
           ? undefined
           : { kind: 'activity-required' },
+      );
+      // Not yet writes only a reminder: a note needs an activity, a soil check or an emergence
+      // entry to be kept with, so Save refuses rather than drop it.
+      validate(work.note, ({ value, valueOf }) =>
+        value().trim() && this.onlyNotYet() && !valueOf(work.activity) && !valueOf(work.check)
+          ? { kind: 'note-without-entry' }
+          : undefined,
       );
       hidden(work.otherName, { when: ({ valueOf }) => valueOf(work.activity) !== 'other' });
       validate(work.otherName, ({ value }) =>
@@ -356,20 +403,97 @@ export class LogWork {
       const answer = text.text('checkSummary', { answer: text.text(work.check) });
       lines.push([answer, ...where].join(' · '));
     }
+    const { emergence, harvest } = this.answers();
+    if (emergence) {
+      lines.push([text.text(emergenceKeys[emergence.answer]), ...where].join(' · '));
+    }
+    if (harvest === 'not-yet') {
+      lines.push([`${text.text('harvestQuestion')} ${text.text('notYet')}`, ...where].join(' · '));
+    }
     return lines;
   });
 
-  /** The planting's suggestions that a Moist check would close, and the one it shows now. */
+  /**
+   * The planting's watering suggestions: the open one the banner shows, and the one a Moist
+   * check would close.
+   */
   private readonly plantingSuggestions = computed(() => {
     const id = this.planting()?.id;
     const all = this.gardenSuggestions.hasValue() ? this.gardenSuggestions.value() : undefined;
+    const watering = (list: readonly Suggestion[] = []) =>
+      list.filter(
+        (suggestion): suggestion is WateringSuggestion =>
+          suggestion.check === 'watering' && suggestion.plantingId === id,
+      );
     return {
-      open: all?.open.find(({ plantingId }) => plantingId === id),
-      unanswered: [...(all?.open ?? []), ...(all?.reminders ?? [])].find(
-        ({ plantingId }) => plantingId === id,
-      ),
+      open: watering(all?.open)[0],
+      unanswered: [...watering(all?.open), ...watering(all?.reminders)][0],
     };
   });
+
+  /** The sowing checks asked today for the planting For names, as Check questions. */
+  protected readonly sowingChecks = computed(() => {
+    const id = this.planting()?.id;
+    const all = this.gardenSuggestions.hasValue() ? this.gardenSuggestions.value() : undefined;
+    const asked = (all?.open ?? []).filter(
+      (suggestion): suggestion is SowingSuggestion =>
+        suggestion.check !== 'watering' && suggestion.plantingId === id,
+    );
+    return {
+      emergence: asked.find(({ check }) => check === 'emergence'),
+      harvest: asked.find(({ check }) => check === 'harvest'),
+    };
+  });
+
+  /** The sowing check answers Save records: only those to questions shown now. */
+  private readonly answers = computed(() => {
+    const work = this.model();
+    const asked = this.sowingChecks();
+    return {
+      emergence:
+        asked.emergence && work.emergence
+          ? { answer: work.emergence, entryId: this.emergenceId }
+          : undefined,
+      harvest: asked.harvest ? work.harvest : null,
+    };
+  });
+
+  /** Not yet is the only sowing check answer: it writes no history entry. */
+  private onlyNotYet(): boolean {
+    const { emergence, harvest } = this.answers();
+    const notYet = emergence?.answer === 'not-yet' || harvest === 'not-yet';
+    return notYet && (!emergence || emergence.answer === 'not-yet');
+  }
+
+  /** "Due since 14 June" for a sowing check question. */
+  protected dueSince(suggestion: SowingSuggestion): string {
+    return this.language.text('dueSince', {
+      date: dayText(suggestion.dueOn, dateLocale(this.language.language()), this.today()),
+    });
+  }
+
+  /** The note under a sowing check question, for the answer chosen. */
+  protected readonly emergenceNote = computed(() =>
+    this.model().emergence === 'not-yet' ? this.asksAgain(emergenceAskAgainDays) : '',
+  );
+  protected readonly harvestNote = computed(() => {
+    const work = this.model();
+    if (work.harvest === 'not-yet') {
+      return this.asksAgain(harvestAskAgainDays);
+    }
+    return work.harvest === 'yes' && work.activity === 'harvest'
+      ? this.language.text('harvestSelected')
+      : '';
+  });
+
+  /** Not yet asks again a fixed number of days after today, the day the answer is given. */
+  private asksAgain(days: number): string {
+    const on = addDays(this.today(), days);
+    const locale = dateLocale(this.language.language());
+    return this.language.text('asksAgainOn', {
+      date: dayText(on, locale, this.today(), false, 'long'),
+    });
+  }
 
   /** The open suggestion of the planting For names, for the banner. */
   protected readonly bannerSuggestion = computed(() => this.plantingSuggestions().open);
@@ -418,7 +542,7 @@ export class LogWork {
   protected readonly summaryIcon = computed(
     () =>
       this.activityKinds.find(({ kind }) => kind === this.model().activity)?.icon ??
-      (this.model().check ? 'eye' : 'info'),
+      (this.model().check ? 'eye' : this.answers().emergence ? 'sown' : 'info'),
   );
 
   constructor() {
@@ -462,6 +586,32 @@ export class LogWork {
     } else if (change.isUserInput && activity() === kind) {
       activity.set(null);
     }
+    // Yes to "Ready to harvest?" is the Harvest activity; another activity takes Yes back.
+    if (activity() !== 'harvest' && this.model().harvest === 'yes') {
+      this.workForm.harvest().value.set(null);
+    }
+  }
+
+  protected chooseEmergence(answer: EmergenceAnswer, change: MatChipSelectionChange): void {
+    const emergence = this.workForm.emergence().value;
+    if (change.selected) {
+      emergence.set(answer);
+    } else if (change.isUserInput && emergence() === answer) {
+      emergence.set(null);
+    }
+  }
+
+  /** Yes selects Harvest, so Save records the harvest, which ends the check. */
+  protected chooseHarvest(answer: 'yes' | 'not-yet', change: MatChipSelectionChange): void {
+    const harvest = this.workForm.harvest().value;
+    if (change.selected) {
+      harvest.set(answer);
+      if (answer === 'yes') {
+        this.workForm.activity().value.set('harvest');
+      }
+    } else if (change.isUserInput && harvest() === answer) {
+      harvest.set(null);
+    }
   }
 
   protected chooseCheck(answer: SoilObservation, change: MatChipSelectionChange): void {
@@ -480,6 +630,11 @@ export class LogWork {
       this.showStep();
     } else {
       this.workForm.target().value.set(change.value);
+      // Sowing check answers belong to the planting they were asked for.
+      this.workForm.emergence().value.set(null);
+      if (this.model().harvest === 'not-yet') {
+        this.workForm.harvest().value.set(null);
+      }
     }
   }
 
@@ -517,6 +672,10 @@ export class LogWork {
         () => (response === 'record' ? this.recordStep() : this.remindStep())?.focusTitle(),
         { injector: this.injector },
       );
+      return;
+    }
+    // Log work continues only with a watering suggestion; sowing checks are Check questions.
+    if (response !== 'accept' && response !== 'dismiss') {
       return;
     }
     const result = await (response === 'accept' ? this.flow.accept() : this.flow.dismiss());
@@ -642,17 +801,23 @@ export class LogWork {
     }
   }
 
-  /** The check to record, when one is answered for a planting. */
-  private checkInput() {
+  /**
+   * The check answers to record, when any is given for a planting: the soil near the roots,
+   * and the sowing checks asked. Yes to harvest is the Harvest activity itself.
+   */
+  private checkInput(): CheckInput | undefined {
     const work = this.model();
-    if (!work.check || work.target === wholeSpace) {
+    const { emergence, harvest } = this.answers();
+    if (work.target === wholeSpace || (!work.check && !emergence && harvest !== 'not-yet')) {
       return undefined;
     }
     const note = work.note.trim();
     return {
       plantingId: work.target as HortinisUuid,
-      observation: work.check,
       date: work.date,
+      ...(work.check ? { observation: work.check } : {}),
+      ...(emergence ? { emergence } : {}),
+      ...(harvest === 'not-yet' ? { harvest } : {}),
       ...(note ? { note } : {}),
     };
   }
@@ -669,6 +834,16 @@ export class LogWork {
         return { kind: failure, fieldTree: fields.litres };
       case 'date-in-future':
         return { kind: failure, fieldTree: fields.date };
+      case 'date-before-sowing': {
+        const sown = this.planting()?.date;
+        return {
+          kind: failure,
+          fieldTree: fields.date,
+          ...(sown
+            ? { message: this.language.text('dateBeforeSowing', { date: this.dateText(sown) }) }
+            : {}),
+        };
+      }
       case 'planting-unavailable':
         this.plantingGone.set(true);
         return undefined;

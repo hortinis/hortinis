@@ -132,7 +132,7 @@ describe('suggestion rules', () => {
 
   it('groups open suggestions with due reminders, future reminders and dismissals', () => {
     const suggestion = (id: string, observedOn: string, state: SuggestionState) =>
-      ({ id, observedOn: day(observedOn), state }) as Suggestion;
+      ({ id, check: 'watering', observedOn: day(observedOn), state }) as Suggestion;
     const older = suggestion('older', '2026-06-14', { kind: 'open' });
     const newer = suggestion('newer', '2026-06-16', { kind: 'open' });
     const dueToday = suggestion('due', '2026-06-12', { kind: 'reminded', on: day('2026-06-16') });

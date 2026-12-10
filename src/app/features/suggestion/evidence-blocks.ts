@@ -12,11 +12,14 @@ import {
   type CatalogAmount,
   type CatalogDuration,
   type CatalogEvidence,
+  type CatalogTemperature,
   type CatalogText,
   type EvidenceContext,
   type EvidenceItem,
   type GuidanceStep,
   type Observation,
+  type SowingRecord,
+  type SowingTiming,
 } from '../suggestion';
 
 /** Catalog text in the app language, or as recorded with its language when known. */
@@ -54,6 +57,14 @@ const unitKeys: Record<string, MessageKey> = {
   mL: 'unitMillilitre',
 };
 
+/** How each `days_to_first_harvest` anchor reads; `unknown` has no start. */
+const startKeys: Record<string, MessageKey> = {
+  after_sowing: 'startSowing',
+  after_emergence: 'startEmergence',
+  after_transplant: 'startTransplant',
+  after_planting: 'startPlanting',
+};
+
 /** How a qualified amount reads; a stated amount reads as it is. */
 const qualifierKeys: Partial<Record<CatalogAmount['qualifier'], MessageKey>> = {
   approximate: 'amountAbout',
@@ -77,8 +88,14 @@ export class EvidenceBlocks {
   protected readonly language = inject(AppLanguage);
   private readonly today = inject(Today).date;
 
-  readonly observation = input.required<Observation>();
+  /** The soil check a watering suggestion rests on. */
+  readonly observation = input<Observation>();
   readonly target = input.required<PlantingTargetDetails>();
+  /** A sowing check's record: its "Your record" block, when shown. */
+  readonly record = input<SowingRecord>();
+  /** The catalog time a sowing check's due date comes from, and that date. */
+  readonly timing = input<SowingTiming>();
+  readonly dueOn = input<LocalDate>();
   /** The Dry checks counted in the suggestion and the first one's date. */
   readonly dryChecks = input(1);
   readonly firstObservedOn = input<LocalDate>();
@@ -120,9 +137,34 @@ export class EvidenceBlocks {
     }
   });
 
+  /**
+   * "Sown 10 June" with "Carrot · Touchon", or "Came up 13 May" with "Sown 8 May · Radish":
+   * the gardener's record a sowing check is counted from.
+   */
+  protected readonly recordText = computed(() => {
+    const record = this.record();
+    if (!record) {
+      return undefined;
+    }
+    const planting = plantingText(this.target(), this.language.language());
+    const started = this.language.text(record.start === 'sown' ? 'sownOn' : 'plantedOn', {
+      date: this.day(record.date),
+    });
+    return this.timing()?.from === 'came-up' && record.cameUpOn
+      ? {
+          title: this.language.text('cameUpOn', { date: this.day(record.cameUpOn) }),
+          meta: `${started} · ${planting}`,
+        }
+      : { title: started, meta: planting };
+  });
+
   /** "Today, 16 June · Carrot · Touchon". */
   protected readonly observationMeta = computed(() => {
-    const date = this.observation().date;
+    const observation = this.observation();
+    if (!observation) {
+      return '';
+    }
+    const date = observation.date;
     const today = this.today();
     const day = dayText(date, dateLocale(this.language.language()), today);
     const near = nearDay(date, today);
@@ -283,6 +325,116 @@ export class EvidenceBlocks {
       return this.language.text(days ? 'everyDay' : 'everyWeek');
     }
     return this.language.text(days ? 'everyDays' : 'everyWeeks', { count: this.range(duration) });
+  }
+
+  /**
+   * The value a sowing fact gives, as the app writes it: "Germination: 4 days at 26 °C" or
+   * "First harvest 65 to 90 days after planting out."; `''` for harvest guidance, whose own
+   * text is quoted instead.
+   */
+  protected valueText(item: EvidenceItem): string {
+    const germination = item.germination;
+    if (item.predicate === 'germination_profile' && germination) {
+      const count = this.rangeText(germination);
+      const time = count ? this.timeText('d', count) : '';
+      const temperature = this.temperature(germination.temperature);
+      if (!time) {
+        return temperature ? this.language.text('germinationTime', { time: temperature }) : '';
+      }
+      return temperature
+        ? this.language.text('germinationAt', { time, temperature })
+        : this.language.text('germinationTime', { time });
+    }
+    const [time] = item.harvestTimes ?? [];
+    if (item.predicate === 'days_to_first_harvest' && time) {
+      const amount = this.timeText(time.unit, this.rangeText(time));
+      const start = startKeys[time.start];
+      return start
+        ? this.language.text('firstHarvestAfter', {
+            time: amount,
+            start: this.language.text(start),
+          })
+        : this.language.text('firstHarvestTime', { time: amount });
+    }
+    return '';
+  }
+
+  /** The conditions a harvest fact or its times hold under, shown and never evaluated. */
+  protected conditions(item: EvidenceItem): Shown[] {
+    return [
+      ...(item.conditions ?? []),
+      ...(item.harvestTimes ?? []).flatMap(({ condition }) => (condition ? [condition] : [])),
+    ].map((text) => this.shown(text));
+  }
+
+  /** "Due 14 June: sown 10 June + 4 days." on the item the due date comes from. */
+  protected dueLine(item: EvidenceItem): string {
+    const timing = this.timing();
+    const dueOn = this.dueOn();
+    if (!timing || !dueOn || timing.factId !== item.factId) {
+      return '';
+    }
+    const when = this.language.text(dueOn > this.today() ? 'fromDate' : 'dueOnDate', {
+      date: this.day(dueOn),
+    });
+    const key = {
+      sown: 'countedFromSowing',
+      planted: 'countedFromPlanting',
+      'came-up': 'countedFromCameUp',
+    } as const;
+    return this.language.text(key[timing.from], {
+      when,
+      start: this.day(timing.startOn),
+      time: this.timeText(timing.unit, this.language.number(timing.amount)),
+    });
+  }
+
+  /** "4 days", "6 weeks", or the amount with its unit code for hours and months. */
+  private timeText(unit: string, count: string): string {
+    if (unit === 'd') {
+      return this.language.text('periodDays', { count });
+    }
+    return unit === 'wk' ? this.language.text('periodWeeks', { count }) : `${count} ${unit}`;
+  }
+
+  /** "26 °C", "18 to 24 °C", "10 °C or more" or "up to 30 °C"; `''` without a temperature. */
+  private temperature(temperature: CatalogTemperature | undefined): string {
+    if (!temperature) {
+      return '';
+    }
+    const number = (value: number) => this.language.number(value);
+    const { optimum, minimum, maximum } = temperature;
+    if (optimum !== undefined) {
+      return this.language.text('temperatureValue', { value: number(optimum) });
+    }
+    if (minimum !== undefined && maximum !== undefined) {
+      return this.language.text('temperatureValue', {
+        value: this.language.text('rangeTo', {
+          minimum: number(minimum),
+          maximum: number(maximum),
+        }),
+      });
+    }
+    if (minimum !== undefined) {
+      return this.language.text('temperatureAtLeast', { value: number(minimum) });
+    }
+    return maximum === undefined
+      ? ''
+      : this.language.text('temperatureUpTo', { value: number(maximum) });
+  }
+
+  /** "120 to 150", "4", or `''` when the source gives no figure. */
+  private rangeText({ minimum, maximum }: { minimum?: number; maximum?: number }): string {
+    const number = (value: number) => this.language.number(value);
+    if (minimum !== undefined && maximum !== undefined && minimum !== maximum) {
+      return this.language.text('rangeTo', { minimum: number(minimum), maximum: number(maximum) });
+    }
+    const one = minimum ?? maximum;
+    return one === undefined ? '' : number(one);
+  }
+
+  private day(date: LocalDate): string {
+    return dayText(date, dateLocale(this.language.language()), this.today());
   }
 
   protected shown(text: CatalogText): Shown {

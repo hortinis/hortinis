@@ -6,6 +6,7 @@ import { requireEnabledGarden, requireTarget, targetNames } from './activity-tar
 import { PlantingUnavailable } from './planting-persistence';
 import { type PlantingRecord } from './planting-record';
 import {
+  afterCheckDeleted,
   currentEpisode,
   dryChecks,
   episodeOf,
@@ -18,18 +19,26 @@ import {
 import {
   dismissalKey,
   type DismissalRecord,
+  sowingKeyParts,
   suggestionKey,
   type SuggestionRecord,
 } from './suggestion-record';
+import { sowingPlantings } from './suggestion-sowing';
 import { type Activity, type CheckKind } from '../../features/activity';
 import {
   type CheckInput,
   type Dismissal,
+  type EmergenceObservation,
   type EvidenceCopy,
-  type Suggestion,
+  type SowingPlanting,
+  type WateringSuggestion,
 } from '../../features/suggestion';
+import {
+  emergenceAskAgainDays,
+  harvestAskAgainDays,
+} from '../../features/suggestion/sowing-checks.rule';
 import { afterDry, closesOnMoist, unanswered } from '../../features/suggestion/suggestions.rule';
-import { type LocalDate } from '../../utils/local-date.rule';
+import { addDays, type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 
 /** The suggestion is missing or belongs to another garden. */
@@ -41,10 +50,24 @@ export class SuggestionAnswered extends Error {}
 /** A watering for a suggestion is dated before its latest Dry check. */
 export class WateringBeforeObservation extends Error {}
 
-/** A garden's suggestions and dismissals as Tasks needs them, before grouping by date. */
+/**
+ * A garden's watering suggestions and dismissals, and its plantings with their sowing check
+ * answers, as Tasks needs them before the catalog dates the sowing checks.
+ */
 export interface GardenSuggestionRecords {
-  suggestions: Suggestion[];
+  suggestions: WateringSuggestion[];
   dismissals: Dismissal[];
+  sowing: SowingPlanting[];
+}
+
+/**
+ * The sowing check answers given in Log work: the day they are given, from which Not yet
+ * counts, and the evidence copies saved with them.
+ */
+export interface SowingEvidence {
+  today: LocalDate;
+  emergence?: EvidenceCopy;
+  harvest?: EvidenceCopy;
 }
 
 function withoutResponse(record: SuggestionRecord): SuggestionRecord {
@@ -66,18 +89,25 @@ export class SuggestionPersistence {
   private readonly database = inject(HortinisDatabase);
 
   /**
-   * Records a check on a planting, with work from the same save when given, both on the
-   * check's date. A Dry check joins the active suggestion or opens a new episode; a Moist
-   * one closes an unanswered suggestion. A retry with the same check ID writes nothing.
-   * Returns the suggestion the check is counted in: the one a Dry check joined or opened, or
-   * the one a Moist check closed.
+   * Records the check answers on a planting, with work from the same save when given, all on
+   * the check's date, in one transaction. A Dry check joins the active suggestion or opens a
+   * new episode; a Moist one closes an unanswered suggestion. Sowing check answers are
+   * written as `answerEmergence` and `askAgain` do; Not yet asks again a fixed number of days
+   * after `evidence.today`, the day it is given. A retry writes nothing twice. Returns the suggestion the soil check
+   * is counted in: the one a Dry check joined or opened, or the one a Moist check closed.
    */
   async recordCheck(
     gardenId: HortinisUuid,
     checkId: HortinisUuid,
     input: CheckInput,
     work?: Activity,
+    evidence?: SowingEvidence,
   ): Promise<string | undefined> {
+    if (!evidence && (input.emergence || input.harvest)) {
+      throw new Error('Sowing check answers need the day they are given.');
+    }
+    // Without sowing answers, nothing counts from today.
+    const sowing = evidence ?? { today: input.date };
     const { garden, space, planting, task, activity, suggestion, dismissal } = this.database;
     const tables = [garden, space, planting, task, activity, suggestion, dismissal];
     return this.database.transaction('rw', tables, async () => {
@@ -85,17 +115,40 @@ export class SuggestionPersistence {
       if (retried && retried.gardenId !== gardenId) {
         throw new PlantingUnavailable('Planting unavailable.');
       }
-      if (retried) {
-        return retried.suggestionId;
-      }
       await requireEnabledGarden(this.database, gardenId);
-      const plantingRecord = await this.gardenPlanting(gardenId, input.plantingId);
+      await this.gardenPlanting(gardenId, input.plantingId);
       if (work && !(await activity.get(work.id))) {
         await requireTarget(this.database, gardenId, work.target);
         const workRecord = toActivityRecord(work);
         await activity.add(workRecord);
         await settleByWatering(this.database, workRecord);
       }
+      // A note goes on the work entry, else on the soil check, else on the emergence entry.
+      const note = work ? undefined : input.note;
+      if (input.emergence) {
+        const key = suggestionKey(gardenId, input.plantingId, 'emergence', 1);
+        const { answer, entryId } = input.emergence;
+        if (answer === 'not-yet') {
+          // Counted from the day the answer is given, so it never asks again on a past day.
+          const on = addDays(sowing.today, emergenceAskAgainDays);
+          await this.writeAskAgain(key, on, sowing.emergence);
+        } else {
+          const entryNote = input.observation ? undefined : note;
+          await this.writeEmergence(key, entryId, answer, input.date, sowing.emergence, entryNote);
+        }
+      }
+      if (input.harvest === 'not-yet') {
+        const key = suggestionKey(gardenId, input.plantingId, 'harvest', 1);
+        const on = addDays(sowing.today, harvestAskAgainDays);
+        await this.writeAskAgain(key, on, sowing.harvest);
+      }
+      if (!input.observation) {
+        return undefined;
+      }
+      if (retried) {
+        return retried.suggestionId;
+      }
+      const plantingRecord = await this.gardenPlanting(gardenId, input.plantingId);
       const check: ActivityRecord = {
         id: checkId,
         gardenId,
@@ -105,8 +158,8 @@ export class SuggestionPersistence {
         plantingId: input.plantingId,
         date: input.date,
       };
-      if (input.note !== undefined && !work) {
-        check.note = input.note;
+      if (note !== undefined) {
+        check.note = note;
       }
       const current = await currentEpisode(this.database, input.plantingId, 'watering');
       if (input.observation === 'moist') {
@@ -142,6 +195,199 @@ export class SuggestionPersistence {
       }
       await activity.add(check);
       return check.suggestionId;
+    });
+  }
+
+  /**
+   * Came up or Nothing came up to a planting's emergence check: a history entry linked to the
+   * check, which it settles or closes with the evidence copy. Nothing came up also ends the
+   * harvest check. A retry with the same entry ID writes nothing.
+   */
+  async answerEmergence(
+    gardenId: HortinisUuid,
+    suggestionId: string,
+    entryId: HortinisUuid,
+    answer: EmergenceObservation,
+    date: LocalDate,
+    evidence: EvidenceCopy,
+  ): Promise<void> {
+    const { garden, planting, activity, suggestion } = this.database;
+    await this.database.transaction('rw', [garden, planting, activity, suggestion], async () => {
+      await this.sowingCheck(gardenId, suggestionId, 'emergence');
+      await this.writeEmergence(suggestionId, entryId, answer, date, evidence);
+    });
+  }
+
+  /**
+   * Not yet to a sowing check: asks again on `on`, with the evidence copy. A sowing check that
+   * was answered otherwise takes no Not yet.
+   */
+  async askAgain(
+    gardenId: HortinisUuid,
+    suggestionId: string,
+    on: LocalDate,
+    evidence: EvidenceCopy,
+  ): Promise<void> {
+    const { garden, planting, activity, suggestion } = this.database;
+    await this.database.transaction('rw', [garden, planting, activity, suggestion], async () => {
+      await this.sowingCheck(gardenId, suggestionId);
+      await this.writeAskAgain(suggestionId, on, evidence);
+    });
+  }
+
+  /** Undoes Not yet: the sowing check is asked again at once. */
+  async undoAskAgain(gardenId: HortinisUuid, suggestionId: string): Promise<void> {
+    const { garden, planting, suggestion } = this.database;
+    await this.database.transaction('rw', [garden, planting, suggestion], async () => {
+      await this.sowingCheck(gardenId, suggestionId);
+      const record = await suggestion.get(suggestionId);
+      if (record?.state === 'reminded') {
+        await suggestion.put({ ...withoutResponse(record), state: 'open' });
+      } else if (record && record.state !== 'open') {
+        throw new SuggestionAnswered('Suggestion answered.');
+      }
+    });
+  }
+
+  /** Undoes Came up or Nothing came up: deletes the entry and asks the check again. */
+  async undoEmergence(
+    gardenId: HortinisUuid,
+    suggestionId: string,
+    entryId: HortinisUuid,
+  ): Promise<void> {
+    const { garden, planting, task, activity, suggestion } = this.database;
+    const tables = [garden, planting, task, activity, suggestion];
+    await this.database.transaction('rw', tables, async () => {
+      await this.sowingCheck(gardenId, suggestionId, 'emergence');
+      const entry = await activity.get(entryId);
+      if (!entry) {
+        return;
+      }
+      if (entry.gardenId !== gardenId || entry.suggestionId !== suggestionId) {
+        throw new SuggestionAnswered('Suggestion answered.');
+      }
+      await activity.delete(entryId);
+      await afterCheckDeleted(this.database, entry);
+    });
+  }
+
+  /** A planting's sowing checks as the rules need them, from one of their IDs. */
+  async sowingPlanting(
+    gardenId: HortinisUuid,
+    suggestionId: string,
+  ): Promise<SowingPlanting | undefined> {
+    const parts = sowingKeyParts(suggestionId);
+    if (parts?.gardenId !== gardenId) {
+      return undefined;
+    }
+    return (await sowingPlantings(this.database, gardenId, parts.plantingId))[0];
+  }
+
+  /** A planting of the garden with what its sowing checks need. */
+  async sowingPlantingOf(
+    gardenId: HortinisUuid,
+    plantingId: HortinisUuid,
+  ): Promise<SowingPlanting | undefined> {
+    return (await sowingPlantings(this.database, gardenId, plantingId))[0];
+  }
+
+  /** Checks that a sowing check's ID names a planting of the garden; returns its record. */
+  private async sowingCheck(
+    gardenId: HortinisUuid,
+    suggestionId: string,
+    check?: 'emergence' | 'harvest',
+  ): Promise<SuggestionRecord | undefined> {
+    await requireEnabledGarden(this.database, gardenId);
+    const parts = sowingKeyParts(suggestionId);
+    if (!parts || parts.gardenId !== gardenId || (check && parts.check !== check)) {
+      throw new SuggestionUnavailable('Suggestion unavailable.');
+    }
+    await this.gardenPlanting(gardenId, parts.plantingId);
+    return this.database.suggestion.get(suggestionId);
+  }
+
+  /** Writes Came up or Nothing came up; the caller's transaction checked the planting. */
+  private async writeEmergence(
+    suggestionId: string,
+    entryId: HortinisUuid,
+    answer: EmergenceObservation,
+    date: LocalDate,
+    evidence: EvidenceCopy | undefined,
+    note?: string,
+  ): Promise<void> {
+    const { activity, suggestion } = this.database;
+    if (await activity.get(entryId)) {
+      return;
+    }
+    const parts = sowingKeyParts(suggestionId);
+    const record = await suggestion.get(suggestionId);
+    if (!parts || (record && record.state !== 'open' && record.state !== 'reminded')) {
+      throw new SuggestionAnswered('Suggestion answered.');
+    }
+    const entry: ActivityRecord = {
+      id: entryId,
+      gardenId: parts.gardenId,
+      kind: 'check',
+      check: 'emergence',
+      observation: answer,
+      plantingId: parts.plantingId,
+      date,
+      suggestionId,
+    };
+    if (note !== undefined) {
+      entry.note = note;
+    }
+    await activity.add(entry);
+    const base: SuggestionRecord = {
+      id: suggestionId,
+      gardenId: parts.gardenId,
+      plantingId: parts.plantingId,
+      check: 'emergence',
+      episode: 1,
+      state: 'open',
+      ...(evidence ? { evidence } : {}),
+    };
+    await suggestion.put(
+      answer === 'came-up'
+        ? { ...base, state: 'settled', settledBy: entryId }
+        : { ...base, state: 'closed', closedBy: 'nothing-came-up', answeredBy: entryId },
+    );
+  }
+
+  /** Writes Not yet to a sowing check; the caller's transaction checked the planting. */
+  private async writeAskAgain(
+    suggestionId: string,
+    on: LocalDate,
+    evidence: EvidenceCopy | undefined,
+  ): Promise<void> {
+    const parts = sowingKeyParts(suggestionId);
+    const record = await this.database.suggestion.get(suggestionId);
+    if (!parts || (record && record.state !== 'open' && record.state !== 'reminded')) {
+      throw new SuggestionAnswered('Suggestion answered.');
+    }
+    if (parts.check === 'harvest') {
+      // A harvest entry or Nothing came up already ended the harvest check.
+      const emergence = await this.database.suggestion.get(
+        suggestionKey(parts.gardenId, parts.plantingId, 'emergence', 1),
+      );
+      const harvested = await this.database.activity
+        .where('plantingId')
+        .equals(parts.plantingId)
+        .filter(({ kind }) => kind === 'harvest')
+        .count();
+      if (harvested || emergence?.state === 'closed') {
+        throw new SuggestionAnswered('Suggestion answered.');
+      }
+    }
+    await this.database.suggestion.put({
+      id: suggestionId,
+      gardenId: parts.gardenId,
+      plantingId: parts.plantingId,
+      check: parts.check,
+      episode: 1,
+      state: 'reminded',
+      remindOn: on,
+      ...(evidence ? { evidence } : {}),
     });
   }
 
@@ -336,13 +582,19 @@ export class SuggestionPersistence {
     });
   }
 
-  /** A garden's open and reminded suggestions and its dismissals, targets named. */
+  /**
+   * A garden's open and reminded watering suggestions and its dismissals, targets named, and
+   * its plantings with their sowing check answers.
+   */
   async listGarden(gardenId: HortinisUuid): Promise<GardenSuggestionRecords> {
-    const [records, dismissals, checks, names] = await Promise.all([
+    const names = await targetNames(this.database, gardenId);
+    const [records, dismissals, checks, sowing] = await Promise.all([
       this.database.suggestion
         .where('gardenId')
         .equals(gardenId)
-        .filter(({ state }) => state === 'open' || state === 'reminded')
+        .filter(
+          ({ check, state }) => check === 'watering' && (state === 'open' || state === 'reminded'),
+        )
         .toArray(),
       this.database.dismissal.where('gardenId').equals(gardenId).toArray(),
       this.database.activity
@@ -350,7 +602,7 @@ export class SuggestionPersistence {
         .equals(gardenId)
         .filter(({ kind, observation }) => kind === 'check' && observation === 'dry')
         .toArray(),
-      targetNames(this.database, gardenId),
+      sowingPlantings(this.database, gardenId, undefined, names),
     ]);
     const plantings = new Map(names.plantings.map((record) => [record.id, record]));
     const suggestions = records.flatMap((record) => {
@@ -367,13 +619,17 @@ export class SuggestionPersistence {
         const planting = plantings.get(record.plantingId);
         return planting ? [toDismissal(record, names.plantingDetails(planting))] : [];
       }),
+      sowing,
     };
   }
 
-  /** One suggestion of the garden in any state, or `undefined` once it is gone. */
-  async get(gardenId: HortinisUuid, suggestionId: string): Promise<Suggestion | undefined> {
+  /**
+   * One watering suggestion of the garden in any state, or `undefined` once it is gone. A
+   * sowing check is read with `sowingPlanting`.
+   */
+  async get(gardenId: HortinisUuid, suggestionId: string): Promise<WateringSuggestion | undefined> {
     const record = await this.database.suggestion.get(suggestionId);
-    if (record?.gardenId !== gardenId) {
+    if (record?.gardenId !== gardenId || record.check !== 'watering') {
       return undefined;
     }
     const [checks, names] = await Promise.all([
@@ -392,7 +648,10 @@ export class SuggestionPersistence {
   }
 
   /** The suggestion a task of the garden was made from, with its evidence copy. */
-  async forTask(gardenId: HortinisUuid, taskId: HortinisUuid): Promise<Suggestion | undefined> {
+  async forTask(
+    gardenId: HortinisUuid,
+    taskId: HortinisUuid,
+  ): Promise<WateringSuggestion | undefined> {
     const record = await this.database.task.get(taskId);
     return record?.gardenId === gardenId && record.suggestionId
       ? this.get(gardenId, record.suggestionId)
@@ -413,7 +672,11 @@ export class SuggestionPersistence {
         await requireEnabledGarden(this.database, gardenId);
         const record = await this.gardenSuggestion(gardenId, suggestionId);
         await this.gardenPlanting(gardenId, record.plantingId);
-        if (!unanswered(await episodeOf(this.database, record))) {
+        const waiting =
+          record.check === 'watering'
+            ? unanswered(await episodeOf(this.database, record))
+            : record.state === 'open' || record.state === 'reminded';
+        if (!waiting) {
           throw new SuggestionAnswered('Suggestion answered.');
         }
         await suggestion.put(change(record));
@@ -456,19 +719,19 @@ export class SuggestionPersistence {
 function toSuggestion(
   record: SuggestionRecord,
   dates: string[],
-  target: Suggestion['target'],
-): Suggestion | undefined {
+  target: WateringSuggestion['target'],
+): WateringSuggestion | undefined {
   const sorted = [...dates].sort();
   const first = sorted[0] ?? record.evidence?.observation.date;
   const latest = sorted.at(-1) ?? record.evidence?.observation.date;
   if (!first || !latest) {
     return undefined;
   }
-  const suggestion: Suggestion = {
+  const suggestion: WateringSuggestion = {
     id: record.id,
     gardenId: record.gardenId,
     plantingId: record.plantingId,
-    check: record.check,
+    check: 'watering',
     episode: record.episode,
     observedOn: latest as LocalDate,
     firstObservedOn: first as LocalDate,

@@ -26,8 +26,48 @@ import {
   suggestionTitle,
 } from './suggestion-responses';
 
+/** A response button: its label, look, optional icon and the consequence the wide layouts show. */
+interface ResponseItem {
+  response: SuggestionResponse;
+  label: MessageKey;
+  look: 'filled' | 'tonal' | 'text';
+  icon?: string;
+  hint?: MessageKey;
+}
+
+/** The responses of each check. A watering dismissal's hint names the planting. */
+const responsesOf: Record<Suggestion['check'], readonly ResponseItem[]> = {
+  watering: [
+    {
+      response: 'record',
+      label: 'recordWatering',
+      look: 'filled',
+      icon: 'water',
+      hint: 'recordWateringHint',
+    },
+    {
+      response: 'accept',
+      label: 'addToTasks',
+      look: 'tonal',
+      icon: 'plus',
+      hint: 'addToTasksHint',
+    },
+    { response: 'remind', label: 'remindLater', look: 'text', icon: 'bell', hint: 'remindHint' },
+    { response: 'dismiss', label: 'doesNotApply', look: 'text', icon: 'close' },
+  ],
+  emergence: [
+    { response: 'came-up', label: 'cameUp', look: 'filled', icon: 'sown' },
+    { response: 'not-yet', label: 'notYet', look: 'tonal' },
+    { response: 'nothing', label: 'nothingCameUp', look: 'text' },
+  ],
+  harvest: [
+    { response: 'harvest', label: 'yesRecordHarvest', look: 'filled', icon: 'harvest' },
+    { response: 'not-yet', label: 'notYet', look: 'tonal' },
+  ],
+};
+
 /**
- * A suggestion with its explanation and the four responses. `sheet` fills a dialog: full
+ * A suggestion with its explanation and its responses. `sheet` fills a dialog: full
  * screen on a phone with the two main responses in the footer, or two columns on a larger
  * screen. `panel` fits the Tasks side panel, its responses first.
  */
@@ -79,12 +119,18 @@ export class SuggestionView {
       : this.language.text('suggestion');
   });
 
-  /** The Dry check the suggestion rests on: its latest one. */
+  /** The Dry check a watering suggestion rests on: its latest one. */
   protected readonly observation = computed<Observation | undefined>(() => {
     const suggestion = this.suggestion();
-    return (
-      suggestion && { check: suggestion.check, observation: 'dry', date: suggestion.observedOn }
-    );
+    return suggestion?.check === 'watering'
+      ? { check: suggestion.check, observation: 'dry', date: suggestion.observedOn }
+      : undefined;
+  });
+
+  /** The sowing check shown, for its record and its date line. */
+  protected readonly sowing = computed(() => {
+    const suggestion = this.suggestion();
+    return suggestion && suggestion.check !== 'watering' ? suggestion : undefined;
   });
 
   protected readonly context = computed(() => {
@@ -115,18 +161,19 @@ export class SuggestionView {
       : '';
   });
 
-  /** The responses in the order the wide layouts show them, with their consequence. */
-  protected readonly responses: readonly {
-    response: SuggestionResponse;
-    label: MessageKey;
-    hint?: MessageKey;
-    icon: string;
-  }[] = [
-    { response: 'record', label: 'recordWatering', hint: 'recordWateringHint', icon: 'water' },
-    { response: 'accept', label: 'addToTasks', hint: 'addToTasksHint', icon: 'tasks' },
-    { response: 'remind', label: 'remindLater', hint: 'remindHint', icon: 'bell' },
-    { response: 'dismiss', label: 'doesNotApply', icon: 'close' },
-  ];
+  /**
+   * The responses of the suggestion's check, in the order the wide layouts show them, with
+   * their look, icon and consequence. The filled and tonal ones are the main responses.
+   */
+  protected readonly responses = computed(
+    () => responsesOf[this.suggestion()?.check ?? 'watering'],
+  );
+  protected readonly mainResponses = computed(() =>
+    this.responses().filter(({ look }) => look !== 'text'),
+  );
+  protected readonly otherResponses = computed(() =>
+    this.responses().filter(({ look }) => look === 'text'),
+  );
 
   /** Moves focus to the title, when the view replaces another step. */
   focusTitle(): void {
@@ -147,7 +194,10 @@ export class SuggestionView {
     return this.language.text(label);
   }
 
-  protected hint(hint: MessageKey | undefined): string {
-    return hint ? this.language.text(hint) : this.dismissHint();
+  protected hint(item: ResponseItem): string {
+    if (item.hint) {
+      return this.language.text(item.hint);
+    }
+    return item.response === 'dismiss' ? this.dismissHint() : '';
   }
 }

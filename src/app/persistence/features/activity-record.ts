@@ -1,4 +1,8 @@
-import { type CheckKind, type SoilObservation } from '../../features/activity';
+import {
+  type CheckKind,
+  type EmergenceObservation,
+  type SoilObservation,
+} from '../../features/activity';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 
 /**
@@ -21,9 +25,12 @@ export interface ActivityRecord {
   /** Task-done, and watering recorded by marking a suggested task done. */
   taskId?: HortinisUuid;
   taskTitle?: string;
-  /** Check only, always on a planting. */
+  /** Check only, always on a planting: the soil near the roots, or whether it came up. */
   check?: CheckKind;
-  observation?: SoilObservation;
-  /** A Dry check counted in a suggestion, or a watering made from one or from its task. */
+  observation?: SoilObservation | EmergenceObservation;
+  /**
+   * A Dry check counted in a suggestion, a watering made from one or from its task, or the
+   * Came up or Nothing came up entry that answered an emergence check.
+   */
   suggestionId?: string;
 }

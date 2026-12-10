@@ -1,16 +1,24 @@
 @let suggestion = flow.suggestion();
-@if (suggestion && flow.step() === 'record') {
+@if (suggestion && suggestion.check === 'watering' && flow.step() === 'record') {
   <hortinis-record-watering
     [suggestion]="suggestion"
     [save]="saveWatering"
     [alert]="flow.alert()"
     (back)="showView()" />
-} @else if (suggestion && flow.step() === 'remind') {
+} @else if (suggestion && (flow.step() === 'remind' || flow.step() === 'ask-again')) {
   <hortinis-remind-date
     [suggestion]="suggestion"
-    [save]="saveReminder"
+    [save]="flow.step() === 'ask-again' ? saveAskAgain : saveReminder"
+    [mode]="flow.step() === 'ask-again' ? 'ask-again' : 'remind'"
     [alert]="flow.alert()"
     [layout]="data.changeDate ? 'small' : 'sheet'"
+    (back)="showView()" />
+} @else if (suggestion && suggestion.check !== 'watering' && flow.step() === 'came-up') {
+  <hortinis-came-up
+    [suggestion]="suggestion"
+    [save]="saveCameUp"
+    [next]="nextHarvest"
+    [alert]="flow.alert()"
     (back)="showView()" />
 } @else if (suggestion || flow.gone() || flow.failedRead()) {
   <hortinis-suggestion-view

@@ -11,9 +11,15 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { Device } from '../../utils/device';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
+import { CameUp, type NextHarvest, type SaveCameUp } from './came-up';
 import { RecordWatering, type SaveWatering } from './record-watering';
 import { RemindDate, type SaveReminder } from './remind-date';
-import { type SuggestionResponse, SuggestionResponses } from './suggestion-responses';
+import {
+  stepOf,
+  type SuggestionResponse,
+  SuggestionResponses,
+  type SuggestionStep,
+} from './suggestion-responses';
 import { SuggestionView } from './suggestion-view';
 
 export interface SuggestionDialogData {
@@ -36,11 +42,12 @@ const stepWidth = '600px';
 
 /**
  * A suggestion in its own dialog: from Tasks on a phone, from the walk's suggestion mark on a
- * larger screen, and Change reminder date. Record watering and Remind me later are steps in
- * the same dialog.
+ * larger screen, and Change reminder date. Record watering, Remind me later, Came up and Ask
+ * again later are steps in the same dialog. Yes to a harvest check closes with `harvest`, so
+ * the page opens Log work with Harvest selected.
  */
 @Component({
-  imports: [RecordWatering, RemindDate, SuggestionView],
+  imports: [CameUp, RecordWatering, RemindDate, SuggestionView],
   providers: [SuggestionResponses],
   selector: 'hortinis-suggestion-dialog',
   templateUrl: './suggestion-dialog.html',
@@ -57,6 +64,7 @@ export class SuggestionDialog {
   private readonly view = viewChild(SuggestionView);
   private readonly recordStep = viewChild(RecordWatering);
   private readonly remindStep = viewChild(RemindDate);
+  private readonly cameUpStep = viewChild(CameUp);
 
   protected readonly saveWatering: SaveWatering = async (input) => {
     const result = await this.flow.recordWatering(input);
@@ -73,6 +81,24 @@ export class SuggestionDialog {
     }
     return result;
   };
+
+  protected readonly saveAskAgain: SaveReminder = async (on: LocalDate) => {
+    const result = await this.flow.askAgain(on);
+    if (result?.ok) {
+      this.dialog.close('not-yet');
+    }
+    return result;
+  };
+
+  protected readonly saveCameUp: SaveCameUp = async (date: LocalDate) => {
+    const result = await this.flow.cameUp(date);
+    if (result?.ok) {
+      this.dialog.close('came-up');
+    }
+    return result;
+  };
+
+  protected readonly nextHarvest: NextHarvest = (cameUpOn) => this.flow.nextHarvest(cameUpOn);
 
   constructor() {
     this.flow.open(this.data.gardenId, this.data.suggestionId);
@@ -99,11 +125,23 @@ export class SuggestionDialog {
   }
 
   protected async respond(response: SuggestionResponse): Promise<void> {
-    if (response === 'record' || response === 'remind') {
-      this.showStep(response);
+    const step = stepOf(response, this.flow.suggestion()?.check);
+    if (step) {
+      this.showStep(step);
       return;
     }
-    const result = await (response === 'accept' ? this.flow.accept() : this.flow.dismiss());
+    if (response === 'harvest') {
+      // The page that opened the suggestion opens Log work with Harvest selected.
+      this.dialog.close('harvest');
+      return;
+    }
+    const result = await (response === 'accept'
+      ? this.flow.accept()
+      : response === 'dismiss'
+        ? this.flow.dismiss()
+        : response === 'nothing'
+          ? this.flow.nothingCameUp()
+          : this.flow.askAgain());
     if (result?.ok) {
       this.dialog.close(response);
     }
@@ -128,11 +166,17 @@ export class SuggestionDialog {
     afterNextRender(() => this.view()?.focusTitle(), { injector: this.injector });
   }
 
-  private showStep(step: 'record' | 'remind'): void {
+  private showStep(step: Exclude<SuggestionStep, 'view'>): void {
     this.flow.step.set(step);
     this.resize(stepWidth);
     afterNextRender(
-      () => (step === 'record' ? this.recordStep() : this.remindStep())?.focusTitle(),
+      () =>
+        (step === 'record'
+          ? this.recordStep()
+          : step === 'came-up'
+            ? this.cameUpStep()
+            : this.remindStep()
+        )?.focusTitle(),
       { injector: this.injector },
     );
   }

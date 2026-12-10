@@ -76,7 +76,7 @@
                             [attr.aria-current]="chosen ? 'true' : null"
                             (click)="openSuggestion(suggestion)">
                             <span class="suggestion__icon">
-                              <mat-icon svgIcon="hortinis:water" />
+                              <mat-icon [svgIcon]="'hortinis:' + suggestionIcon(suggestion)" />
                             </span>
                             <span class="task__text">
                               <span class="task__title">{{ suggestionTitle(suggestion) }}</span>
@@ -183,18 +183,29 @@
             tabindex="-1"
             [attr.aria-label]="language.text('suggestion')"
             (keydown.escape)="panelEscape($event)">
-            @if (suggestion && flow.step() === 'record') {
+            @if (suggestion && suggestion.check === 'watering' && flow.step() === 'record') {
               <hortinis-record-watering
                 layout="panel"
                 [suggestion]="suggestion"
                 [save]="saveWatering"
                 [alert]="flow.alert()"
                 (back)="showSuggestionView()" />
-            } @else if (suggestion && flow.step() === 'remind') {
+            } @else if (suggestion && (flow.step() === 'remind' || flow.step() === 'ask-again')) {
               <hortinis-remind-date
                 layout="panel"
                 [suggestion]="suggestion"
-                [save]="saveReminder"
+                [save]="flow.step() === 'ask-again' ? saveAskAgain : saveReminder"
+                [mode]="flow.step() === 'ask-again' ? 'ask-again' : 'remind'"
+                [alert]="flow.alert()"
+                (back)="showSuggestionView()" />
+            } @else if (
+              suggestion && suggestion.check !== 'watering' && flow.step() === 'came-up'
+            ) {
+              <hortinis-came-up
+                layout="panel"
+                [suggestion]="suggestion"
+                [save]="saveCameUp"
+                [next]="nextHarvest"
                 [alert]="flow.alert()"
                 (back)="showSuggestionView()" />
             } @else if (!suggestion && !flow.gone() && !flow.failedRead()) {

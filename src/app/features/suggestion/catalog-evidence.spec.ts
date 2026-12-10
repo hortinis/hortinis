@@ -73,6 +73,7 @@ describe('CatalogEvidenceService', () => {
             subjectId: 'check_cultivar',
             subjectNames: { en: 'Check cultivar', fr: 'Check cultivar' },
             factId: 'check_cultivar_watering',
+            predicate: 'watering_guidance',
             steps: [
               {
                 role: 'irrigation',
@@ -98,6 +99,7 @@ describe('CatalogEvidenceService', () => {
             subjectId: 'check_crop',
             subjectNames: { en: 'Check crop', fr: 'Culture de contrôle' },
             factId: 'check_crop_watering',
+            predicate: 'watering_guidance',
             steps: [
               {
                 role: 'irrigation',
@@ -157,6 +159,51 @@ describe('CatalogEvidenceService', () => {
 
       planting.set({ crop: { source: 'own', name: 'Basil' } });
       await settled(() => evidence.value()?.status === 'own-crop');
+    });
+
+    it('reads every germination and time-to-harvest fact of the snapshot once', async () => {
+      const snapshot = await service.snapshot();
+      const timings = snapshot && (await service.sowingTimings(snapshot));
+
+      expect(timings?.release).toBe('1.0.0');
+      expect(timings?.broader.get('check_growing_type')).toBe('check_crop');
+      expect(
+        [...(timings?.items ?? [])].map(([subject, items]) => [
+          subject,
+          items.map(({ factId }) => factId),
+        ]),
+      ).toEqual(
+        expect.arrayContaining([
+          ['check_crop', ['check_crop_germination', 'check_crop_harvest']],
+          ['check_cultivar', ['check_cultivar_harvest']],
+          ['transplant_crop', ['transplant_crop_first_harvest']],
+        ]),
+      );
+      const crop = timings?.items.get('check_crop') ?? [];
+      expect(crop[0]).toMatchObject({
+        predicate: 'germination_profile',
+        subjectNames: { en: 'Check crop', fr: 'Culture de contrôle' },
+        germination: { minimum: 3, maximum: 4, temperature: { optimum: 26 } },
+        source: { label: 'Fixture plant database' },
+        reviewStatus: 'accepted',
+      });
+      expect(crop[1]?.harvestTimes).toEqual([
+        { start: 'germination', unit: 'wk', minimum: 4 },
+        { start: 'sowing', unit: 'wk', minimum: 3, condition: 'Early sowings' },
+        { start: 'planting-sets', unit: 'wk', minimum: 10 },
+        { start: 'sowing', unit: 'mo', minimum: 2, maximum: 3 },
+        { start: 'flowering', unit: 'wk', minimum: 2 },
+      ]);
+      expect(timings?.items.get('transplant_crop')?.[0]?.harvestTimes).toEqual([
+        { start: 'after_transplant', unit: 'd', minimum: 65, maximum: 90 },
+      ]);
+    });
+
+    it('reads no timings from a snapshot that is no longer active', async () => {
+      const snapshot = await service.snapshot();
+      await install(previewFixture({ version: '2.0.0' }));
+
+      await expect(service.sowingTimings(snapshot!)).resolves.toBeUndefined();
     });
 
     it('keeps the evidence shown when the same planting is emitted again', async () => {

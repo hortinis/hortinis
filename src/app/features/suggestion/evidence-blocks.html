@@ -1,16 +1,31 @@
-<div class="ev ev--observation">
-  <p class="ev__head">
-    <mat-icon svgIcon="hortinis:eye" />
-    {{ language.text('yourObservation') }}
-  </p>
-  <p class="ev__say">
-    {{ language.text('checkSummary', { answer: language.text(observation().observation) }) }}
-  </p>
-  <p class="ev__meta">{{ observationMeta() }}</p>
-  @if (latestOf(); as latest) {
-    <p class="ev__meta">{{ latest }}</p>
-  }
-</div>
+@if (observation(); as observation) {
+  <div class="ev ev--observation">
+    <p class="ev__head">
+      <mat-icon svgIcon="hortinis:eye" />
+      {{ language.text('yourObservation') }}
+    </p>
+    <p class="ev__say">
+      {{
+        language.text('checkSummary', {
+          answer: language.text(observation.observation === 'moist' ? 'moist' : 'dry'),
+        })
+      }}
+    </p>
+    <p class="ev__meta">{{ observationMeta() }}</p>
+    @if (latestOf(); as latest) {
+      <p class="ev__meta">{{ latest }}</p>
+    }
+  </div>
+} @else if (recordText(); as record) {
+  <div class="ev ev--observation">
+    <p class="ev__head">
+      <mat-icon svgIcon="hortinis:sown" />
+      {{ language.text('yourRecord') }}
+    </p>
+    <p class="ev__say">{{ record.title }}</p>
+    <p class="ev__meta">{{ record.meta }}</p>
+  </div>
+}
 
 @if (failed()) {
   <div class="ev ev--none ev--error" role="alert">
@@ -55,6 +70,30 @@
             <dt>{{ language.text('appliesToLabel') }}</dt>
             <dd [attr.lang]="applicability.language">{{ applicability.text }}</dd>
           </div>
+        </dl>
+      }
+      @if (valueText(item); as value) {
+        <p class="ev__say">{{ value }}</p>
+      }
+      @if (item.guidance) {
+        @let guidance = shown(item.guidance);
+        <p class="ev__say" [attr.lang]="guidance.language">{{ quoted(guidance.text) }}</p>
+      }
+      @if (dueLine(item); as due) {
+        <p class="ev__due">
+          <mat-icon svgIcon="hortinis:calendar" />
+          <span>{{ due }}</span>
+        </p>
+      }
+      @let conditionList = conditions(item);
+      @if (conditionList.length) {
+        <dl class="quals">
+          @for (condition of conditionList; track $index) {
+            <div>
+              <dt>{{ language.text('whenLabel') }}</dt>
+              <dd [attr.lang]="condition.language">{{ condition.text }}</dd>
+            </div>
+          }
         </dl>
       }
       @for (step of item.steps; track $index) {
