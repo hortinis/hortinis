@@ -207,6 +207,9 @@
       <mat-form-field class="field" subscriptSizing="dynamic">
         <mat-label>{{ language.text('note') }}</mat-label>
         <textarea matInput rows="2" [formField]="work.note"></textarea>
+        @if (work.note().touched() && work.note().invalid()) {
+          <mat-error>{{ language.text('noteWithoutEntry') }}</mat-error>
+        }
       </mat-form-field>
     </mat-dialog-content>
     <mat-dialog-actions class="sheet__foot">

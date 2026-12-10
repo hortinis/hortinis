@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { ApplicationRef, signal } from '@angular/core';
+import { ApplicationRef, effect, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { previewFixture } from '../../../../test/catalog-preview-fixture';
 import { GardenPersistence } from '../../persistence/features/garden-persistence';
@@ -15,6 +15,7 @@ import { ActivityService } from '../activity/activity-service';
 import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
 import { type Planting } from '../planting';
 import { type Suggestion } from '../suggestion';
+import { CatalogEvidenceService } from './catalog-evidence';
 import { SuggestionService } from './suggestion-service';
 
 const today = '2026-06-16' as LocalDate;
@@ -408,14 +409,33 @@ describe('SuggestionService', () => {
       await settled(() => sowing(lists.value()?.open)?.join() === emergenceId);
     });
 
-    it('refuses a Came up in Log work dated before sowing', async () => {
+    it.each(['came-up', 'nothing'] as const)(
+      'refuses %s in Log work dated before sowing',
+      async (answer) => {
+        await expect(
+          service.recordCheck(gardenId, generateUuidV7(), {
+            plantingId: carrot.id,
+            emergence: { answer, entryId: generateUuidV7() },
+            date: '2026-05-01' as LocalDate,
+          }),
+        ).resolves.toEqual({ ok: false, failure: 'date-before-sowing' });
+      },
+    );
+
+    it('asks again after Not yet in Log work counted from today, whatever its date', async () => {
+      // Dated before sowing is fine for Not yet: it writes no dated entry.
       await expect(
         service.recordCheck(gardenId, generateUuidV7(), {
           plantingId: carrot.id,
-          emergence: { answer: 'came-up', entryId: generateUuidV7() },
+          emergence: { answer: 'not-yet', entryId: generateUuidV7() },
           date: '2026-05-01' as LocalDate,
         }),
-      ).resolves.toEqual({ ok: false, failure: 'date-before-sowing' });
+      ).resolves.toEqual({ ok: true, value: undefined });
+
+      await expect(service.get(gardenId, emergenceId)).resolves.toMatchObject({
+        state: { kind: 'reminded', on: '2026-06-19' },
+        evidence: { observation: { observation: 'not-yet' } },
+      });
     });
 
     it('re-dates the checks when the planting changes, keeping the answers', async () => {
@@ -442,6 +462,34 @@ describe('SuggestionService', () => {
         date: '2026-06-13' as LocalDate,
       });
       await expect(service.get(gardenId, emergenceId)).resolves.toBeUndefined();
+    });
+
+    it('reads the timings once per snapshot ID, not on every catalog state write', async () => {
+      const read = vi.spyOn(TestBed.inject(CatalogEvidenceService), 'sowingTimings');
+      const lists = TestBed.runInInjectionContext(() => service.gardenSuggestions(() => gardenId));
+      const statuses: string[] = [];
+      TestBed.runInInjectionContext(() => effect(() => statuses.push(lists.status())));
+      await settled(() => sowing(lists.value()?.open)?.length === 1);
+      const reads = read.mock.calls.length;
+      statuses.length = 0;
+
+      // The same active snapshot written again, as an import or a restore can do.
+      const state = await database.catalogState.toArray();
+      await database.catalogState.bulkPut(state);
+      for (let wait = 0; wait < 10; wait++) {
+        await TestBed.inject(ApplicationRef).whenStable();
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+
+      expect(statuses.every((status) => status === 'resolved')).toBe(true);
+      expect(read.mock.calls.length).toBe(reads);
+      expect(sowing(lists.value()?.open)).toEqual([emergenceId]);
+
+      // Another snapshot is read again; it has no sowing facts, so the checks go.
+      await install(previewFixture({ version: '2.0.0' }));
+      await settled(() => sowing(lists.value()?.open)?.length === 0);
+      expect(read.mock.calls.length).toBe(reads + 1);
+      expect(read.mock.calls.at(-1)?.[0]).toMatchObject({ release: '2.0.0' });
     });
 
     it('names no sowing check for a crop named by the gardener', async () => {

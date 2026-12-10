@@ -283,11 +283,11 @@ export interface CheckInput {
   observation?: SoilObservation;
   /**
    * "Has … come up?": Came up and Nothing came up are history entries with this ID, Not yet a
-   * reminder.
+   * reminder. Not yet asks again a fixed number of days after the day it is answered.
    */
   emergence?: { answer: EmergenceObservation | 'not-yet'; entryId: HortinisUuid };
-  /** "Ready to harvest?" Not yet: asks again on this day. */
-  harvestAgainOn?: LocalDate;
+  /** "Ready to harvest?" Not yet: asks again a fixed number of days after today. */
+  harvest?: 'not-yet';
   date: LocalDate;
   /** Goes on the work entry when there is one, else on the check entry. */
   note?: string;

@@ -525,6 +525,8 @@ export const english = {
   cameUpDue: 'Came up {start} · due since {date}',
   reminderDue: 'Reminder · due since {date}',
   dateBeforeSowing: 'Choose a day on or after sowing ({date}).',
+  noteWithoutEntry:
+    'Not yet adds no history entry to keep this note. Choose an activity or a check, or clear the note.',
 };
 
 export type MessageKey = keyof typeof english;

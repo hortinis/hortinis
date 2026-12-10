@@ -33,7 +33,10 @@ import {
   type SowingPlanting,
   type WateringSuggestion,
 } from '../../features/suggestion';
-import { emergenceAskAgainDays } from '../../features/suggestion/sowing-checks.rule';
+import {
+  emergenceAskAgainDays,
+  harvestAskAgainDays,
+} from '../../features/suggestion/sowing-checks.rule';
 import { afterDry, closesOnMoist, unanswered } from '../../features/suggestion/suggestions.rule';
 import { addDays, type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
@@ -57,8 +60,12 @@ export interface GardenSuggestionRecords {
   sowing: SowingPlanting[];
 }
 
-/** The evidence copies saved with sowing check answers given in Log work. */
+/**
+ * The sowing check answers given in Log work: the day they are given, from which Not yet
+ * counts, and the evidence copies saved with them.
+ */
 export interface SowingEvidence {
+  today: LocalDate;
   emergence?: EvidenceCopy;
   harvest?: EvidenceCopy;
 }
@@ -85,17 +92,22 @@ export class SuggestionPersistence {
    * Records the check answers on a planting, with work from the same save when given, all on
    * the check's date, in one transaction. A Dry check joins the active suggestion or opens a
    * new episode; a Moist one closes an unanswered suggestion. Sowing check answers are
-   * written as `answerEmergence` and `askAgain` do. A retry writes nothing twice. Returns the
-   * suggestion the soil check is counted in: the one a Dry check joined or opened, or the one
-   * a Moist check closed.
+   * written as `answerEmergence` and `askAgain` do; Not yet asks again a fixed number of days
+   * after `evidence.today`, the day it is given. A retry writes nothing twice. Returns the suggestion the soil check
+   * is counted in: the one a Dry check joined or opened, or the one a Moist check closed.
    */
   async recordCheck(
     gardenId: HortinisUuid,
     checkId: HortinisUuid,
     input: CheckInput,
     work?: Activity,
-    evidence: SowingEvidence = {},
+    evidence?: SowingEvidence,
   ): Promise<string | undefined> {
+    if (!evidence && (input.emergence || input.harvest)) {
+      throw new Error('Sowing check answers need the day they are given.');
+    }
+    // Without sowing answers, nothing counts from today.
+    const sowing = evidence ?? { today: input.date };
     const { garden, space, planting, task, activity, suggestion, dismissal } = this.database;
     const tables = [garden, space, planting, task, activity, suggestion, dismissal];
     return this.database.transaction('rw', tables, async () => {
@@ -117,23 +129,18 @@ export class SuggestionPersistence {
         const key = suggestionKey(gardenId, input.plantingId, 'emergence', 1);
         const { answer, entryId } = input.emergence;
         if (answer === 'not-yet') {
-          const on = addDays(input.date, emergenceAskAgainDays);
-          await this.writeAskAgain(key, on, evidence.emergence);
+          // Counted from the day the answer is given, so it never asks again on a past day.
+          const on = addDays(sowing.today, emergenceAskAgainDays);
+          await this.writeAskAgain(key, on, sowing.emergence);
         } else {
           const entryNote = input.observation ? undefined : note;
-          await this.writeEmergence(
-            key,
-            entryId,
-            answer,
-            input.date,
-            evidence.emergence,
-            entryNote,
-          );
+          await this.writeEmergence(key, entryId, answer, input.date, sowing.emergence, entryNote);
         }
       }
-      if (input.harvestAgainOn) {
+      if (input.harvest === 'not-yet') {
         const key = suggestionKey(gardenId, input.plantingId, 'harvest', 1);
-        await this.writeAskAgain(key, input.harvestAgainOn, evidence.harvest);
+        const on = addDays(sowing.today, harvestAskAgainDays);
+        await this.writeAskAgain(key, on, sowing.harvest);
       }
       if (!input.observation) {
         return undefined;

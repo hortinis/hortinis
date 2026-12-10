@@ -544,4 +544,6 @@ export const french: Record<MessageKey, string> = {
   cameUpDue: 'Levée le {start} · prévu depuis le {date}',
   reminderDue: 'Rappel · prévu depuis le {date}',
   dateBeforeSowing: 'Choisissez un jour à partir du semis ({date}).',
+  noteWithoutEntry:
+    '« Pas encore » n’ajoute aucune entrée à l’historique pour garder cette note. Choisissez une activité ou une observation, ou effacez la note.',
 };

@@ -115,9 +115,20 @@ export class SuggestionService {
 
   /** The active snapshot, live; `null` with no catalog. */
   private readonly snapshot = liveResource({ query: () => this.evidence.snapshot() });
-  /** The sowing timings of the active snapshot, read once per snapshot (ADR-0024). */
+  /**
+   * The active snapshot, `null` with no catalog, `undefined` until read. Equal by ID: a write
+   * to the catalog state that keeps the same snapshot emits a new object but changes nothing.
+   */
+  private readonly activeSnapshot = computed(
+    () => (this.snapshot.hasValue() ? this.snapshot.value() : undefined),
+    { equal: (a, b) => a === b || (!!a && !!b && a.id === b.id) },
+  );
+  /** The sowing timings of the active snapshot, read once per snapshot ID (ADR-0024). */
   private readonly timings = resource({
-    params: ({ chain }) => ({ snapshot: chain(this.snapshot) }),
+    params: () => {
+      const snapshot = this.activeSnapshot();
+      return snapshot === undefined ? undefined : { snapshot };
+    },
     loader: async ({ params: { snapshot } }) =>
       snapshot ? ((await this.evidence.sowingTimings(snapshot)) ?? undefined) : null,
   });
@@ -285,20 +296,19 @@ export class SuggestionService {
     } else if (note) {
       check.note = note;
     }
-    const sowing: SowingEvidence = {};
-    if (input.emergence || input.harvestAgainOn) {
+    const sowing: SowingEvidence = { today: this.clock.today() };
+    if (input.emergence || input.harvest) {
       const read = await this.sowingChecks(gardenId, input.plantingId);
       if (!read) {
         return { ok: false, failure: 'planting-unavailable' };
       }
-      if (input.emergence?.answer === 'came-up' && input.date < read.planting.date) {
+      // Came up and Nothing came up are history entries dated in Log work; Not yet is not.
+      const dated = input.emergence && input.emergence.answer !== 'not-yet';
+      if (dated && input.date < read.planting.date) {
         return { ok: false, failure: 'date-before-sowing' };
       }
       for (const suggestion of read.suggestions) {
-        const answer =
-          suggestion.check === 'emergence'
-            ? input.emergence?.answer
-            : input.harvestAgainOn && 'not-yet';
+        const answer = suggestion.check === 'emergence' ? input.emergence?.answer : input.harvest;
         if (answer) {
           sowing[suggestion.check] = this.sowingCopy(suggestion, read.timings, answer, input.date);
         }

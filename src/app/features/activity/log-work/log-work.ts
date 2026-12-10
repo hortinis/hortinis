@@ -250,6 +250,13 @@ export class LogWork {
           ? undefined
           : { kind: 'activity-required' },
       );
+      // Not yet writes only a reminder: a note needs an activity, a soil check or an emergence
+      // entry to be kept with, so Save refuses rather than drop it.
+      validate(work.note, ({ value, valueOf }) =>
+        value().trim() && this.onlyNotYet() && !valueOf(work.activity) && !valueOf(work.check)
+          ? { kind: 'note-without-entry' }
+          : undefined,
+      );
       hidden(work.otherName, { when: ({ valueOf }) => valueOf(work.activity) !== 'other' });
       validate(work.otherName, ({ value }) =>
         value().trim() ? undefined : { kind: 'other-name-blank' },
@@ -451,6 +458,13 @@ export class LogWork {
     };
   });
 
+  /** Not yet is the only sowing check answer: it writes no history entry. */
+  private onlyNotYet(): boolean {
+    const { emergence, harvest } = this.answers();
+    const notYet = emergence?.answer === 'not-yet' || harvest === 'not-yet';
+    return notYet && (!emergence || emergence.answer === 'not-yet');
+  }
+
   /** "Due since 14 June" for a sowing check question. */
   protected dueSince(suggestion: SowingSuggestion): string {
     return this.language.text('dueSince', {
@@ -472,8 +486,9 @@ export class LogWork {
       : '';
   });
 
+  /** Not yet asks again a fixed number of days after today, the day the answer is given. */
   private asksAgain(days: number): string {
-    const on = addDays(this.model().date, days);
+    const on = addDays(this.today(), days);
     const locale = dateLocale(this.language.language());
     return this.language.text('asksAgainOn', {
       date: dayText(on, locale, this.today(), false, 'long'),
@@ -802,7 +817,7 @@ export class LogWork {
       date: work.date,
       ...(work.check ? { observation: work.check } : {}),
       ...(emergence ? { emergence } : {}),
-      ...(harvest === 'not-yet' ? { harvestAgainOn: addDays(work.date, harvestAskAgainDays) } : {}),
+      ...(harvest === 'not-yet' ? { harvest } : {}),
       ...(note ? { note } : {}),
     };
   }

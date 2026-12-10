@@ -248,8 +248,10 @@ describe('LogWork', () => {
       ).resolves.toMatchObject({ state: { kind: 'settled' } });
     });
 
-    it('notes when Not yet asks again', async () => {
+    it('asks again after Not yet counted from today, even for an earlier day', async () => {
       await openCarrot();
+      // Yesterday's work: Not yet still counts from today, the day the answer is given.
+      await click(button('Yesterday'));
       await choose('Not yet', 'emergence-label');
       expect(text(pane().querySelector('.check__note'))).toBe('Asks again on Friday 19 June.');
 
@@ -261,6 +263,38 @@ describe('LogWork', () => {
       await click(submit());
       await expect(closed).resolves.toBe(true);
       expect(await activities()).toEqual([]);
+      const service = TestBed.inject(SuggestionService);
+      await expect(
+        service.get(garden.id, `${garden.id}:${carrot.id}:emergence:1`),
+      ).resolves.toMatchObject({ state: { kind: 'reminded', on: '2026-06-19' } });
+      await expect(
+        service.get(garden.id, `${garden.id}:${carrot.id}:harvest:1`),
+      ).resolves.toMatchObject({ state: { kind: 'reminded', on: '2026-06-23' } });
+    });
+
+    it('refuses a note that only Not yet would carry, and keeps it with a check', async () => {
+      await openCarrot();
+      await choose('Not yet', 'emergence-label');
+      await type('Note (optional)', 'Rows still bare');
+      await click(submit());
+
+      expect(errors()).toContain(
+        'Not yet adds no history entry to keep this note. Choose an activity or a check, or clear the note.',
+      );
+      expect(document.activeElement).toBe(control('Note (optional)'));
+      expect(dialog.getState()).toBe(0);
+      expect(await activities()).toEqual([]);
+
+      await choose('Moist', 'soil-label');
+      expect(errors()).toEqual([]);
+      await click(submit());
+      await expect(closed).resolves.toBe(true);
+      expect(await activities()).toMatchObject([
+        {
+          work: { kind: 'check', check: 'watering', observation: 'moist' },
+          note: 'Rows still bare',
+        },
+      ]);
     });
 
     it('selects Harvest with Yes, and Save ends the harvest check', async () => {

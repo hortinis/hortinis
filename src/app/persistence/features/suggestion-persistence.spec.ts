@@ -918,6 +918,7 @@ describe('SuggestionPersistence', () => {
       } as const;
       const save = () =>
         suggestions.recordCheck(gardenId, checkId, input, undefined, {
+          today,
           emergence: copy('came-up'),
         });
       await save();
@@ -937,21 +938,38 @@ describe('SuggestionPersistence', () => {
       await expect(emergence()).resolves.toMatchObject({ cameUpOn: yesterday });
     });
 
-    it('records Not yet from Log work without a history entry', async () => {
-      await suggestions.recordCheck(gardenId, generateUuidV7(), {
-        plantingId: carrot.id,
-        emergence: { answer: 'not-yet', entryId: generateUuidV7() },
-        harvestAgainOn: '2026-06-22' as LocalDate,
-        date: yesterday,
-      });
+    it('records Not yet from Log work without a history entry, counted from today', async () => {
+      // Log work dated 10 June, answered on 16 June: the checks come back after today.
+      await suggestions.recordCheck(
+        gardenId,
+        generateUuidV7(),
+        {
+          plantingId: carrot.id,
+          emergence: { answer: 'not-yet', entryId: generateUuidV7() },
+          harvest: 'not-yet',
+          date: '2026-06-10' as LocalDate,
+        },
+        undefined,
+        { today },
+      );
 
       await expect(database.activity.where('plantingId').equals(carrot.id).count()).resolves.toBe(
         0,
       );
       await expect(emergence()).resolves.toMatchObject({
-        emergence: { state: { kind: 'reminded', on: '2026-06-18' } },
-        harvest: { state: { kind: 'reminded', on: '2026-06-22' } },
+        emergence: { state: { kind: 'reminded', on: '2026-06-19' } },
+        harvest: { state: { kind: 'reminded', on: '2026-06-23' } },
       });
+    });
+
+    it('refuses sowing answers without the day they are given', async () => {
+      await expect(
+        suggestions.recordCheck(gardenId, generateUuidV7(), {
+          plantingId: carrot.id,
+          harvest: 'not-yet',
+          date: today,
+        }),
+      ).rejects.toThrow();
     });
 
     it('keeps sowing checks to their garden', async () => {
