@@ -220,6 +220,27 @@ describe('ForecastPersistence', () => {
       await expect(forecasts.addedTask(otherGardenId, key)).resolves.toBeUndefined();
     });
 
+    it('adds the task over a precaution row whose task is gone', async () => {
+      const key = precautionKey(gardenId, courgette.id, 'frost', tomorrow);
+      await database.precaution.put({
+        id: key,
+        gardenId,
+        plantingId: courgette.id,
+        warning: 'frost',
+        date: tomorrow,
+        taskId: generateUuidV7(),
+        copy,
+      });
+      const taskId = generateUuidV7();
+
+      await expect(forecasts.addTask(input({ taskId }))).resolves.toEqual({ taskId, due: today });
+
+      await expect(database.task.toArray()).resolves.toMatchObject([
+        { id: taskId, precautionId: key },
+      ]);
+      await expect(database.precaution.toArray()).resolves.toMatchObject([{ id: key, taskId }]);
+    });
+
     it('refuses a task ID already used by another task', async () => {
       const taskId = generateUuidV7();
       await forecasts.addTask(input({ taskId }));

@@ -187,7 +187,8 @@ export class ForecastPersistence {
           plantingId: input.plantingId,
           precautionId: id,
         });
-        await precaution.add({
+        // A row whose task is gone frees its key: `put` replaces it.
+        await precaution.put({
           id,
           gardenId,
           plantingId: input.plantingId,

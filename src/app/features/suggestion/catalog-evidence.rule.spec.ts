@@ -5,6 +5,7 @@ import {
   evidenceSubjects,
   frostPredicates,
   sameEvidencePlanting,
+  sowingPredicates,
   sourceLabel,
   type SubjectRecords,
   subjectNames,
@@ -356,7 +357,7 @@ describe('catalog evidence rules', () => {
     });
   });
 
-  it('leaves out a fact that another shown fact supersedes', () => {
+  it('leaves out a frost fact that another shown frost fact supersedes', () => {
     const frost = (id: string, value: string, extra: object = {}) =>
       fact(id, 'carrot', value, { predicate: 'frost_sensitivity', ...extra });
     const items = evidenceItems(
@@ -373,6 +374,47 @@ describe('catalog evidence rules', () => {
     expect(items.map(({ factId, frostSensitivity }) => [factId, frostSensitivity])).toEqual([
       ['frost_b', 'sensitive'],
     ]);
+  });
+
+  it('ignores supersession for watering and harvest facts, as before', () => {
+    const watering = wateringEvidence(
+      [
+        records('crop', carrot, [
+          fact('water_a', 'carrot', { steps }),
+          fact('water_b', 'carrot', { steps }, { supersedesFactIds: ['water_a'] }),
+        ]),
+      ],
+      '1',
+    );
+    const harvest = (id: string, timing: object[], extra: object = {}) =>
+      fact(
+        id,
+        'carrot',
+        { operation: 'harvest-timing', part: 'root', guidance: 'Harvest.', timing },
+        { predicate: 'harvest_guidance', ...extra },
+      );
+    const timed = [
+      {
+        role: 'time-to-harvest',
+        start: 'sowing',
+        end: 'harvest',
+        duration: { minimum: 70, unit: 'd' },
+      },
+    ];
+    const sowing = evidenceItems(
+      [
+        records('crop', carrot, [
+          harvest('harvest_a', timed),
+          harvest('harvest_b', [], { supersedesFactIds: ['harvest_a'] }),
+        ]),
+      ],
+      '1',
+      sowingPredicates,
+    );
+
+    expect(watering.map(({ factId }) => factId)).toEqual(['water_a', 'water_b']);
+    expect(sowing.map(({ factId }) => factId)).toEqual(['harvest_a']);
+    expect(sowing[0]?.harvestTimes).toEqual([{ start: 'sowing', unit: 'd', minimum: 70 }]);
   });
 
   it('keeps a fact whose superseding fact is not shown', () => {

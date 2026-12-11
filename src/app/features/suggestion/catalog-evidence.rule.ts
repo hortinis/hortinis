@@ -197,8 +197,9 @@ export function wateringEvidence(
 
 /**
  * The evidence items of the given predicates, in the order of the subjects, each subject's
- * facts in ID order. A fact that another shown fact supersedes (`supersedesFactIds`) is left
- * out. A harvest guidance fact counts only with a time to harvest.
+ * facts in ID order. A `frost_sensitivity` fact that another shown `frost_sensitivity` fact
+ * supersedes (`supersedesFactIds`) is left out; other predicates ignore supersession. A harvest
+ * guidance fact counts only with a time to harvest.
  */
 export function evidenceItems(
   subjects: readonly SubjectRecords[],
@@ -211,9 +212,13 @@ export function evidenceItems(
         isShownFact(kind, record, predicates, related.get(String(record['reviewId']))),
       )
       .map(({ record }) => record);
-    const superseded = new Set(shown.flatMap((fact) => strings(fact['supersedesFactIds'])));
+    const isFrost = (fact: CatalogRecord) =>
+      frostPredicates.includes(fact['predicate'] as EvidencePredicate);
+    const superseded = new Set(
+      shown.filter(isFrost).flatMap((fact) => strings(fact['supersedesFactIds'])),
+    );
     return shown
-      .filter((fact) => !superseded.has(fact.id))
+      .filter((fact) => !isFrost(fact) || !superseded.has(fact.id))
       .sort((a, b) => a.id.localeCompare(b.id))
       .map((fact) => toItem(scope, subject, entries, related, fact, release))
       .filter(

@@ -86,7 +86,7 @@ From Garden walk milestone 4 on, a forecast the gardener enters can lead to prec
   against the garden's plantings, is never saved and cannot add tasks.
 - **Frost matching.** For each planting, Hortinis reads eligible `frost_sensitivity` facts
   (active, content review not rejected or superseded, and not superseded through
-  `supersedesFactIds` by another eligible fact) on the subject chain above: variety, then crop,
+  `supersedesFactIds` by another eligible `frost_sensitivity` fact) on the subject chain above: variety, then crop,
   then broader crop. The nearest decisive fact wins: `sensitive` lists the planting as
   frost-sensitive with that evidence item, `hardy` names it as hardy with no task offered. At
   one level, `sensitive` wins over `hardy`. `unknown` and `tolerant` decide nothing and the
@@ -94,6 +94,8 @@ From Garden walk milestone 4 on, a forecast the gardener enters can lead to prec
   the snapshot or no catalog, the planting is listed with its frost sensitivity not known. A
   planting whose task for the forecast date is already added stays listed with it, even when
   the catalog now classes it as hardy. Heat lists every planting with no catalog evidence.
+  The `supersedesFactIds` rule applies to `frost_sensitivity` only; the evidence of the checks
+  above is read as before.
 - **Never inferred.** Spaces have no type and Hortinis never guesses whether a planting is
   under cover; the screens say so. Catalog `temperature_guidance` is not used. The task names
   the precaution only ("Protect from frost", "Check soil near the roots") and adds no advice.
