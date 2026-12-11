@@ -48,7 +48,14 @@
     <mat-expansion-panel class="why">
       <mat-expansion-panel-header>
         <mat-panel-title>
-          <mat-icon svgIcon="hortinis:bulb" />
+          <mat-icon
+            [svgIcon]="
+              why.kind === 'suggestion'
+                ? 'hortinis:bulb'
+                : why.copy.warning === 'heat'
+                  ? 'hortinis:sun'
+                  : 'hortinis:snowflake'
+            " />
           {{ language.text('whyTask') }}
         </mat-panel-title>
       </mat-expansion-panel-header>

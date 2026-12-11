@@ -1,7 +1,15 @@
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type CatalogEvidence, type EvidenceCopy } from '../suggestion';
 import { type PlantName } from '../planting';
-import { catalogChanged, plantingChanged, releaseOf } from './why-task.rule';
+import { type Forecast, type PrecautionCopy } from '../forecast';
+import { type HortinisUuid } from '../../utils/uuid-v7';
+import {
+  catalogChanged,
+  forecastReplaced,
+  plantingChanged,
+  precautionCatalogChanged,
+  releaseOf,
+} from './why-task.rule';
 
 const carrot: PlantName = { source: 'catalog', subjectId: 'carrot', release: 'r1', names: {} };
 const touchon: PlantName = { source: 'catalog', subjectId: 'touchon', release: 'r1', names: {} };
@@ -70,5 +78,50 @@ describe('why this task rules', () => {
     const saved = copy(evidence('r1'));
     expect(plantingChanged(saved, current)).toBe(planting);
     expect(catalogChanged(saved, live)).toBe(catalog);
+  });
+});
+
+describe('why a forecast task rules', () => {
+  const day = (value: string) => value as LocalDate;
+  const precaution = (warning: 'frost' | 'heat', release?: string): PrecautionCopy => ({
+    warning,
+    threshold: warning === 'frost' ? 0 : 32,
+    due: day('2026-05-05'),
+    forecast: { date: day('2026-05-06'), low: -2, high: 13, enteredOn: day('2026-05-05') },
+    planting: { crop: carrot },
+    ...(release ? { release } : {}),
+    savedOn: day('2026-05-05'),
+  });
+  const forecast = (change: Partial<Forecast> = {}): Forecast => ({
+    gardenId: 'garden' as HortinisUuid,
+    date: day('2026-05-06'),
+    low: -2,
+    high: 13,
+    enteredOn: day('2026-05-05'),
+    source: 'gardener',
+    ...change,
+  });
+
+  it.each([
+    ['still read', undefined, false],
+    ['the same forecast', forecast(), false],
+    ['another day', forecast({ date: day('2026-05-07') }), true],
+    ['another low', forecast({ low: -1 }), true],
+    ['another high', forecast({ high: 14 }), true],
+    ['the same values entered again later', forecast({ enteredOn: day('2026-05-06') }), true],
+  ])('tells a replaced forecast: %s', (_, current, replaced) => {
+    expect(forecastReplaced(precaution('frost'), current)).toBe(replaced);
+  });
+
+  it.each([
+    ['the same release', precaution('frost', 'r1'), 'r1', false],
+    ['another release', precaution('frost', 'r1'), 'r2', true],
+    ['the catalog removed', precaution('frost', 'r1'), null, true],
+    ['a catalog installed since', precaution('frost'), 'r1', true],
+    ['still no catalog', precaution('frost'), null, false],
+    ['still read', precaution('frost', 'r1'), undefined, false],
+    ['a heat task', precaution('heat'), 'r2', false],
+  ] as const)('tells a changed catalog: %s', (_, copy, active, changed) => {
+    expect(precautionCatalogChanged(copy, active)).toBe(changed);
   });
 });

@@ -1,0 +1,514 @@
+@let wide = device.wide();
+@let shown = evaluation();
+@let current = forecast();
+@let example = !!data.example;
+@let expired = shown?.status === 'expired';
+@let title = language.text(example ? 'exampleForecast' : 'forecast');
+<div class="sheet">
+  @if (wide) {
+    <h2 mat-dialog-title class="cdk-visually-hidden">{{ title }}</h2>
+    <div class="wide-head">
+      <div class="wide-head__forecast">
+        <ng-container [ngTemplateOutlet]="header" />
+      </div>
+      @if (current) {
+        <div class="wide-head__action">
+          <ng-container [ngTemplateOutlet]="mainAction" />
+        </div>
+      }
+      <ng-container [ngTemplateOutlet]="leave" />
+    </div>
+    @if (example) {
+      <ng-container [ngTemplateOutlet]="exampleBanner" />
+    }
+  } @else {
+    <div class="sheet__head">
+      <ng-container [ngTemplateOutlet]="leave" />
+      <h2 mat-dialog-title>{{ title }}</h2>
+      @if (example) {
+        <span class="tag">
+          <mat-icon svgIcon="hortinis:flask" />
+          {{ language.text('forecastExample') }}
+        </span>
+      }
+    </div>
+  }
+  <mat-dialog-content class="sheet__body">
+    @if (!wide) {
+      @if (example) {
+        <ng-container [ngTemplateOutlet]="exampleBanner" />
+      }
+      <ng-container [ngTemplateOutlet]="header" />
+    }
+    @if (read.status() === 'error') {
+      <p class="failure" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        <span>{{ language.text('forecastReadFailed') }}</span>
+        <button matButton type="button" (click)="read.reload()">
+          <mat-icon svgIcon="hortinis:retry" />
+          {{ language.text('tryAgain') }}
+        </button>
+      </p>
+    } @else if (shown?.status === 'expired' && current) {
+      <div class="expired">
+        <p>{{ language.text('forecastExpiredBody', { date: longDay(current.date) }) }}</p>
+        <p class="expired__stay">{{ language.text('forecastTasksStay') }}</p>
+      </div>
+    } @else if (shown?.status === 'current' && current) {
+      @let frostAlert = frost();
+      @let heatAlert = heat();
+      @if (frostAlert && heatAlert) {
+        <nav class="jump" [attr.aria-label]="language.text('forecastSections')">
+          <button matButton="outlined" type="button" (click)="jump('frost')">
+            <mat-icon class="frost-icon" svgIcon="hortinis:snowflake" />
+            {{ language.text('jumpFrost', { count: language.number(frostAlert.rows.length) }) }}
+          </button>
+          <button matButton="outlined" type="button" (click)="jump('heat')">
+            <mat-icon class="heat-icon" svgIcon="hortinis:sun" />
+            {{ language.text('jumpHeat', { count: language.number(heatAlert.rows.length) }) }}
+          </button>
+        </nav>
+      }
+      @if (!frostAlert && !heatAlert) {
+        <div class="no-alert">
+          <span class="no-alert__icon"><mat-icon svgIcon="hortinis:check" /></span>
+          <div>
+            <h3>{{ language.text('noForecastAlert') }}</h3>
+            <p>{{ language.text('noForecastAlertBody') }}</p>
+          </div>
+        </div>
+      }
+      @if (frostAlert) {
+        <section class="alert" aria-labelledby="forecast-frost">
+          <div class="alert__head alert__head--frost">
+            <span class="alert__icon"><mat-icon svgIcon="hortinis:snowflake" /></span>
+            <h3 id="forecast-frost" tabindex="-1">
+              {{ language.text('frostAlert') }}
+              @if (example) {
+                <span class="tag tag--small">{{ language.text('forecastExample') }}</span>
+              }
+            </h3>
+          </div>
+          <p class="rule">
+            {{ language.text('frostAlertRule', { low: temperature(current.low) }) }}
+          </p>
+          @if (noPlantings()) {
+            <p class="note">
+              <mat-icon svgIcon="hortinis:info" />
+              {{ language.text('forecastNoPlantings') }}
+            </p>
+          } @else {
+            @if (frostAlert.rows.length) {
+              <p class="exposure">
+                <mat-icon svgIcon="hortinis:info" />
+                {{ language.text('frostExposure') }}
+              </p>
+              <ng-container
+                [ngTemplateOutlet]="adds"
+                [ngTemplateOutletContext]="{ warning: 'frost', alert: frostAlert }" />
+            } @else {
+              <p class="note">
+                <mat-icon svgIcon="hortinis:info" />
+                {{ language.text('noMatchFrost') }}
+              </p>
+            }
+            @if (sensitiveRows(); as rows) {
+              @if (rows.length) {
+                <h4 class="group">
+                  {{ language.text('frostSensitiveGroup') }}
+                  <span>{{ language.number(rows.length) }}</span>
+                </h4>
+                <ng-container
+                  [ngTemplateOutlet]="wide ? table : list"
+                  [ngTemplateOutletContext]="{
+                    warning: 'frost',
+                    rows,
+                    space: true,
+                    catalog: true,
+                  }" />
+              }
+            }
+            @if (unknownRows(); as rows) {
+              @if (rows.length) {
+                <h4 class="group">
+                  {{ language.text('frostUnknownGroup') }}
+                  <span>{{ language.number(rows.length) }}</span>
+                </h4>
+                @if (noCatalog()) {
+                  <p class="note note--group">
+                    <mat-icon svgIcon="hortinis:catalog-off" />
+                    {{ language.text('noCatalogFrost') }}
+                  </p>
+                }
+                <ng-container
+                  [ngTemplateOutlet]="wide ? table : list"
+                  [ngTemplateOutletContext]="{
+                    warning: 'frost',
+                    rows,
+                    space: true,
+                    catalog: !noCatalog(),
+                  }" />
+              }
+            }
+            @if (hardyLine(); as hardy) {
+              <p class="hardy">
+                <mat-icon svgIcon="hortinis:leaf" />
+                {{ hardy }}
+              </p>
+            }
+          }
+        </section>
+      }
+      @if (heatAlert) {
+        <section class="alert" aria-labelledby="forecast-heat">
+          <div class="alert__head alert__head--heat">
+            <span class="alert__icon"><mat-icon svgIcon="hortinis:sun" /></span>
+            <h3 id="forecast-heat" tabindex="-1">
+              {{ language.text('heatAlert') }}
+              @if (example) {
+                <span class="tag tag--small">{{ language.text('forecastExample') }}</span>
+              }
+            </h3>
+          </div>
+          <p class="rule">
+            {{ language.text('heatAlertRule', { high: temperature(current.high) }) }}
+          </p>
+          @if (noPlantings()) {
+            <p class="note">
+              <mat-icon svgIcon="hortinis:info" />
+              {{ language.text('forecastNoPlantings') }}
+            </p>
+          } @else {
+            <ng-container
+              [ngTemplateOutlet]="adds"
+              [ngTemplateOutletContext]="{ warning: 'heat', alert: heatAlert }" />
+            <h4 class="group">
+              {{ language.text('everyPlanting') }}
+              <span>{{ language.number(heatAlert.rows.length) }}</span>
+            </h4>
+            @for (space of heatSpaces(); track space.spaceId) {
+              <h5 class="space">
+                <mat-icon svgIcon="hortinis:bed" />
+                {{ space.name }}
+                <span>{{ language.number(space.rows.length) }}</span>
+              </h5>
+              <ng-container
+                [ngTemplateOutlet]="wide ? table : list"
+                [ngTemplateOutletContext]="{
+                  warning: 'heat',
+                  rows: space.rows,
+                  space: false,
+                  catalog: false,
+                }" />
+            }
+          }
+        </section>
+      }
+      @if (example) {
+        <p class="note note--end">
+          <mat-icon svgIcon="hortinis:sun" />
+          {{ language.text('heatSameWay') }}
+        </p>
+      }
+    }
+  </mat-dialog-content>
+  @if (!wide) {
+    <mat-dialog-actions class="sheet__foot">
+      <div class="sheet__buttons foot">
+        @if (current && !example && !expired) {
+          <button matButton="outlined" type="button" class="foot__edit" (click)="enter(current)">
+            <mat-icon svgIcon="hortinis:edit" />
+            {{ language.text('editForecast') }}
+          </button>
+          <button matButton="tonal" type="button" (click)="close()">
+            {{ language.text('close') }}
+          </button>
+        } @else if (current) {
+          <ng-container [ngTemplateOutlet]="mainAction" />
+        } @else {
+          <button matButton="tonal" type="button" (click)="close()">
+            {{ language.text('close') }}
+          </button>
+        }
+      </div>
+    </mat-dialog-actions>
+  }
+</div>
+
+<ng-template #leave>
+  <button
+    matIconButton
+    type="button"
+    class="leave"
+    [attr.aria-label]="language.text(example ? 'back' : 'close')"
+    (click)="close()">
+    <mat-icon [svgIcon]="example ? 'hortinis:back' : 'hortinis:close'" />
+  </button>
+</ng-template>
+
+<ng-template #mainAction>
+  @if (example) {
+    <button matButton="filled" type="button" class="main-action" (click)="close()">
+      <mat-icon svgIcon="hortinis:thermometer" />
+      {{ language.text('enterMyForecast') }}
+    </button>
+  } @else if (expired) {
+    <button matButton="filled" type="button" class="main-action" (click)="enter()">
+      <mat-icon svgIcon="hortinis:plus" />
+      {{ language.text('enterNewForecast') }}
+    </button>
+  } @else if (current) {
+    <button matButton="outlined" type="button" (click)="enter(current)">
+      <mat-icon svgIcon="hortinis:edit" />
+      {{ language.text('editForecast') }}
+    </button>
+  }
+</ng-template>
+
+<ng-template #exampleBanner>
+  <p class="example-banner">
+    <mat-icon svgIcon="hortinis:flask" />
+    {{ language.text('exampleBanner') }}
+  </p>
+</ng-template>
+
+<ng-template #header>
+  @if (forecast(); as shownForecast) {
+    <div class="head" [class.head--example]="example" [class.head--old]="expired">
+      @if (example) {
+        <span class="tag">
+          <mat-icon svgIcon="hortinis:flask" />
+          {{ language.text('forecastExample') }}
+        </span>
+      } @else {
+        <p class="head__kicker">
+          <mat-icon [svgIcon]="expired ? 'hortinis:retry' : 'hortinis:thermometer'" />
+          {{ language.text(expired ? 'forecastNeedsUpdating' : 'yourForecast') }}
+        </p>
+      }
+      <p class="head__date" tabindex="-1" data-focus="date">
+        {{ longDay(shownForecast.date) }}
+      </p>
+      <p class="head__temperatures">
+        {{
+          language.text('forecastLowHigh', {
+            low: temperature(shownForecast.low),
+            high: temperature(shownForecast.high),
+          })
+        }}
+      </p>
+      <p class="head__by">
+        @if (example) {
+          {{ language.text('exampleNotYours') }}
+        } @else {
+          {{ language.text('forecastEnteredOn', { date: shortDay(shownForecast.enteredOn) }) }}
+        }
+      </p>
+    </div>
+  }
+</ng-template>
+
+<ng-template #adds let-warning="warning" let-alert="alert">
+  @if (example) {
+    <p class="adds adds--example" [id]="'example-hint-' + warning">
+      <mat-icon svgIcon="hortinis:flask" />
+      {{ language.text('enterToAddTasks') }}
+    </p>
+  } @else {
+    <p class="adds">
+      <mat-icon svgIcon="hortinis:tasks" />
+      {{
+        language.text(warning === 'frost' ? 'frostAdds' : 'heatAdds', { due: dueText(alert.due) })
+      }}
+    </p>
+  }
+</ng-template>
+
+<!-- A phone's rows: name and space, Add task on the right, what the catalog says below. -->
+<ng-template #list let-warning="warning" let-rows="rows" let-space="space" let-catalog="catalog">
+  <ul class="rows">
+    @for (row of rows; track row.target.plantingId) {
+      @let rowId = key(warning, row);
+      @let rowFailed = failed().has(rowId) && !row.added;
+      <li class="row">
+        <div class="row__top">
+          <span class="row__name">
+            <span class="row__planting">{{ plantingName(row) }}</span>
+            @if (space) {
+              <span class="row__space">{{ row.target.spaceName }}</span>
+            }
+          </span>
+          @if (!rowFailed) {
+            <ng-container
+              [ngTemplateOutlet]="action"
+              [ngTemplateOutletContext]="{ warning, row }" />
+          }
+        </div>
+        @if (catalog) {
+          <ng-container [ngTemplateOutlet]="catalogSays" [ngTemplateOutletContext]="{ row }" />
+        }
+        <ng-container [ngTemplateOutlet]="rowState" [ngTemplateOutletContext]="{ warning, row }" />
+        @if (rowFailed) {
+          <div class="row__failure" role="alert">
+            <mat-icon svgIcon="hortinis:error" />
+            <span>{{ language.text('addPrecautionFailed') }}</span>
+            <button
+              matButton
+              type="button"
+              [disabled]="pending().has(rowId)"
+              disabledInteractive
+              (click)="add(warning, row)">
+              <mat-icon svgIcon="hortinis:retry" />
+              {{ language.text('tryAgain') }}
+            </button>
+          </div>
+        }
+      </li>
+    }
+  </ul>
+</ng-template>
+
+<!-- A larger screen's rows: a table with the planting, its space, the catalog and the action. -->
+<ng-template #table let-warning="warning" let-rows="rows" let-space="space" let-catalog="catalog">
+  @let column = warning === 'frost';
+  <table class="table" [class.table--catalog]="column">
+    <thead>
+      <tr>
+        <th scope="col">{{ language.text('forecastPlanting') }}</th>
+        @if (space) {
+          <th scope="col">{{ language.text('forecastSpace') }}</th>
+        }
+        @if (column) {
+          <th scope="col">{{ language.text('whatCatalogSays') }}</th>
+        }
+        <th scope="col">
+          <span class="cdk-visually-hidden">{{ language.text('forecastAction') }}</span>
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows; track row.target.plantingId) {
+        @let rowId = key(warning, row);
+        @let rowFailed = failed().has(rowId) && !row.added;
+        <tr [class.table__failed]="rowFailed">
+          <td class="table__planting">
+            {{ plantingName(row) }}
+            @if (row.earlierOpen) {
+              <ng-container [ngTemplateOutlet]="earlier" [ngTemplateOutletContext]="{ warning }" />
+            }
+          </td>
+          @if (space) {
+            <td class="table__space">{{ row.target.spaceName }}</td>
+          }
+          @if (column) {
+            @if (catalog) {
+              <td>
+                <ng-container
+                  [ngTemplateOutlet]="catalogSays"
+                  [ngTemplateOutletContext]="{ row }" />
+              </td>
+            } @else {
+              <td class="table__none">—</td>
+            }
+          }
+          <td class="table__action">
+            @if (row.added) {
+              <ng-container
+                [ngTemplateOutlet]="added"
+                [ngTemplateOutletContext]="{ warning, row }" />
+            } @else if (rowFailed) {
+              <button
+                matButton="tonal"
+                type="button"
+                [disabled]="pending().has(rowId)"
+                disabledInteractive
+                (click)="add(warning, row)">
+                <mat-icon svgIcon="hortinis:retry" />
+                {{ language.text('tryAgain') }}
+              </button>
+            } @else {
+              <ng-container
+                [ngTemplateOutlet]="action"
+                [ngTemplateOutletContext]="{ warning, row }" />
+            }
+          </td>
+        </tr>
+        @if (rowFailed) {
+          <tr class="table__failed">
+            <td [attr.colspan]="(space ? 1 : 0) + (column ? 1 : 0) + 2">
+              <p class="row__failure" role="alert">
+                <mat-icon svgIcon="hortinis:error" />
+                <span>{{ language.text('addPrecautionFailed') }}</span>
+              </p>
+            </td>
+          </tr>
+        }
+      }
+    </tbody>
+  </table>
+</ng-template>
+
+<ng-template #action let-warning="warning" let-row="row">
+  @let rowId = key(warning, row);
+  @if (example) {
+    <button
+      matButton="tonal"
+      type="button"
+      class="add"
+      disabled
+      [attr.aria-describedby]="'example-hint-' + warning">
+      {{ language.text('addPrecaution') }}
+    </button>
+  } @else if (!row.added) {
+    @let busy = pending().has(rowId);
+    <button
+      matButton="tonal"
+      type="button"
+      class="add"
+      [attr.aria-label]="language.text('addPrecautionFor', { title: taskTitle(warning, row) })"
+      [attr.data-focus]="'add-' + rowId"
+      [disabled]="busy"
+      disabledInteractive
+      (click)="add(warning, row)">
+      @if (!busy) {
+        <mat-icon svgIcon="hortinis:plus" />
+      }
+      {{ language.text(busy ? 'adding' : 'addPrecaution') }}
+    </button>
+  }
+</ng-template>
+
+<ng-template #catalogSays let-row="row">
+  @if (row.frost?.kind === 'sensitive' || row.frost?.kind === 'hardy') {
+    <hortinis-frost-evidence [item]="row.frost.evidence" [layout]="wide ? 'table' : 'row'" />
+  } @else if (unknownText(row); as unknown) {
+    <p class="line">
+      <mat-icon svgIcon="hortinis:info" />
+      <span>{{ unknown }}</span>
+    </p>
+  }
+</ng-template>
+
+<!-- Under a phone row: the earlier task and Task added. -->
+<ng-template #rowState let-warning="warning" let-row="row">
+  @if (row.earlierOpen) {
+    <ng-container [ngTemplateOutlet]="earlier" [ngTemplateOutletContext]="{ warning }" />
+  }
+  @if (row.added) {
+    <ng-container [ngTemplateOutlet]="added" [ngTemplateOutletContext]="{ warning, row }" />
+  }
+</ng-template>
+
+<ng-template #earlier let-warning="warning">
+  <p class="line line--earlier" [class.line--heat]="warning === 'heat'">
+    <mat-icon [svgIcon]="warning === 'frost' ? 'hortinis:snowflake' : 'hortinis:sun'" />
+    <span>{{ language.text(warning === 'frost' ? 'earlierFrostOpen' : 'earlierHeatOpen') }}</span>
+  </p>
+</ng-template>
+
+<ng-template #added let-warning="warning" let-row="row">
+  <p class="added" tabindex="-1" [attr.data-focus]="'added-' + key(warning, row)">
+    <mat-icon svgIcon="hortinis:check" />
+    <span>{{ addedText(row) }}</span>
+  </p>
+</ng-template>

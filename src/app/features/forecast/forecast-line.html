@@ -1,0 +1,20 @@
+@if (text(); as line) {
+  <button
+    type="button"
+    [class]="'line line--' + line.look"
+    aria-haspopup="dialog"
+    [attr.aria-label]="label()"
+    (click)="opened.emit()">
+    <span class="line__icon">
+      @for (icon of line.icons; track icon) {
+        <mat-icon [svgIcon]="'hortinis:' + icon" />
+      }
+    </span>
+    <span class="line__text">
+      <span class="line__first">{{ line.first }}</span>
+      <span class="line__second" [class.line__second--action]="line.action">{{ line.second }}</span>
+    </span>
+    <span class="line__more">{{ line.more }}</span>
+    <mat-icon class="line__chevron" svgIcon="hortinis:chevron-right" />
+  </button>
+}

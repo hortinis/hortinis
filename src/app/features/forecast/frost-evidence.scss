@@ -1,0 +1,114 @@
+:host {
+  display: block;
+  margin: 8px 0 0;
+  padding: 0 0 0 10px;
+  border-left: 4px solid var(--mat-sys-outline);
+}
+
+:host(.variety) {
+  border-left-color: var(--mat-sys-primary);
+}
+
+// In Why this task, a block like the milestone 3 evidence blocks.
+:host(.why) {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-left-width: 4px;
+  border-radius: 12px;
+  background: var(--hortinis-card);
+}
+
+:host(.why) {
+  border-left-color: var(--mat-sys-outline);
+}
+
+:host(.why.variety) {
+  border-left-color: var(--mat-sys-primary);
+}
+
+p {
+  margin: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin: 0 0 2px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 600 0.75rem/1rem system-ui;
+  letter-spacing: 0.3px;
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.who {
+  color: var(--mat-sys-on-surface);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.value {
+  font: 600 0.875rem/1.25rem system-ui;
+
+  &--inline {
+    color: var(--mat-sys-on-surface);
+    font-weight: 700;
+    letter-spacing: 0;
+  }
+}
+
+.source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.75rem/1rem system-ui;
+
+  &__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-height: 24px;
+    color: var(--mat-sys-primary);
+    font-weight: 600;
+    text-underline-offset: 3px;
+
+    mat-icon {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  &__name {
+    color: var(--mat-sys-on-surface);
+    font-weight: 600;
+  }
+
+  &__release--own-line {
+    flex-basis: 100%;
+  }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 4px;
+  border-radius: 8px;
+  background: var(--mat-sys-surface-container-highest);
+  color: var(--mat-sys-on-surface);
+  font: 500 0.75rem/1rem system-ui;
+
+  mat-icon {
+    width: 14px;
+    height: 14px;
+  }
+}

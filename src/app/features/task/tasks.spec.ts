@@ -30,6 +30,8 @@ import { SuggestionPersistence } from '../../persistence/features/suggestion-per
 import { SuggestionService } from '../suggestion/suggestion-service';
 import { previewFixture } from '../../../../test/catalog-preview-fixture';
 import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
+import { type Forecast } from '../forecast';
+import { ForecastService } from '../forecast/forecast-service';
 import { DueDateField } from './due-date-field';
 import { TaskService } from './task-service';
 
@@ -1222,6 +1224,182 @@ describe('Tasks', () => {
         await install('2.0.0');
 
         expect(await notes()).toEqual([catalogNote]);
+      });
+    });
+
+    describe('the forecast', () => {
+      const line = () => page().querySelector<HTMLButtonElement>('hortinis-forecast-line button');
+      const why = () => form().querySelector<HTMLElement>('mat-expansion-panel-header');
+
+      function installCatalog(options: Parameters<typeof previewFixture>[0]): Promise<void> {
+        return TestBed.inject(CatalogPreviewService).import(
+          [...previewFixture(options)].map(([name, bytes]) => ({
+            name,
+            size: bytes.length,
+            arrayBuffer: () => Promise.resolve(Uint8Array.from(bytes).buffer),
+          })),
+          new AbortController().signal,
+        );
+      }
+
+      /** Saves the garden's forecast for tomorrow, entered today. */
+      async function enterForecast(low: number, high: number): Promise<Forecast> {
+        const date = '2026-06-17' as LocalDate;
+        const saved = await TestBed.inject(ForecastService).saveForecast(garden.id, {
+          date,
+          low,
+          high,
+        });
+        if (!saved.ok) throw new Error(saved.failure);
+        return {
+          gardenId: garden.id,
+          date,
+          low,
+          high,
+          enteredOn: clock.today(),
+          source: 'gardener',
+        };
+      }
+
+      async function addPrecaution(
+        forecast: Forecast,
+        planting: Planting,
+        warning: 'frost' | 'heat',
+        title: string,
+      ): Promise<void> {
+        const added = await TestBed.inject(ForecastService).addPrecautionTask(
+          forecast,
+          planting.id,
+          warning,
+          generateUuidV7(),
+          title,
+        );
+        if (!added.ok) throw new Error(added.failure);
+      }
+
+      async function openWhy(title: string): Promise<HTMLElement> {
+        await open();
+        await until(() => !!row(title), 'task row');
+        await click(row(title)!.querySelector<HTMLElement>('.task__open')!);
+        await until(() => text(why()) === 'Why this task', 'why');
+        await click(why()!);
+        return form().querySelector<HTMLElement>('hortinis-why-task')!;
+      }
+
+      it('shows the line above Suggestions and opens the form with no forecast', async () => {
+        await open();
+
+        await until(() => !!line(), 'line');
+        expect(line()!.getAttribute('aria-label')).toBe(
+          'No forecast. Enter forecast. Open the forecast',
+        );
+        await click(line()!);
+        await until(() => text(dialog()?.querySelector('h2')) === 'Enter your forecast', 'form');
+      });
+
+      it('opens the forecast view once a forecast is entered', async () => {
+        await enterForecast(-2, 13);
+        await open();
+
+        await until(
+          () => text(line()?.querySelector('.line__first')) === 'Frost Wed 17 Jun',
+          'line',
+        );
+        await click(line()!);
+        await until(() => text(dialog()?.querySelector('h2')) === 'Forecast', 'view');
+        expect(all('.row', dialog()!).length).toBe(3);
+      });
+
+      it('marks forecast tasks and explains a frost task from its saved copy', async () => {
+        const forecast = await enterForecast(-2, 13);
+        await addPrecaution(forecast, tomato, 'frost', 'Protect from frost: Tomato');
+        await open();
+
+        await until(() => !!row('Protect from frost: Tomato'), 'task row');
+        const from = row('Protect from frost: Tomato')!.querySelector('.from-forecast');
+        expect(text(from)).toBe('From the forecast');
+        expect(from!.querySelector('mat-icon')!.getAttribute('data-mat-icon-name')).toBe(
+          'snowflake',
+        );
+
+        const shown = await openWhy('Protect from frost: Tomato');
+        expect(all('.note', shown).map(text)).toEqual([
+          'Saved with the task on 16 June.',
+          'Hortinis doesn’t know which plantings are under cover. Skip any that are protected.',
+        ]);
+        expect(
+          ['.block__head', '.block__say', '.block__meta'].map((part) =>
+            text(shown.querySelector(`.block--forecast ${part}`)),
+          ),
+        ).toEqual([
+          'Your forecast',
+          'Wednesday 17 June · Low −2 °C · High 13 °C',
+          'Entered by you on Tue 16 Jun',
+        ]);
+        expect(all('.block', shown).map(text).slice(1)).toEqual([
+          'Hortinis’s rule Frost alert when the low is 0 °C or below. The task is due the day before the forecast day, or today if that day has come.',
+          '“Tomato” is your own crop name, so the catalog can’t say.',
+        ]);
+      });
+
+      it('notes a replaced forecast and a changed catalog on a frost task', async () => {
+        const forecast = await enterForecast(-2, 13);
+        await addPrecaution(forecast, tomato, 'frost', 'Protect from frost: Tomato');
+        await enterForecast(-1, 12);
+        await installCatalog({ version: '1.0.0' });
+
+        const shown = await openWhy('Protect from frost: Tomato');
+        await until(() => all('.note--changed', shown).length === 2, 'notes');
+        expect(all('.note--changed', shown).map(text)).toEqual([
+          'You have entered a new forecast since. This is the forecast as it was when you added the task.',
+          'The installed catalog has changed since. This is the guidance as it was when you added the task.',
+        ]);
+        expect(text(shown.querySelector('.block--forecast .block__say'))).toBe(
+          'Wednesday 17 June · Low −2 °C · High 13 °C',
+        );
+      });
+
+      it('shows the catalog evidence saved with a frost-sensitive task', async () => {
+        await installCatalog({ gardenForecast: true });
+        const added = await TestBed.inject(PlantingService).add(garden.id, generateUuidV7(), {
+          spaceId: patio.id,
+          crop: {
+            source: 'catalog',
+            subjectId: 'frost_crop',
+            release: '1.0.0',
+            names: { en: 'Frost crop' },
+          },
+          start: 'planted',
+          date: '2026-05-12' as LocalDate,
+        });
+        if (!added.ok) throw new Error(added.failure);
+        const forecast = await enterForecast(-2, 13);
+        await addPrecaution(forecast, added.value, 'frost', 'Protect from frost: Frost crop');
+
+        const shown = await openWhy('Protect from frost: Frost crop');
+        const evidence = shown.querySelector('hortinis-frost-evidence')!;
+        expect(text(evidence.querySelector('.head'))).toBe('Frost sensitivity · Crop · Frost crop');
+        expect(text(evidence.querySelector('.value'))).toBe('Frost-sensitive');
+        expect(text(evidence.querySelector('.source'))).toContain('Catalog 1.0.0');
+        expect(text(shown.querySelector('.note'))).toBe(
+          'Saved with the task on 16 June, from catalog 1.0.0.',
+        );
+      });
+
+      it('explains a heat task in the desktop panel, with no catalog evidence', async () => {
+        wide.set(true);
+        const forecast = await enterForecast(17, 33);
+        await addPrecaution(forecast, herbBasil, 'heat', 'Check soil near the roots: Basil');
+
+        const shown = await openWhy('Check soil near the roots: Basil');
+        expect(text(row('Check soil near the roots: Basil')!.querySelector('.from-forecast'))).toBe(
+          'From the forecast',
+        );
+        expect(all('.block', shown).map(text).slice(1)).toEqual([
+          'Hortinis’s rule Heat alert when the high is 32 °C or above, for every planting. No catalog evidence is used. The task is due on the forecast day.',
+          'The heat alert uses no catalog evidence: it rests on your forecast and Hortinis’s threshold.',
+        ]);
+        expect(shown.querySelector('hortinis-frost-evidence')).toBeNull();
       });
     });
 

@@ -9,6 +9,9 @@
     (createGarden)="createGarden()"
     (manageGardens)="manageGardens()" />
   <h1 tabindex="-1" #heading>{{ language.text('tasks') }}</h1>
+  @if (current !== 'no-garden' && current !== 'error') {
+    <hortinis-forecast-line [evaluation]="forecast.value()" (opened)="openForecast()" />
+  }
 
   @switch (current) {
     @case ('error') {
@@ -138,6 +141,18 @@
                                   ·
                                 }
                                 {{ target }}
+                              </span>
+                            }
+                            @if (task.precautionId) {
+                              @let warning = precautionWarning(task.precautionId);
+                              <span
+                                class="from-forecast"
+                                [class.from-forecast--heat]="warning === 'heat'">
+                                <mat-icon
+                                  [svgIcon]="
+                                    warning === 'heat' ? 'hortinis:sun' : 'hortinis:snowflake'
+                                  " />
+                                {{ language.text('fromForecast') }}
                               </span>
                             }
                             @if (task.suggestionId) {

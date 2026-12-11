@@ -3,19 +3,72 @@
   <mat-icon svgIcon="hortinis:info" />
   {{ savedNote() }}
 </p>
-@if (shown.plantingChanged) {
-  <p class="note note--changed">
-    <mat-icon svgIcon="hortinis:info" />
-    {{ plantingNote() }}
-  </p>
+@if (shown.kind === 'suggestion') {
+  @if (shown.plantingChanged) {
+    <p class="note note--changed">
+      <mat-icon svgIcon="hortinis:info" />
+      {{ plantingNote() }}
+    </p>
+  }
+  @if (shown.catalogChanged) {
+    <p class="note note--changed">
+      <mat-icon svgIcon="hortinis:info" />
+      {{ language.text('catalogChanged') }}
+    </p>
+  }
+  <hortinis-evidence-blocks
+    [observation]="shown.copy.observation"
+    [target]="shown.target"
+    [catalog]="shown.copy.catalog" />
+} @else {
+  @if (shown.forecastReplaced) {
+    <p class="note note--changed">
+      <mat-icon svgIcon="hortinis:thermometer" />
+      {{ language.text('forecastReplaced') }}
+    </p>
+  }
+  @if (shown.catalogChanged) {
+    <p class="note note--changed">
+      <mat-icon svgIcon="hortinis:book" />
+      {{ language.text('catalogChanged') }}
+    </p>
+  }
+  @if (forecastLine(); as forecast) {
+    <section class="block block--forecast" [attr.aria-label]="language.text('yourForecast')">
+      <p class="block__head">
+        <mat-icon svgIcon="hortinis:thermometer" />
+        {{ language.text('yourForecast') }}
+      </p>
+      <p class="block__say">{{ forecast.say }}</p>
+      <p class="block__meta">{{ forecast.entered }}</p>
+    </section>
+  }
+  <section class="block block--rule" [attr.aria-label]="language.text('hortinisRule')">
+    <p class="block__head">
+      <mat-icon svgIcon="hortinis:gauge" />
+      {{ language.text('hortinisRule') }}
+    </p>
+    <p class="block__say block__say--rule">
+      {{ language.text(shown.copy.warning === 'frost' ? 'frostRuleTask' : 'heatRuleTask') }}
+    </p>
+  </section>
+  @if (shown.copy.warning === 'heat') {
+    <p class="block block--none">
+      <mat-icon svgIcon="hortinis:info" />
+      {{ language.text('heatNoEvidence') }}
+    </p>
+  } @else if (shown.copy.frost?.kind === 'sensitive') {
+    <hortinis-frost-evidence [item]="shown.copy.frost.evidence" layout="why" />
+  } @else {
+    @if (notKnown(); as unknown) {
+      <p class="block block--none">
+        <mat-icon svgIcon="hortinis:info" />
+        {{ unknown }}
+      </p>
+    }
+    <p class="note">
+      <mat-icon svgIcon="hortinis:info" />
+      {{ language.text('frostExposure') }}
+    </p>
+  }
 }
-@if (shown.catalogChanged) {
-  <p class="note note--changed">
-    <mat-icon svgIcon="hortinis:info" />
-    {{ language.text('catalogChanged') }}
-  </p>
-}
-<hortinis-evidence-blocks
-  [observation]="shown.copy.observation"
-  [target]="shown.target"
-  [catalog]="shown.copy.catalog" />

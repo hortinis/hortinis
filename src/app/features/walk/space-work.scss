@@ -1,3 +1,4 @@
+@use '../forecast/forecast';
 @use '../suggestion/suggestion';
 @use '@angular/material' as mat;
 
@@ -206,6 +207,25 @@ $wide: '(min-width: 760px)';
   margin-left: 4px;
   vertical-align: -2px;
   color: suggestion.$on-tint;
+}
+
+.task__forecast {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  color: forecast.$on-frost;
+  font: 500 0.75rem/1rem system-ui;
+
+  &--heat {
+    color: forecast.$on-heat;
+  }
+
+  mat-icon {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
 }
 
 // One amber mark per open suggestion, under the planting's date.

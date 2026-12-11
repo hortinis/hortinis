@@ -1,3 +1,4 @@
+import { type Forecast, type PrecautionCopy } from '../forecast';
 import { type PlantName } from '../planting';
 import { type CatalogEvidence, type EvidenceCopy } from '../suggestion';
 import { sameEvidencePlanting } from './catalog-evidence.rule';
@@ -27,4 +28,31 @@ export function plantingChanged(
   current: { crop: PlantName; variety?: PlantName },
 ): boolean {
   return !sameEvidencePlanting(copy.planting, current);
+}
+
+/**
+ * Whether the garden's forecast is no longer the one a precaution task was added from: the
+ * gardener has entered another since. While the forecast is still read, nothing has changed.
+ */
+export function forecastReplaced(copy: PrecautionCopy, current: Forecast | undefined): boolean {
+  const { date, low, high, enteredOn } = copy.forecast;
+  return (
+    current !== undefined &&
+    (current.date !== date ||
+      current.low !== low ||
+      current.high !== high ||
+      current.enteredOn !== enteredOn)
+  );
+}
+
+/**
+ * Whether the installed catalog differs from the one a frost task's evidence was read from:
+ * `active` is its release, `null` with no catalog, `undefined` while it is read. A heat task
+ * reads no catalog.
+ */
+export function precautionCatalogChanged(
+  copy: PrecautionCopy,
+  active: string | null | undefined,
+): boolean {
+  return copy.warning === 'frost' && active !== undefined && (copy.release ?? null) !== active;
 }

@@ -18,6 +18,7 @@ import {
   gardenExample,
   precautionDue,
   precautionKey,
+  precautionWarning,
   validateForecast,
 } from './forecast.rule';
 
@@ -276,6 +277,13 @@ describe('forecast rules', () => {
       ],
     ])('differs by %s', (_, other) => {
       expect(other).not.toBe(key);
+    });
+  });
+
+  describe('precautionWarning', () => {
+    it.each(['frost', 'heat'] as const)('reads %s from the key', (warning) => {
+      const id = precautionKey(garden, 'a' as HortinisUuid, warning, day('2026-05-06'));
+      expect(precautionWarning(id)).toBe(warning);
     });
   });
 

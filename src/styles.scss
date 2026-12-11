@@ -220,6 +220,21 @@ html {
   );
 }
 
+// A short phone sheet at the bottom of the screen: the forecast form.
+.hortinis-bottom-dialog {
+  @include mat.dialog-overrides(
+    (
+      container-min-width: 100vw,
+      container-max-width: 100vw,
+      container-small-max-width: 100vw,
+    )
+  );
+
+  .mat-mdc-dialog-surface {
+    border-radius: 28px 28px 0 0;
+  }
+}
+
 // On a phone, snackbars sit above the bottom bar and the walk's thumb row.
 @media (max-width: 759px) {
   .hortinis-snackbar.mat-mdc-snack-bar-container {

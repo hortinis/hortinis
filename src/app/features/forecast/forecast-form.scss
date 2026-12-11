@@ -1,0 +1,155 @@
+:host {
+  display: block;
+}
+
+.body.mat-mdc-dialog-content {
+  padding-bottom: 8px;
+}
+
+.intro {
+  margin: 0 0 8px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.9375rem;
+}
+
+.example {
+  margin: 0 0 8px -12px;
+}
+
+.label {
+  margin: 8px 0 8px;
+  color: var(--mat-sys-on-surface);
+  font: 500 0.9375rem/1.25rem system-ui;
+}
+
+// Eight days in two rows of four on a phone, one row from 760 px.
+.days {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 4px;
+
+  @media (min-width: 760px) {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 4px 2px;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--mat-sys-on-surface);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+
+  &__weekday {
+    font: 600 0.8125rem/1rem system-ui;
+    overflow-wrap: anywhere;
+  }
+
+  &__date {
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.75rem/1rem system-ui;
+  }
+
+  &--on {
+    border: 2px solid var(--mat-sys-primary);
+    background: var(--hortinis-selection);
+
+    .day__date {
+      color: var(--mat-sys-on-surface);
+    }
+  }
+
+  .days--error & {
+    border-color: var(--mat-sys-error);
+  }
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: var(--mat-sys-error);
+  font: 400 0.8125rem/1.125rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.temperatures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 16px;
+
+  mat-form-field {
+    width: 100%;
+  }
+}
+
+.sign {
+  font: 600 1.125rem/1 system-ui;
+}
+
+.replaces {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--hortinis-field);
+  font: 400 0.8125rem/1.125rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mat-sys-error) 12%, var(--hortinis-dialog));
+  color: var(--mat-sys-on-surface);
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-error);
+  }
+}
+
+.actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 16px);
+
+  .save {
+    flex: 1 1 160px;
+    min-height: 48px;
+    border-radius: 24px;
+
+    @media (min-width: 760px) {
+      flex: 0 0 auto;
+    }
+  }
+}

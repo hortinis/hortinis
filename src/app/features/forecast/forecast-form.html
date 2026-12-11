@@ -1,0 +1,120 @@
+@let busy = forecastForm().submitting();
+<h2 mat-dialog-title>
+  {{ language.text(data.forecast ? 'editForecast' : 'enterYourForecast') }}
+</h2>
+<form [formRoot]="forecastForm">
+  <mat-dialog-content class="body">
+    <p class="intro">{{ language.text('forecastIntro', { garden: data.gardenName }) }}</p>
+    @if (data.example) {
+      <button matButton type="button" class="example" (click)="example()">
+        <mat-icon svgIcon="hortinis:flask" />
+        {{ language.text('seeExample') }}
+      </button>
+    }
+    <p class="label" id="forecast-day-label">{{ language.text('forecastDay') }}</p>
+    <div
+      class="days"
+      [class.days--error]="!!dayError()"
+      role="radiogroup"
+      aria-labelledby="forecast-day-label"
+      [attr.aria-describedby]="dayError() ? 'forecast-day-error' : null">
+      @for (day of days(); track day; let index = $index) {
+        @let chosen = forecastForm.date().value() === day;
+        @let label = chip(day, index);
+        <button
+          type="button"
+          role="radio"
+          class="day"
+          [class.day--on]="chosen"
+          [attr.aria-checked]="chosen"
+          [attr.aria-label]="index === 0 ? language.text('today') + ' ' + label.day : null"
+          [tabIndex]="tabStop(day) ? 0 : -1"
+          (click)="choose(day)"
+          (keydown)="dayKey($event, index)"
+          #dayButton>
+          <span class="day__weekday">{{ label.weekday }}</span>
+          &ngsp;
+          <span class="day__date">{{ label.day }}</span>
+        </button>
+      }
+    </div>
+    @if (dayError(); as error) {
+      <p class="error" id="forecast-day-error">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ error }}
+      </p>
+    }
+    <div class="temperatures">
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ language.text('forecastLow') }}</mat-label>
+        <input
+          matInput
+          inputmode="decimal"
+          autocomplete="off"
+          [formField]="forecastForm.low"
+          #lowInput />
+        <button
+          matIconButton
+          matSuffix
+          type="button"
+          class="sign"
+          [attr.aria-label]="language.text('minusOrPlus')"
+          (click)="toggleSign('low')">
+          ±
+        </button>
+        @for (error of forecastForm.low().errors(); track error.kind) {
+          <mat-error>{{ errorText(error.kind) }}</mat-error>
+        }
+        <mat-hint>{{ language.text('forecastDecimals') }}</mat-hint>
+      </mat-form-field>
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ language.text('forecastHigh') }}</mat-label>
+        <input
+          matInput
+          inputmode="decimal"
+          autocomplete="off"
+          [formField]="forecastForm.high"
+          #highInput />
+        <button
+          matIconButton
+          matSuffix
+          type="button"
+          class="sign"
+          [attr.aria-label]="language.text('minusOrPlus')"
+          (click)="toggleSign('high')">
+          ±
+        </button>
+        @for (error of forecastForm.high().errors(); track error.kind) {
+          <mat-error>{{ errorText(error.kind) }}</mat-error>
+        }
+      </mat-form-field>
+    </div>
+    @if (data.forecast; as forecast) {
+      <p class="replaces">
+        <mat-icon svgIcon="hortinis:info" />
+        {{
+          language.text('forecastReplaces', {
+            date: shortDay(forecast.date),
+          })
+        }}
+      </p>
+    }
+    @if (failed()) {
+      <p class="alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('forecastSaveFailed') }}
+      </p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions class="actions">
+    <button matButton type="button" [matDialogClose]="undefined" [disabled]="busy">
+      {{ language.text('cancel') }}
+    </button>
+    <button matButton="filled" type="submit" class="save" [disabled]="busy">
+      @if (failed()) {
+        <mat-icon svgIcon="hortinis:retry" />
+      }
+      {{ language.text(busy ? 'savingForecast' : failed() ? 'tryAgain' : 'saveForecast') }}
+    </button>
+  </mat-dialog-actions>
+</form>
