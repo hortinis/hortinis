@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { previewFixture } from '../test/catalog-preview-fixture';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { type FixtureOptions, previewFixture } from '../test/catalog-preview-fixture';
 
 export const phone = { width: 360, height: 760 };
 
@@ -128,4 +130,42 @@ export async function installCatalog(page: Page, gardenChecks = false): Promise<
     })),
   );
   await expect(page.getByRole('status')).toHaveText('Catalog preview imported.');
+}
+
+/** Imports a synthetic fixture release on the catalog preview page, in English. */
+export async function importFixture(page: Page, options: FixtureOptions): Promise<void> {
+  await page.goto('/catalog-preview');
+  await page.getByLabel('Catalog preview files').setInputFiles(
+    [...previewFixture(options)].map(([name, buffer]) => ({
+      name,
+      buffer,
+      mimeType: name.endsWith('.gz') ? 'application/gzip' : 'application/json',
+    })),
+  );
+  await expect(page.getByRole('status')).toHaveText('Catalog preview imported.');
+}
+
+/**
+ * Selects a generated release's manifest and the files it names in the catalog preview
+ * import, with any extra files such as the image-pack index.
+ */
+export async function importDirectory(
+  page: Page,
+  directory: string,
+  extraFiles: readonly string[] = [],
+): Promise<void> {
+  const manifest = JSON.parse(readFileSync(resolve(directory, 'manifest.json'), 'utf8')) as {
+    requiredArtifacts: { path: string }[];
+    optionalArtifacts: { path: string }[];
+  };
+  const paths = ['manifest.json', ...manifest.requiredArtifacts.map(({ path }) => path)];
+  for (const { path } of manifest.optionalArtifacts) {
+    if (existsSync(resolve(directory, path))) {
+      paths.push(path);
+    }
+  }
+
+  await page
+    .getByLabel('Catalog preview files')
+    .setInputFiles([...paths.map((path) => resolve(directory, path)), ...extraFiles]);
 }

@@ -23,6 +23,11 @@ export interface FixtureOptions {
    * germination and time-to-harvest facts of the sowing checks.
    */
   gardenChecks?: boolean;
+  /**
+   * With `gardenChecks`, a later release of the same records: Check crop's watering guidance
+   * reads differently and the cultivar's guidance has an unreviewed content review.
+   */
+  revisedGuidance?: boolean;
 }
 
 /**
@@ -111,9 +116,10 @@ function sowingCheckFacts(common: { status: string; evidenceReferenceIds: string
  * Records for garden checks: Check crop with bilingual watering guidance from a source named
  * by its URL, its growing type without guidance, a cultivar of that growing type with guidance
  * recorded in one language from a source with a real name, Bare crop without guidance, and
- * the sowing check facts.
+ * the sowing check facts. A revised release changes the crop's guidance text and leaves the
+ * cultivar's guidance unreviewed.
  */
-function gardenCheckRecords() {
+function gardenCheckRecords(revised: boolean) {
   const common = { status: 'active', evidenceReferenceIds: ['evidence'] };
   const name = (id: string, subject: string, languageTag: string, value: string) => ({
     evidenceReferenceIds: ['evidence'],
@@ -180,7 +186,12 @@ function gardenCheckRecords() {
           steps: [
             {
               role: 'irrigation',
-              guidance: { en: 'Keep moisture steady.', fr: 'Gardez une humidité régulière.' },
+              guidance: revised
+                ? {
+                    en: 'Water deeply once a week.',
+                    fr: 'Arrosez en profondeur une fois par semaine.',
+                  }
+                : { en: 'Keep moisture steady.', fr: 'Gardez une humidité régulière.' },
               stage: { en: 'Summer growth', fr: 'Croissance estivale' },
               allOfConditions: [{ en: 'Dry weather', fr: 'Temps sec' }],
             },
@@ -194,7 +205,7 @@ function gardenCheckRecords() {
         subject: { type: 'cultivar', id: 'check_cultivar' },
         predicate: 'watering_guidance',
         contextId: 'context',
-        reviewId: 'content_review',
+        reviewId: revised ? 'content_review_pending' : 'content_review',
         value: {
           steps: [
             {
@@ -228,6 +239,9 @@ function gardenCheckRecords() {
         homepage: 'https://plants.example/',
       },
     ],
+    review: revised
+      ? [{ id: 'content_review_pending', purpose: 'content', status: 'unreviewed' }]
+      : [],
   };
 }
 
@@ -389,7 +403,7 @@ export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer
     ],
   };
   if (options.gardenChecks) {
-    for (const [kind, records] of Object.entries(gardenCheckRecords())) {
+    for (const [kind, records] of Object.entries(gardenCheckRecords(!!options.revisedGuidance))) {
       chunks[kind as keyof typeof chunks].push(...(records as never[]));
     }
   }
