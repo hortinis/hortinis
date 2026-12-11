@@ -1,0 +1,204 @@
+@use '../planting/planting-form/sheet-dialog';
+@use 'suggestion';
+
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 8px;
+  background: suggestion.$tint;
+  color: suggestion.$on-tint;
+  font: 500 0.8125rem/1.125rem system-ui;
+
+  mat-icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.saved {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--mat-sys-primary);
+  font: 500 0.875rem/1.25rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.context {
+  margin: 0 0 8px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.9375rem;
+}
+
+.why-heading {
+  margin: 12px 0 8px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 600 0.75rem/1rem system-ui;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.other {
+  margin-top: 12px;
+  padding-top: 4px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+
+  .response {
+    justify-content: flex-start;
+    width: calc(100% + 24px);
+    margin: 0 -12px;
+    padding: 0 12px;
+  }
+}
+
+.hint {
+  margin: -4px 0 8px 28px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.8125rem/1.125rem system-ui;
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mat-sys-error) 12%, var(--hortinis-dialog));
+  color: var(--mat-sys-on-surface);
+  font-size: 0.9375rem;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-error);
+  }
+}
+
+// Nothing came up, centred under the two main answers of an emergence check.
+.sheet__buttons--extra {
+  justify-content: center;
+  margin-top: -4px;
+}
+
+// The two main responses share the phone footer and wrap rather than truncate.
+.main {
+  flex-wrap: wrap;
+
+  .response {
+    flex: 1 1 120px;
+    height: auto;
+    min-height: 52px;
+    border-radius: 26px;
+    white-space: normal;
+  }
+}
+
+.wide-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.sheet__head.wide-head {
+  padding-top: 20px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 248px;
+  gap: 28px;
+  align-items: start;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+
+  .response {
+    justify-content: flex-start;
+    width: 100%;
+    padding: 0 16px;
+    white-space: normal;
+  }
+
+  .response--main {
+    justify-content: center;
+  }
+
+  .hint {
+    margin: -2px 4px 8px 16px;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  &__rule {
+    height: 1px;
+    margin: 6px 0;
+    background: var(--mat-sys-outline-variant);
+  }
+}
+
+.panel {
+  &__title {
+    margin: 0 0 2px;
+    font: 400 1.5rem/2rem system-ui;
+  }
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 4px;
+
+    .response {
+      flex: 1 1 150px;
+      white-space: normal;
+    }
+
+    &--secondary {
+      margin-top: 0;
+
+      .response {
+        flex: 0 1 auto;
+        padding: 0 12px;
+      }
+    }
+  }
+
+  .alert {
+    margin: 8px 0;
+  }
+}
+
+.end-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -1,0 +1,76 @@
+@let count = reminders().length + dismissed().length;
+<mat-expansion-panel class="panel">
+  <mat-expansion-panel-header>
+    <mat-panel-title>
+      {{ language.text('remindersAndDismissed') }}
+      <span class="count">{{ language.number(count) }}</span>
+    </mat-panel-title>
+  </mat-expansion-panel-header>
+  @if (reminders().length) {
+    <h3>{{ language.text('reminders') }}</h3>
+    <ul class="rows">
+      @for (suggestion of reminders(); track suggestion.id) {
+        @let pending = pendingIds().has(suggestion.id);
+        <li class="row" [attr.data-reminder]="suggestion.id">
+          <span class="icon"><mat-icon svgIcon="hortinis:bell" /></span>
+          <div class="row__text">
+            <span class="row__title">{{ title(suggestion) }}</span>
+            &ngsp;
+            <span class="row__meta">{{ target(suggestion) }}</span>
+            &ngsp;
+            <span class="row__meta">{{ comesBack(suggestion) }}</span>
+          </div>
+          <div class="row__actions">
+            <button
+              matButton
+              type="button"
+              [disabled]="pending"
+              disabledInteractive
+              (click)="showNow.emit(suggestion)">
+              <mat-icon svgIcon="hortinis:eye" />
+              {{ language.text('showNow') }}
+            </button>
+            <button
+              matButton
+              type="button"
+              [disabled]="pending"
+              disabledInteractive
+              (click)="changeDate.emit(suggestion)">
+              <mat-icon svgIcon="hortinis:calendar" />
+              {{ language.text('changeDate') }}
+            </button>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+  @if (dismissed().length) {
+    <h3>{{ language.text('dismissedHeading') }}</h3>
+    <ul class="rows">
+      @for (dismissal of dismissed(); track dismissal.plantingId) {
+        @let pending = pendingIds().has(dismissal.plantingId);
+        <li class="row row--dismissed" [attr.data-dismissal]="dismissal.plantingId">
+          <span class="icon"><mat-icon svgIcon="hortinis:water" /></span>
+          <div class="row__text">
+            <span class="row__title">{{ language.text('wateringSuggestions') }}</span>
+            &ngsp;
+            <span class="row__meta">{{ target(dismissal) }}</span>
+            &ngsp;
+            <span class="row__meta">{{ dismissedOn(dismissal) }}</span>
+          </div>
+          <div class="row__actions">
+            <button
+              matButton
+              type="button"
+              [disabled]="pending"
+              disabledInteractive
+              (click)="restore.emit(dismissal)">
+              <mat-icon svgIcon="hortinis:retry" />
+              {{ language.text('restore') }}
+            </button>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</mat-expansion-panel>

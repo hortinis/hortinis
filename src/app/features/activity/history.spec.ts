@@ -11,6 +11,9 @@ import { PlantingPersistence } from '../../persistence/features/planting-persist
 import { TaskPersistence } from '../../persistence/features/task-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { CLOCK, fixedClock } from '../../utils/clock';
+import { SuggestionPersistence } from '../../persistence/features/suggestion-persistence';
+import { SuggestionService } from '../suggestion/suggestion-service';
+import { AppLanguage } from '../../localization/app-language';
 import { Device } from '../../utils/device';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7 } from '../../utils/uuid-v7';
@@ -298,6 +301,163 @@ describe('History', () => {
       spy.mockImplementation(history);
       await click(all('button', page()).find((element) => text(element) === 'Try again'));
       await until(() => !!entry('Sown'), 'loaded');
+    });
+
+    it('labels checks, and the watering that answered a suggestion or its task', async () => {
+      const suggestions = TestBed.inject(SuggestionService);
+      const check = async (observation: 'dry' | 'moist', date: string) => {
+        const result = await suggestions.recordCheck(garden.id, generateUuidV7(), {
+          plantingId: basil.id,
+          observation,
+          date: date as LocalDate,
+        });
+        if (!result.ok) throw new Error(result.failure);
+        return result.value ?? '';
+      };
+      const first = await check('dry', '2026-06-14');
+      await suggestions.recordWatering(garden.id, first, generateUuidV7(), {
+        date: '2026-06-14' as LocalDate,
+      });
+      const second = await check('dry', '2026-06-15');
+      const taskId = generateUuidV7();
+      await suggestions.accept(garden.id, second, taskId, 'Water Basil');
+      await TestBed.inject(TaskService).complete(garden.id, taskId);
+      await check('moist', '2026-06-16');
+      await open();
+
+      await until(() => days().length === 4, 'four days');
+      // Entries of one day keep their creation order, which a fixed clock does not decide here.
+      const sorted = days().map((day) => ({ ...day, entries: [...day.entries].sort() }));
+      expect(sorted.slice(0, 3)).toEqual([
+        {
+          heading: 'Today · Tuesday 16 June',
+          entries: [
+            'Checked soil near the roots: Moist / Basil · Patio container',
+            'Watering / Basil · Patio container / Task: Water Basil',
+          ],
+        },
+        {
+          heading: 'Yesterday · Monday 15 June',
+          entries: ['Checked soil near the roots: Dry / Basil · Patio container'],
+        },
+        {
+          heading: 'Sunday 14 June',
+          entries: [
+            'Checked soil near the roots: Dry / Basil · Patio container',
+            'Watering / Basil · Patio container / After the dry-soil check',
+          ],
+        },
+      ]);
+      expect(
+        entry('Checked soil near the roots: Moist')?.querySelector('.icon--check'),
+      ).not.toBeNull();
+    });
+
+    it('closes the open suggestion when its Dry entry is deleted, and Undo restores both', async () => {
+      const result = await TestBed.inject(SuggestionService).recordCheck(
+        garden.id,
+        generateUuidV7(),
+        { plantingId: basil.id, observation: 'dry', date: '2026-06-16' as LocalDate },
+      );
+      if (!result.ok || !result.value) throw new Error('No suggestion.');
+      const id = result.value;
+      const state = async () =>
+        (await TestBed.inject(SuggestionPersistence).get(garden.id, id))?.state;
+      await open();
+
+      await until(() => !!entry('Checked soil near the roots: Dry'), 'entry');
+      await click(more('Checked soil near the roots: Dry'));
+      expect(menuNote()).toBe(
+        'Its suggestion closes if you haven’t answered it and no other dry check remains. A task already added stays.',
+      );
+      await click(menuItem('Delete'));
+      await until(() => !entry('Checked soil near the roots: Dry'), 'deleted');
+      expect(snackBar()).toBe('Entry deleted. Undo');
+      expect(await state()).toBeUndefined();
+
+      await click(snackButton());
+      await until(() => !!entry('Checked soil near the roots: Dry'), 'restored');
+      expect(await state()).toEqual({ kind: 'open' });
+    });
+
+    it('reopens a suggested task when its Watering entry is deleted, and says so', async () => {
+      const suggestions = TestBed.inject(SuggestionService);
+      const result = await suggestions.recordCheck(garden.id, generateUuidV7(), {
+        plantingId: basil.id,
+        observation: 'dry',
+        date: '2026-06-16' as LocalDate,
+      });
+      if (!result.ok || !result.value) throw new Error('No suggestion.');
+      const taskId = generateUuidV7();
+      await suggestions.accept(garden.id, result.value, taskId, 'Water Basil');
+      await TestBed.inject(TaskService).complete(garden.id, taskId);
+      await open();
+
+      await until(() => !!entry('Watering'), 'entry');
+      await click(more('Watering'));
+      expect(menuNote()).toBe('Its task opens again.');
+      await click(menuItem('Delete'));
+      await until(() => !entry('Watering'), 'deleted');
+      expect(snackBar()).toBe('Entry deleted. The task is open again. Undo');
+    });
+
+    it('labels the emergence answers, and deleting one asks the check again', async () => {
+      const emergenceId = `${garden.id}:${basil.id}:emergence:1`;
+      const answer = (observation: 'came-up' | 'nothing', plantingId = basil.id) =>
+        TestBed.inject(SuggestionPersistence).answerEmergence(
+          garden.id,
+          `${garden.id}:${plantingId}:emergence:1`,
+          generateUuidV7(),
+          observation,
+          '2026-06-16' as LocalDate,
+          {
+            observation: { check: 'emergence', observation, date: '2026-06-16' as LocalDate },
+            planting: { crop: { source: 'own', name: 'Basil' } },
+            catalog: { status: 'own-crop' },
+            savedOn: '2026-06-16' as LocalDate,
+          },
+        );
+      const radish = await TestBed.inject(PlantingService).add(garden.id, generateUuidV7(), {
+        spaceId: bed.id,
+        crop: { source: 'own', name: 'Radish' },
+        start: 'sown',
+        date: '2026-06-03' as LocalDate,
+      });
+      if (!radish.ok) throw new Error(radish.failure);
+      await answer('came-up');
+      await answer('nothing', radish.value.id);
+      await open();
+
+      await until(() => !!entry('Came up') && !!entry('Nothing came up'), 'entries');
+      const icon = entry('Came up')?.querySelector('.icon--check mat-icon');
+      expect(icon?.getAttribute('data-mat-icon-name')).toBe('sown');
+      await click(more('Came up'));
+      expect(menuNote()).toBe('Hortinis asks again whether it came up.');
+      await click(menuItem('Delete'));
+      await until(() => !entry('Came up'), 'deleted');
+      await expect(
+        TestBed.inject(SuggestionPersistence).sowingPlanting(garden.id, emergenceId),
+      ).resolves.toMatchObject({ emergence: { state: { kind: 'open' } } });
+
+      TestBed.inject(AppLanguage).select('fr');
+      await until(() => !!entry('Rien n’a levé'), 'French label');
+    });
+
+    it('says deleting a Moist check that closed a suggestion can reopen it', async () => {
+      const suggestions = TestBed.inject(SuggestionService);
+      const check = async (observation: 'dry' | 'moist') =>
+        suggestions.recordCheck(garden.id, generateUuidV7(), {
+          plantingId: basil.id,
+          observation,
+          date: '2026-06-16' as LocalDate,
+        });
+      await check('dry');
+      await check('moist');
+      await open();
+
+      await until(() => !!entry('Checked soil near the roots: Moist'), 'entry');
+      await click(more('Checked soil near the roots: Moist'));
+      expect(menuNote()).toBe('The suggestion it closed can open again.');
     });
   });
 

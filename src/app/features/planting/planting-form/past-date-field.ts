@@ -15,7 +15,7 @@ import {
   MatDatepickerToggle,
   MatDatepickerToggleIcon,
 } from '@angular/material/datepicker';
-import { MatError, MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { AppLanguage } from '../../../localization/app-language';
@@ -61,6 +61,7 @@ class DayAdapter extends NativeDateAdapter {
     MatDatepickerToggle,
     MatDatepickerToggleIcon,
     MatError,
+    MatHint,
     MatFormField,
     MatIcon,
     MatInput,
@@ -90,10 +91,18 @@ export class PastDateField implements FormValueControl<LocalDate> {
   readonly touched = model(false);
   readonly errors = input<readonly ValidationError.WithOptionalFieldTree[]>([]);
   readonly label = input.required<string>();
+  /** The earliest day allowed, when there is one; the calendar and Yesterday stop there. */
+  readonly firstDay = input<LocalDate>();
+  /** A line under the field, such as the range `firstDay` allows. */
+  readonly hint = input<string>();
 
   protected readonly shortcuts = ['today', 'yesterday'] as const;
   protected readonly selected = computed(() => dateOf(this.value()));
   protected readonly latest = computed(() => dateOf(this.today()));
+  protected readonly earliest = computed(() => {
+    const min = this.firstDay();
+    return min ? dateOf(min) : null;
+  });
   protected readonly near = computed(() => nearDay(this.value(), this.today()));
   protected readonly showError = computed(() => this.touched() && this.errors().length > 0);
   protected readonly errorState: ErrorStateMatcher = { isErrorState: () => this.showError() };
@@ -103,6 +112,12 @@ export class PastDateField implements FormValueControl<LocalDate> {
       this.value.set(toLocalDate(date));
       this.touched.set(true);
     }
+  }
+
+  /** A shortcut to a day before `firstDay` is disabled. */
+  protected allowed(day: 'today' | 'yesterday'): boolean {
+    const min = this.firstDay();
+    return !min || day === 'today' || addDays(this.today(), -1) >= min;
   }
 
   protected shortcut(day: 'today' | 'yesterday'): void {

@@ -19,21 +19,45 @@ export interface PlantingTargetDetails {
   variety?: PlantName;
 }
 
-/** The work an activity records. Litres are in litres. */
+/**
+ * A check Hortinis can suggest work from: the soil check that can lead to watering, and the
+ * sowing checks that ask whether a crop came up and whether it is ready to harvest.
+ */
+export type CheckKind = 'watering' | 'emergence' | 'harvest';
+
+/** The gardener's answer to "Soil near the roots". */
+export type SoilObservation = 'dry' | 'moist';
+
+/** An answer to "Has … come up?" that history keeps. "Not yet" is a reminder instead. */
+export type EmergenceObservation = 'came-up' | 'nothing';
+
+/** A check entry: the soil near the roots of a planting, or whether it came up. */
+export type CheckWork =
+  | { kind: 'check'; check: 'watering'; observation: SoilObservation }
+  | { kind: 'check'; check: 'emergence'; observation: EmergenceObservation };
+
+/**
+ * The work an activity records. Litres are in litres. A watering made by marking a suggested
+ * task done names that task. A check records the gardener's answer on a planting.
+ */
 export type Work =
-  | { kind: 'watering'; litres?: number }
+  | { kind: 'watering'; litres?: number; task?: { id: HortinisUuid; title: string } }
   | { kind: 'weeding' }
   | { kind: 'feeding' }
   | { kind: 'harvest' }
   | { kind: 'other'; name: string }
-  | { kind: 'task-done'; taskId: HortinisUuid; taskTitle: string };
+  | { kind: 'task-done'; taskId: HortinisUuid; taskTitle: string }
+  | CheckWork;
 
 export type ActivityKind = Work['kind'];
 
-/** Work the gardener logs, as opposed to the entry that completing a task records. */
-export type LoggedWork = Exclude<Work, { kind: 'task-done' }>;
+/** Work the gardener logs, as opposed to the entries that completing a task or a check records. */
+export type LoggedWork = Exclude<Work, { kind: 'task-done' } | { kind: 'check' }>;
 
-/** A history entry the gardener can delete. Only a task-done entry may lack a target. */
+/**
+ * A history entry the gardener can delete. Only a task-done entry may lack a target. A Dry
+ * check counted in a suggestion and a watering made from one name that suggestion.
+ */
 export interface Activity {
   id: HortinisUuid;
   gardenId: HortinisUuid;
@@ -41,6 +65,7 @@ export interface Activity {
   target?: WorkTarget;
   date: LocalDate;
   note?: string;
+  suggestionId?: string;
 }
 
 export interface LogWorkInput {

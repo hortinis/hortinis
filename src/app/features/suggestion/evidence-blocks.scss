@@ -1,0 +1,233 @@
+:host {
+  display: block;
+}
+
+.ev {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 12px;
+  background: var(--hortinis-card);
+
+  p {
+    margin: 0;
+  }
+
+  &--variety {
+    border-left: 4px solid var(--mat-sys-primary);
+  }
+
+  &--crop {
+    border-left: 4px solid var(--mat-sys-outline);
+  }
+
+  &--observation {
+    border-color: transparent;
+    background: var(--hortinis-selection);
+    color: var(--mat-sys-on-primary-container);
+
+    .ev__head {
+      color: inherit;
+    }
+
+    .ev__say {
+      font-weight: 600;
+      font-size: 1rem;
+    }
+  }
+
+  &--none {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    border-style: dashed;
+    background: transparent;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+
+    mat-icon {
+      flex: none;
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  &--error {
+    border-color: var(--mat-sys-error);
+    color: var(--mat-sys-on-surface);
+
+    mat-icon {
+      color: var(--mat-sys-error);
+    }
+  }
+
+  &--loading {
+    display: grid;
+    gap: 8px;
+  }
+}
+
+.ev__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin: 0 0 4px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 600 0.75rem/1rem system-ui;
+  letter-spacing: 0.3px;
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.ev__who {
+  color: var(--mat-sys-on-surface);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.ev__say {
+  font: 400 0.9375rem/1.375rem system-ui;
+  overflow-wrap: anywhere;
+}
+
+.ev__meta {
+  margin-top: 2px;
+  font: 400 0.8125rem/1.125rem system-ui;
+  opacity: 0.9;
+}
+
+.ev__due {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 6px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.875rem/1.25rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.quals {
+  margin: 6px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.8125rem/1.125rem system-ui;
+
+  div {
+    margin: 2px 0;
+  }
+
+  dt {
+    display: inline;
+    font-weight: 600;
+  }
+
+  dd {
+    display: inline;
+    margin: 0 0 0 4px;
+  }
+}
+
+.source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 8px !important;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.75rem/1rem system-ui;
+
+  &__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-height: 24px;
+    color: var(--mat-sys-primary);
+    font-weight: 600;
+    text-underline-offset: 3px;
+
+    mat-icon {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  &__name {
+    color: var(--mat-sys-on-surface);
+    font-weight: 600;
+  }
+
+  &__release {
+    flex-basis: 100%;
+  }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 4px;
+  border-radius: 8px;
+  background: var(--mat-sys-surface-container-highest);
+  color: var(--mat-sys-on-surface);
+  font: 500 0.75rem/1rem system-ui;
+
+  mat-icon {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+.missing,
+.rests {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0 8px;
+  font: 500 0.875rem/1.25rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    color: var(--mat-sys-primary);
+  }
+}
+
+.missing {
+  color: var(--mat-sys-on-surface-variant);
+  font-weight: 400;
+}
+
+.skeleton {
+  height: 14px;
+  border-radius: 7px;
+  background: var(--hortinis-field);
+
+  &--short {
+    width: 60%;
+  }
+}
+
+.loading {
+  margin: 0 0 8px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.8125rem;
+}
+
+// A step after another step's limits starts a new group.
+.quals + .ev__say {
+  margin-top: 8px;
+}
+
+.quals:empty {
+  display: none;
+}

@@ -185,6 +185,28 @@ export class CatalogPersistence {
     });
   }
 
+  /**
+   * Reads records of the active snapshot in one transaction, by kind or by ID. `undefined`
+   * when the snapshot is no longer active.
+   */
+  async withSnapshot<T>(
+    snapshotId: string,
+    project: (
+      byKind: (kind: CatalogRecordKind) => Promise<CatalogEntry[]>,
+      get: (id: string) => Promise<CatalogEntry | undefined>,
+    ) => Promise<T>,
+  ): Promise<T | undefined> {
+    return await this.database.transaction('r', this.state, this.records, async () => {
+      if ((await this.state.get(preview))?.active?.id !== snapshotId) {
+        return undefined;
+      }
+      return await project(
+        (kind) => this.byKind(snapshotId, kind),
+        (id) => this.records.get([snapshotId, id]),
+      );
+    });
+  }
+
   private byKind(snapshotId: string, kind: CatalogRecordKind) {
     return this.records.where('[snapshotId+kind]').equals([snapshotId, kind]).toArray();
   }

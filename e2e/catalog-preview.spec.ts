@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { previewFixture } from '../test/catalog-preview-fixture';
+import { importDirectory, waitForOfflineShell } from './helpers';
 
 const bilingualPreview = process.env['HORTINIS_BILINGUAL_CATALOG_PREVIEW_DIR'];
 const discoveryPreview = process.env['HORTINIS_DISCOVERY_CATALOG_PREVIEW_DIR'];
@@ -725,32 +726,6 @@ test('imports the December 1 facts and decodes the installed image pack offline'
 async function expectDecoded(image: Locator): Promise<void> {
   await expect(image).toHaveAttribute('src', /^blob:/);
   await image.evaluate((element: HTMLImageElement) => element.decode());
-}
-
-async function waitForOfflineShell(page: Page): Promise<void> {
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-}
-
-async function importDirectory(
-  page: Page,
-  directory: string,
-  extraFiles: readonly string[] = [],
-): Promise<void> {
-  const manifest = JSON.parse(readFileSync(resolve(directory, 'manifest.json'), 'utf8')) as {
-    requiredArtifacts: { path: string }[];
-    optionalArtifacts: { path: string }[];
-  };
-  const paths = ['manifest.json', ...manifest.requiredArtifacts.map(({ path }) => path)];
-  for (const { path } of manifest.optionalArtifacts) {
-    if (existsSync(resolve(directory, path))) {
-      paths.push(path);
-    }
-  }
-
-  await page
-    .getByLabel('Catalog preview files')
-    .setInputFiles([...paths.map((path) => resolve(directory, path)), ...extraFiles]);
 }
 
 async function openPreview(page: Page): Promise<void> {

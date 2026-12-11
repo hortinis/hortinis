@@ -1,0 +1,222 @@
+import { computed, inject, resource, type ResourceRef, Service } from '@angular/core';
+import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
+import { liveResource } from '../../persistence/live-resource';
+import { type PlantName } from '../planting';
+import {
+  type CatalogEvidence,
+  type EvidenceItem,
+  type EvidencePredicate,
+  type SowingTimings,
+} from '../suggestion';
+import {
+  broaderCropId,
+  type CatalogRecord,
+  evidenceItems,
+  evidenceSubjects,
+  type EvidenceSubject,
+  factReferenceIds,
+  sameEvidencePlanting,
+  sourceIdOf,
+  sowingPredicates,
+  type SubjectRecords,
+  wateringEvidence,
+} from './catalog-evidence.rule';
+
+/** The crop and variety of a planting, the only planting fields evidence depends on. */
+export interface EvidencePlanting {
+  crop: PlantName;
+  variety?: PlantName;
+}
+
+/** The active catalog snapshot: its ID and its release. */
+export interface CatalogSnapshotRef {
+  id: string;
+  release: string;
+}
+
+/**
+ * Watering evidence from the active catalog snapshot for a planting (ADR-0025). The catalog
+ * only supplies what is shown; Hortinis evaluates nothing in it.
+ */
+@Service()
+export class CatalogEvidenceService {
+  private readonly persistence = inject(CatalogPersistence);
+
+  /**
+   * Live evidence for a planting. The snapshot pointer is live; the evidence loads once per
+   * snapshot and planting crop and variety (ADR-0024). Call in an injection context.
+   */
+  evidence(planting: () => EvidencePlanting | undefined): ResourceRef<CatalogEvidence | undefined> {
+    // A live read emits a new planting object after unrelated writes; the same crop and
+    // variety keep the evidence shown instead of reading it again.
+    const current = computed(planting, { equal: sameEvidencePlanting });
+    const snapshot = liveResource({
+      query: async () => {
+        const active = await this.persistence.activeSnapshot();
+        return active ? { id: active.id, release: active.catalogVersion } : null;
+      },
+    });
+    return resource({
+      params: ({ chain }) => {
+        const active = chain(snapshot);
+        const shown = current();
+        return shown && { active, crop: shown.crop, variety: shown.variety };
+      },
+      loader: async ({ params: { active, crop, variety } }) => {
+        if (crop.source === 'own') {
+          return { status: 'own-crop' };
+        }
+        return active
+          ? ((await this.inSnapshot(active, { crop, variety })) ?? this.read({ crop, variety }))
+          : { status: 'no-catalog' };
+      },
+    });
+  }
+
+  /**
+   * A plain read for commands, such as the evidence copy saved with a response. A crop the
+   * gardener named has no catalog guidance, whether or not a catalog is installed.
+   */
+  async read(planting: EvidencePlanting): Promise<CatalogEvidence> {
+    if (planting.crop.source === 'own') {
+      return { status: 'own-crop' };
+    }
+    for (;;) {
+      const active = await this.persistence.activeSnapshot();
+      if (!active) {
+        return { status: 'no-catalog' };
+      }
+      const evidence = await this.inSnapshot(
+        { id: active.id, release: active.catalogVersion },
+        planting,
+      );
+      // `undefined` means another snapshot became active during the read: read it instead.
+      if (evidence) {
+        return evidence;
+      }
+    }
+  }
+
+  private async inSnapshot(
+    snapshot: { id: string; release: string },
+    { crop, variety }: EvidencePlanting,
+  ): Promise<CatalogEvidence | undefined> {
+    const subjects: SubjectRecords[] = [];
+    const queue: EvidenceSubject[] = evidenceSubjects(crop, variety);
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const records = await this.subjectRecords(snapshot.id, next);
+      if (records === undefined) {
+        return undefined;
+      }
+      if (!records) {
+        continue;
+      }
+      subjects.push(records);
+      const broader = next.scope === 'crop' ? broaderCropId(records.subject) : undefined;
+      if (broader) {
+        queue.push({ scope: 'broader-crop', subjectId: broader });
+      }
+    }
+    const items = wateringEvidence(subjects, snapshot.release);
+    return items.length
+      ? { status: 'evidence', release: snapshot.release, items }
+      : { status: 'no-guidance', release: snapshot.release };
+  }
+
+  /** The active snapshot's ID and release, or `null` with no catalog. A plain read. */
+  async snapshot(): Promise<CatalogSnapshotRef | null> {
+    const active = await this.persistence.activeSnapshot();
+    return active ? { id: active.id, release: active.catalogVersion } : null;
+  }
+
+  /**
+   * Every germination and time-to-harvest fact of a snapshot, in one read, by subject, with
+   * each growing type's broader crop. `undefined` when the snapshot is no longer active. The
+   * items carry the crop scope; a check sets the scope the planting gives each subject.
+   */
+  sowingTimings(snapshot: CatalogSnapshotRef): Promise<SowingTimings | undefined> {
+    return this.persistence.withSnapshot(snapshot.id, async (byKind, get) => {
+      const [facts, concepts, names] = await Promise.all([
+        byKind('plant-fact'),
+        byKind('plant-concept'),
+        byKind('localized-name'),
+      ]);
+      const broader = new Map<string, string>();
+      for (const { record } of concepts) {
+        const parent = broaderCropId(record);
+        if (parent) {
+          broader.set(record.id, parent);
+        }
+      }
+      const sowing = facts.filter(({ record }) =>
+        sowingPredicates.includes(record['predicate'] as EvidencePredicate),
+      );
+      const related = new Map<string, CatalogRecord>();
+      const load = async (id: string | undefined) => {
+        const record = id === undefined ? undefined : (related.get(id) ?? (await get(id))?.record);
+        if (id !== undefined && record) {
+          related.set(id, record);
+        }
+        return record;
+      };
+      for (const { record } of sowing) {
+        for (const id of factReferenceIds(record)) {
+          await load(sourceIdOf(await load(id)));
+        }
+      }
+      const items = new Map<string, EvidenceItem[]>();
+      for (const subjectId of new Set(sowing.map(({ subjectId }) => subjectId))) {
+        const subject = subjectId && (await get(subjectId))?.record;
+        if (!subject) {
+          continue;
+        }
+        const entries = [
+          ...sowing.filter((entry) => entry.subjectId === subjectId),
+          ...names.filter((entry) => entry.subjectId === subjectId),
+        ];
+        const shown = evidenceItems(
+          [{ scope: 'crop', subject, entries, related }],
+          snapshot.release,
+          sowingPredicates,
+        );
+        if (shown.length) {
+          items.set(subject.id, shown);
+        }
+      }
+      return { release: snapshot.release, items, broader };
+    });
+  }
+
+  /**
+   * One subject's records in one read: `null` when the subject is not in the snapshot,
+   * `undefined` when the snapshot is no longer active.
+   */
+  private subjectRecords(
+    snapshotId: string,
+    { scope, subjectId }: EvidenceSubject,
+  ): Promise<SubjectRecords | null | undefined> {
+    return this.persistence.withSubject(snapshotId, subjectId, async (entries, get) => {
+      const subject = (await get(subjectId))?.record;
+      if (!subject) {
+        return null;
+      }
+      const related = new Map<string, CatalogRecord>();
+      const load = async (id: string | undefined) => {
+        const record = id === undefined ? undefined : (related.get(id) ?? (await get(id))?.record);
+        if (id !== undefined && record) {
+          related.set(id, record);
+        }
+        return record;
+      };
+      for (const { kind, record } of entries) {
+        if (kind !== 'plant-fact' || record['predicate'] !== 'watering_guidance') {
+          continue;
+        }
+        for (const id of factReferenceIds(record)) {
+          await load(sourceIdOf(await load(id)));
+        }
+      }
+      return { scope, subject, entries, related };
+    });
+  }
+}

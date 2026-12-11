@@ -55,6 +55,7 @@ const icons: Record<ActivityEntry['activity']['work']['kind'], string> = {
   harvest: 'hortinis:harvest',
   other: 'hortinis:other',
   'task-done': 'hortinis:check',
+  check: 'hortinis:eye',
 };
 
 /**
@@ -188,7 +189,11 @@ export class History {
   }
 
   protected icon(entry: HistoryEntry): string {
-    return entry.type === 'activity' ? icons[entry.activity.work.kind] : 'hortinis:sown';
+    if (entry.type !== 'activity') {
+      return 'hortinis:sown';
+    }
+    const work = entry.activity.work;
+    return work.kind === 'check' && work.check === 'emergence' ? 'hortinis:sown' : icons[work.kind];
   }
 
   /** "Watering", "Done: Stake tomatoes", "Mulching", "Sown"… */
@@ -202,6 +207,11 @@ export class History {
         return this.language.text('taskDone', { title: work.taskTitle });
       case 'other':
         return work.name;
+      case 'check':
+        if (work.check === 'emergence') {
+          return this.language.text(work.observation === 'came-up' ? 'cameUp' : 'nothingCameUp');
+        }
+        return this.language.text(work.observation === 'dry' ? 'checkedDry' : 'checkedMoist');
       default:
         return this.language.text(work.kind);
     }
@@ -218,6 +228,42 @@ export class History {
       : this.language.text('litresAmount', { amount: this.language.number(litres) });
   }
 
+  /** "After the dry-soil check" or "Task: Water Courgette" for a watering linked to either. */
+  protected link(entry: HistoryEntry): string {
+    if (entry.type !== 'activity' || entry.activity.work.kind !== 'watering') {
+      return '';
+    }
+    const task = entry.activity.work.task;
+    if (task) {
+      return this.language.text('taskLink', { title: task.title });
+    }
+    return entry.activity.suggestionId ? this.language.text('afterDryCheck') : '';
+  }
+
+  /** A check entry, marked with the amber tint of what Hortinis suggests from it. */
+  protected isCheck(entry: HistoryEntry): boolean {
+    return entry.type === 'activity' && entry.activity.work.kind === 'check';
+  }
+
+  /** The note under Delete: a Done entry reopens its task; a Dry check closes its suggestion. */
+  protected menuNote(entry: HistoryEntry): MessageKey | undefined {
+    if (this.isDone(entry)) {
+      return 'reopensTask';
+    }
+    if (entry.type !== 'activity' || entry.activity.work.kind !== 'check') {
+      return undefined;
+    }
+    // The entry does not hold its suggestion's state, so each note holds in every case.
+    if (!entry.activity.suggestionId) {
+      return undefined;
+    }
+    const work = entry.activity.work;
+    if (work.check === 'emergence') {
+      return work.observation === 'came-up' ? 'cameUpDeleteNote' : 'nothingDeleteNote';
+    }
+    return work.observation === 'dry' ? 'closesSuggestionNote' : 'reopensSuggestionNote';
+  }
+
   protected target(entry: HistoryEntry): string {
     return entry.target ? targetText(entry.target, this.language.language()) : '';
   }
@@ -226,13 +272,18 @@ export class History {
     return entry.type === 'activity' ? (entry.activity.note ?? '') : '';
   }
 
+  /** A Done entry, or a Watering recorded by marking a suggested task done: both reopen it. */
   protected isDone(entry: HistoryEntry): boolean {
-    return entry.type === 'activity' && entry.activity.work.kind === 'task-done';
+    if (entry.type !== 'activity') {
+      return false;
+    }
+    const work = entry.activity.work;
+    return work.kind === 'task-done' || (work.kind === 'watering' && work.task !== undefined);
   }
 
   /**
-   * Deletes an entry at once with Undo. A Done entry opens its task again, and Undo completes
-   * it again. Focus moves to the next entry's ⋮, the previous one at the end, or the heading.
+   * Deletes an entry at once with Undo. A Done entry, or a Watering a suggested task recorded,
+   * opens its task again, and Undo completes it again. Focus moves to the next entry's ⋮, the previous one at the end, or the heading.
    */
   protected async deleteEntry(entry: ActivityEntry): Promise<void> {
     const gardenId = this.gardenId();

@@ -1,0 +1,26 @@
+:host {
+  display: block;
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.8125rem/1.125rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+  }
+
+  &--changed {
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--hortinis-field);
+    color: var(--mat-sys-on-surface);
+  }
+}

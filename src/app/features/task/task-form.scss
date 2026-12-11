@@ -78,3 +78,34 @@
 .submit {
   min-width: 96px;
 }
+
+.why {
+  @include mat.expansion-overrides(
+    (
+      container-background-color: transparent,
+      header-text-size: 0.9375rem,
+      header-text-weight: 500,
+      header-collapsed-state-height: 48px,
+      header-expanded-state-height: 48px,
+    )
+  );
+
+  margin: 4px 0 12px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 0 !important;
+  box-shadow: none !important;
+
+  mat-panel-title {
+    gap: 10px;
+  }
+
+  mat-icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+// The evidence uses the width of the form, not the inset of the panel's body.
+hortinis-why-task {
+  margin: 0 -16px;
+}

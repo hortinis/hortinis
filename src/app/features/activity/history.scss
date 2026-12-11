@@ -1,3 +1,5 @@
+@use '../suggestion/suggestion';
+
 // Sizes follow the approved Garden walk milestone 2 design (work/designs/garden-walk-m2).
 $wide: '(min-width: 760px)';
 
@@ -289,5 +291,30 @@ h1 {
     min-height: 56px;
     margin-top: 16px;
     border-radius: 28px;
+  }
+}
+
+.icon--check {
+  background: suggestion.$tint;
+  color: suggestion.$on-tint;
+}
+
+// The suggestion or task a watering answered.
+.link {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  color: suggestion.$on-tint;
+  font: 500 0.75rem/1rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+
+  &--table {
+    margin-left: 52px;
   }
 }
