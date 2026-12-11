@@ -124,10 +124,13 @@ export class PlantingPersistence {
     });
   }
 
-  /** Removes a planting with its history entries, tasks, suggestions and dismissals. */
+  /**
+   * Removes a planting with its history entries, tasks, suggestions, dismissals and
+   * precautions.
+   */
   async remove(id: HortinisUuid): Promise<void> {
-    const { garden, planting, task, activity, suggestion, dismissal } = this.database;
-    const tables = [garden, planting, task, activity, suggestion, dismissal];
+    const { garden, planting, task, activity, suggestion, dismissal, precaution } = this.database;
+    const tables = [garden, planting, task, activity, suggestion, dismissal, precaution];
     await this.database.transaction('rw', tables, async () => {
       const existing = await planting.get(id);
       if (!existing) {
@@ -136,6 +139,7 @@ export class PlantingPersistence {
       await this.requireGarden(existing.gardenId);
       await activity.where('plantingId').equals(id).delete();
       await task.where('plantingId').equals(id).delete();
+      await precaution.where('plantingId').equals(id).delete();
       await removePlantingSuggestions(this.database, id);
       await planting.delete(id);
     });

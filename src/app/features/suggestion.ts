@@ -25,7 +25,14 @@ export interface Observation {
 
 /** The plant facts Hortinis shows with a check. */
 export type EvidencePredicate =
-  'watering_guidance' | 'germination_profile' | 'harvest_guidance' | 'days_to_first_harvest';
+  | 'watering_guidance'
+  | 'germination_profile'
+  | 'harvest_guidance'
+  | 'days_to_first_harvest'
+  | 'frost_sensitivity';
+
+/** A `frost_sensitivity` value as the catalog records it. */
+export type FrostSensitivity = 'sensitive' | 'tolerant' | 'hardy' | 'unknown';
 
 /** Temperatures in °C as the source gives them, never evaluated. */
 export interface CatalogTemperature {
@@ -132,6 +139,8 @@ export interface EvidenceItem {
   harvestTimes?: HarvestTime[];
   /** `harvest_guidance` conditions on the whole fact: none of its times is counted. */
   conditions?: CatalogText[];
+  /** `frost_sensitivity` only. */
+  frostSensitivity?: FrostSensitivity;
   applicability?: CatalogText;
   setting?: CatalogText;
   context: EvidenceContext;
@@ -248,14 +257,17 @@ export interface SowingPlanting {
 }
 
 /**
- * The germination and time-to-harvest facts of one catalog snapshot by subject ID, with each
- * growing type's broader crop. Both checks read the same items.
+ * Shown facts of some predicates in one catalog snapshot by subject ID, with each growing
+ * type's broader crop: the sowing checks' timings, or the forecast's frost facts.
  */
-export interface SowingTimings {
+export interface SubjectFacts {
   release: string;
   items: ReadonlyMap<string, EvidenceItem[]>;
   broader: ReadonlyMap<string, string>;
 }
+
+/** The germination and time-to-harvest facts of a snapshot. Both checks read the same items. */
+export type SowingTimings = SubjectFacts;
 
 /** The gardener's "Doesn't apply here" for a check on a planting, until they restore it. */
 export interface Dismissal {

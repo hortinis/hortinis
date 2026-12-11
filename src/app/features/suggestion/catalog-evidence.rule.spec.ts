@@ -1,8 +1,11 @@
 import {
   broaderCropId,
   type CatalogRecord,
+  evidenceItems,
   evidenceSubjects,
+  frostPredicates,
   sameEvidencePlanting,
+  sowingPredicates,
   sourceLabel,
   type SubjectRecords,
   subjectNames,
@@ -316,6 +319,141 @@ describe('catalog evidence rules', () => {
     expect(item?.setting).toBe('home garden, Utah, USA');
     expect(item?.qualifications[0]).toBe('Source publication date unknown');
     expect(item?.steps[0]).toMatchObject({ guidance: 'Keep soil evenly moist.', stage: 'all' });
+  });
+
+  it('projects frost sensitivity with its provenance, without rejected or superseded reviews', () => {
+    const frost = (id: string, value: string, reviewId = 'review') =>
+      fact(id, 'carrot', value, { predicate: 'frost_sensitivity', reviewId });
+    const links = new Map([
+      ...related,
+      ['rejected', { id: 'rejected', status: 'rejected' }],
+      ['superseded', { id: 'superseded', status: 'superseded' }],
+    ]);
+    const entries = [
+      ...names,
+      fact('watering', 'carrot', { steps }),
+      frost('frost_a', 'hardy'),
+      frost('frost_b', 'sensitive', 'rejected'),
+      frost('frost_c', 'sensitive', 'superseded'),
+    ];
+
+    const items = evidenceItems(
+      [records('crop', carrot, entries, links)],
+      '2026.12.1',
+      frostPredicates,
+    );
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      scope: 'crop',
+      subjectId: 'carrot',
+      subjectNames: { en: 'Cultivated carrot', fr: 'Carotte' },
+      factId: 'frost_a',
+      predicate: 'frost_sensitivity',
+      frostSensitivity: 'hardy',
+      source: { label: 'biaugerme.com', url: 'https://www.biaugerme.com/carotte' },
+      reviewStatus: 'accepted',
+      release: '2026.12.1',
+    });
+  });
+
+  it('leaves out a frost fact that another shown frost fact supersedes', () => {
+    const frost = (id: string, value: string, extra: object = {}) =>
+      fact(id, 'carrot', value, { predicate: 'frost_sensitivity', ...extra });
+    const items = evidenceItems(
+      [
+        records('crop', carrot, [
+          frost('frost_a', 'hardy'),
+          frost('frost_b', 'sensitive', { supersedesFactIds: ['frost_a'] }),
+        ]),
+      ],
+      '1',
+      frostPredicates,
+    );
+
+    expect(items.map(({ factId, frostSensitivity }) => [factId, frostSensitivity])).toEqual([
+      ['frost_b', 'sensitive'],
+    ]);
+  });
+
+  it('ignores supersession for watering and harvest facts, as before', () => {
+    const watering = wateringEvidence(
+      [
+        records('crop', carrot, [
+          fact('water_a', 'carrot', { steps }),
+          fact('water_b', 'carrot', { steps }, { supersedesFactIds: ['water_a'] }),
+        ]),
+      ],
+      '1',
+    );
+    const harvest = (id: string, timing: object[], extra: object = {}) =>
+      fact(
+        id,
+        'carrot',
+        { operation: 'harvest-timing', part: 'root', guidance: 'Harvest.', timing },
+        { predicate: 'harvest_guidance', ...extra },
+      );
+    const timed = [
+      {
+        role: 'time-to-harvest',
+        start: 'sowing',
+        end: 'harvest',
+        duration: { minimum: 70, unit: 'd' },
+      },
+    ];
+    const sowing = evidenceItems(
+      [
+        records('crop', carrot, [
+          harvest('harvest_a', timed),
+          harvest('harvest_b', [], { supersedesFactIds: ['harvest_a'] }),
+        ]),
+      ],
+      '1',
+      sowingPredicates,
+    );
+
+    expect(watering.map(({ factId }) => factId)).toEqual(['water_a', 'water_b']);
+    expect(sowing.map(({ factId }) => factId)).toEqual(['harvest_a']);
+    expect(sowing[0]?.harvestTimes).toEqual([{ start: 'sowing', unit: 'd', minimum: 70 }]);
+  });
+
+  it('keeps a fact whose superseding fact is not shown', () => {
+    const links = new Map([...related, ['rejected', { id: 'rejected', status: 'rejected' }]]);
+    const items = evidenceItems(
+      [
+        records(
+          'crop',
+          carrot,
+          [
+            fact('frost_a', 'carrot', 'hardy', { predicate: 'frost_sensitivity' }),
+            fact('frost_b', 'carrot', 'sensitive', {
+              predicate: 'frost_sensitivity',
+              supersedesFactIds: ['frost_a'],
+              reviewId: 'rejected',
+            }),
+          ],
+          links,
+        ),
+      ],
+      '1',
+      frostPredicates,
+    );
+
+    expect(items.map(({ factId }) => factId)).toEqual(['frost_a']);
+  });
+
+  it('leaves out a frost value outside the schema', () => {
+    const [item] = evidenceItems(
+      [
+        records('crop', carrot, [
+          fact('frost', 'carrot', 'frozen', { predicate: 'frost_sensitivity' }),
+        ]),
+      ],
+      '1',
+      frostPredicates,
+    );
+
+    expect(item?.frostSensitivity).toBeUndefined();
   });
 
   describe('sameEvidencePlanting', () => {

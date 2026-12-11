@@ -9,6 +9,7 @@ import {
   type EvidencePredicate,
   type EvidenceScope,
   type EvidenceSource,
+  type FrostSensitivity,
   type GerminationTime,
   type GuidanceStep,
   type HarvestTime,
@@ -89,6 +90,11 @@ export const sowingPredicates: readonly EvidencePredicate[] = [
   'harvest_guidance',
   'days_to_first_harvest',
 ];
+
+/** The fact the forecast's frost alert reads (Hortinis's own frost rule, ADR-0025). */
+export const frostPredicates: readonly EvidencePredicate[] = ['frost_sensitivity'];
+
+const frostValues: readonly string[] = ['sensitive', 'tolerant', 'hardy', 'unknown'];
 
 /** Hortinis shows an active fact of the given predicates whose content review was not rejected. */
 export function isShownFact(
@@ -191,25 +197,34 @@ export function wateringEvidence(
 
 /**
  * The evidence items of the given predicates, in the order of the subjects, each subject's
- * facts in ID order. A harvest guidance fact counts only with a time to harvest.
+ * facts in ID order. A `frost_sensitivity` fact that another shown `frost_sensitivity` fact
+ * supersedes (`supersedesFactIds`) is left out; other predicates ignore supersession. A harvest
+ * guidance fact counts only with a time to harvest.
  */
 export function evidenceItems(
   subjects: readonly SubjectRecords[],
   release: string,
   predicates: readonly EvidencePredicate[],
 ): EvidenceItem[] {
-  return subjects.flatMap(({ scope, subject, entries, related }) =>
-    entries
+  return subjects.flatMap(({ scope, subject, entries, related }) => {
+    const shown = entries
       .filter(({ kind, record }) =>
         isShownFact(kind, record, predicates, related.get(String(record['reviewId']))),
       )
-      .map(({ record }) => record)
+      .map(({ record }) => record);
+    const isFrost = (fact: CatalogRecord) =>
+      frostPredicates.includes(fact['predicate'] as EvidencePredicate);
+    const superseded = new Set(
+      shown.filter(isFrost).flatMap((fact) => strings(fact['supersedesFactIds'])),
+    );
+    return shown
+      .filter((fact) => !isFrost(fact) || !superseded.has(fact.id))
       .sort((a, b) => a.id.localeCompare(b.id))
       .map((fact) => toItem(scope, subject, entries, related, fact, release))
       .filter(
         (item) => item.predicate !== 'harvest_guidance' || (item.harvestTimes ?? []).length > 0,
-      ),
-  );
+      );
+  });
 }
 
 function toItem(
@@ -276,6 +291,9 @@ function toItem(
   }
   if (predicate === 'days_to_first_harvest') {
     item.harvestTimes = [toHarvestTime({ ...value, start: value['anchor'], duration: value })];
+  }
+  if (predicate === 'frost_sensitivity' && frostValues.includes(String(fact['value']))) {
+    item.frostSensitivity = fact['value'] as FrostSensitivity;
   }
   return item;
 }

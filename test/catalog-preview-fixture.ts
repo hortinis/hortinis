@@ -28,6 +28,11 @@ export interface FixtureOptions {
    * reads differently and the cultivar's guidance has an unreviewed content review.
    */
   revisedGuidance?: boolean;
+  /**
+   * Adds the `frost_sensitivity` facts of the forecast's frost alert: see
+   * `gardenForecastRecords`.
+   */
+  gardenForecast?: boolean;
 }
 
 /**
@@ -110,6 +115,102 @@ function sowingCheckFacts(common: { status: string; evidenceReferenceIds: string
       value: { anchor: 'after_transplant', minimum: 65, maximum: 90, unit: 'd' },
     },
   ];
+}
+
+/**
+ * Records for the forecast's frost alert: Frost crop is sensitive and its growing type has no
+ * value of its own; Hardy cultivar, a cultivar of Frost crop, is hardy; Hardy crop is hardy;
+ * Tolerant crop is tolerant; Silent crop has no value; Tomato and Basil are sensitive, so a
+ * test can match the forecast table of the design reference.
+ */
+function gardenForecastRecords() {
+  const common = { status: 'active', evidenceReferenceIds: ['evidence'] };
+  const concept = (id: string, extra: object = {}) => ({
+    ...common,
+    id,
+    kind: 'generic',
+    ...extra,
+  });
+  const name = (subject: string, languageTag: string, value: string) => ({
+    evidenceReferenceIds: ['evidence'],
+    id: `name_${subject}_${languageTag}`,
+    subject: { type: 'plant-concept', id: subject },
+    languageTag,
+    value,
+    kind: 'common',
+    preferred: true,
+  });
+  const frost = (subject: string, value: string, type = 'plant-concept') => ({
+    ...common,
+    id: `${subject}_frost`,
+    evidenceReferenceIds: ['forecast_evidence'],
+    subject: { type, id: subject },
+    predicate: 'frost_sensitivity',
+    contextId: 'context',
+    reviewId: 'content_review',
+    value,
+  });
+  return {
+    'plant-concept': [
+      concept('frost_crop'),
+      concept('frost_growing_type', { kind: 'growing-type', parentPlantConceptId: 'frost_crop' }),
+      concept('hardy_crop'),
+      concept('tolerant_crop'),
+      concept('silent_crop'),
+      concept('tomato_crop'),
+      concept('basil_crop'),
+    ],
+    cultivar: [
+      {
+        ...common,
+        id: 'hardy_cultivar',
+        plantConceptId: 'frost_crop',
+        denomination: 'Hardy cultivar',
+      },
+    ],
+    'localized-name': [
+      name('frost_crop', 'en', 'Frost crop'),
+      name('frost_crop', 'fr', 'Culture gélive'),
+      name('frost_growing_type', 'en', 'Frost growing type'),
+      name('hardy_crop', 'en', 'Hardy crop'),
+      name('hardy_crop', 'fr', 'Culture rustique'),
+      name('tolerant_crop', 'en', 'Tolerant crop'),
+      name('silent_crop', 'en', 'Silent crop'),
+      name('tomato_crop', 'en', 'Tomato'),
+      name('tomato_crop', 'fr', 'Tomate'),
+      name('basil_crop', 'en', 'Basil'),
+      name('basil_crop', 'fr', 'Basilic'),
+    ],
+    'plant-fact': [
+      frost('frost_crop', 'sensitive'),
+      frost('hardy_cultivar', 'hardy', 'cultivar'),
+      frost('hardy_crop', 'hardy'),
+      frost('tolerant_crop', 'tolerant'),
+      frost('tomato_crop', 'sensitive'),
+      frost('basil_crop', 'sensitive'),
+    ],
+    'evidence-reference': [
+      {
+        id: 'forecast_evidence',
+        locator: 'Frost',
+        sourceRecordKey: {
+          source: {
+            sourceId: 'forecast_source',
+            sourceManifestId: 'source_manifest',
+            sourceReleaseId: 'release',
+          },
+          recordId: 'forecast_evidence',
+        },
+        rights: {
+          licenceId: 'licence',
+          decision: 'pending-review',
+          reason: 'Synthetic fixture',
+          reviewId: 'rights_review',
+        },
+      },
+    ],
+    source: [{ id: 'forecast_source', name: 'Review evidence: https://www.frost.example/crops' }],
+  };
 }
 
 /**
@@ -404,6 +505,11 @@ export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer
   };
   if (options.gardenChecks) {
     for (const [kind, records] of Object.entries(gardenCheckRecords(!!options.revisedGuidance))) {
+      chunks[kind as keyof typeof chunks].push(...(records as never[]));
+    }
+  }
+  if (options.gardenForecast) {
+    for (const [kind, records] of Object.entries(gardenForecastRecords())) {
       chunks[kind as keyof typeof chunks].push(...(records as never[]));
     }
   }

@@ -16,4 +16,6 @@ export interface TaskRecord {
   completedOn?: string;
   /** The suggestion the task was accepted from. */
   suggestionId?: string;
+  /** The precaution the task was added for: `precautionKey(...)`. */
+  precautionId?: string;
 }

@@ -1,12 +1,4 @@
-import {
-  computed,
-  inject,
-  resource,
-  type ResourceRef,
-  type ResourceStatus,
-  Service,
-  type Signal,
-} from '@angular/core';
+import { inject, type ResourceRef, Service } from '@angular/core';
 import { PlantingUnavailable } from '../../persistence/features/planting-persistence';
 import { GardenUnavailable, SpaceUnavailable } from '../../persistence/features/space-persistence';
 import {
@@ -39,7 +31,7 @@ import {
   type Suggestion,
   type WateringSuggestion,
 } from '../suggestion';
-import { CatalogEvidenceService } from './catalog-evidence';
+import { CatalogEvidenceService, type FactsRead, withFacts } from './catalog-evidence';
 import { harvestDue, sowingChain, sowingEvidence, sowingSuggestions } from './sowing-checks.rule';
 import { groupSuggestions } from './suggestions.rule';
 
@@ -86,18 +78,8 @@ function failureOf(error: unknown): SuggestionFailure {
   throw error;
 }
 
-/**
- * A live read combined with the catalog's sowing timings. It has the calls of a resource that
- * views use; `status` is `resolved` once both are read, even when the value is `undefined`.
- */
-export interface SuggestionRead<T> {
-  readonly value: Signal<T | undefined>;
-  readonly status: Signal<ResourceStatus>;
-  readonly error: Signal<Error | undefined>;
-  hasValue(): boolean;
-  /** Reads again what failed. */
-  reload(): void;
-}
+/** A live read combined with the catalog's sowing timings, as views use a resource. */
+export type SuggestionRead<T> = FactsRead<T>;
 
 /**
  * Suggestions from the gardener's checks (ADR-0025): watering from the soil check, and the
@@ -113,25 +95,10 @@ export class SuggestionService {
   private readonly clock = inject(CLOCK);
   private readonly today = inject(Today);
 
-  /** The active snapshot, live; `null` with no catalog. */
-  private readonly snapshot = liveResource({ query: () => this.evidence.snapshot() });
-  /**
-   * The active snapshot, `null` with no catalog, `undefined` until read. Equal by ID: a write
-   * to the catalog state that keeps the same snapshot emits a new object but changes nothing.
-   */
-  private readonly activeSnapshot = computed(
-    () => (this.snapshot.hasValue() ? this.snapshot.value() : undefined),
-    { equal: (a, b) => a === b || (!!a && !!b && a.id === b.id) },
+  /** The active snapshot and its sowing timings, both live. */
+  private readonly catalog = this.evidence.liveFacts((snapshot) =>
+    this.evidence.sowingTimings(snapshot),
   );
-  /** The sowing timings of the active snapshot, read once per snapshot ID (ADR-0024). */
-  private readonly timings = resource({
-    params: () => {
-      const snapshot = this.activeSnapshot();
-      return snapshot === undefined ? undefined : { snapshot };
-    },
-    loader: async ({ params: { snapshot } }) =>
-      snapshot ? ((await this.evidence.sowingTimings(snapshot)) ?? undefined) : null,
-  });
 
   /** Live suggestions of a garden for Tasks: open, future reminders and dismissed checks. */
   gardenSuggestions(gardenId: () => HortinisUuid | undefined): SuggestionRead<GardenSuggestions> {
@@ -234,9 +201,10 @@ export class SuggestionService {
 
   /** The active snapshot's timings once read: `null` with no catalog. */
   private loadedTimings(): SowingTimings | null | undefined {
-    return this.timings.status() === 'resolved' && this.timings.hasValue()
-      ? this.timings.value()
-      : this.snapshot.hasValue() && this.snapshot.value() === null
+    const { snapshot, facts } = this.catalog;
+    return facts.status() === 'resolved' && facts.hasValue()
+      ? facts.value()
+      : snapshot.hasValue() && snapshot.value() === null
         ? null
         : undefined;
   }
@@ -502,61 +470,17 @@ export class SuggestionService {
     return this.run(() => write(evidence, suggestion));
   }
 
-  /**
-   * Combines a live read with the sowing timings once both are read. A catalog change shows
-   * the read as loading until the new timings are read.
-   */
+  /** Combines a live read with the sowing timings once both are read. */
   private withTimings<I, T>(
     live: ResourceRef<I | undefined>,
     derive: (inputs: I, timings: SowingTimings | null, today: LocalDate) => T | undefined,
   ): SuggestionRead<T> {
-    const timings = computed(() => {
-      const value = this.timings.hasValue() ? this.timings.value() : undefined;
-      return this.timings.status() === 'resolved' && value !== undefined ? { value } : undefined;
-    });
-    const status = computed<ResourceStatus>(() => {
-      if (live.error() || this.snapshot.error() || this.timings.error()) {
-        return 'error';
-      }
-      if (live.status() === 'idle') {
-        return 'idle';
-      }
-      return live.status() === 'resolved' && timings() ? 'resolved' : 'loading';
-    });
-    const value = computed(() => {
-      const read = timings();
-      return status() === 'resolved' && live.hasValue() && read
-        ? derive(live.value() as I, read.value, this.today.date())
-        : undefined;
-    });
-    return {
-      value,
-      status,
-      error: computed(() => live.error() ?? this.snapshot.error() ?? this.timings.error()),
-      hasValue: () => value() !== undefined,
-      reload: () => {
-        for (const read of [live, this.snapshot, this.timings]) {
-          if (read.error()) {
-            read.reload();
-          }
-        }
-      },
-    };
+    return withFacts(live, this.catalog, this.today.date, derive);
   }
 
   /** A plain read of the active snapshot's sowing timings, for commands. */
-  private async readTimings(): Promise<SowingTimings | null> {
-    for (;;) {
-      const snapshot = await this.evidence.snapshot();
-      if (!snapshot) {
-        return null;
-      }
-      const timings = await this.evidence.sowingTimings(snapshot);
-      // `undefined` means another snapshot became active during the read: read it instead.
-      if (timings) {
-        return timings;
-      }
-    }
+  private readTimings(): Promise<SowingTimings | null> {
+    return this.evidence.activeFacts((snapshot) => this.evidence.sowingTimings(snapshot));
   }
 
   /** A planting's sowing checks, with the timings they come from, for a Log work save. */

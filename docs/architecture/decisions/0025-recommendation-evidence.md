@@ -74,6 +74,45 @@ after such changes, so that a cleared release can replace it later.
   for other entries. Dry entries, the watering that settles a suggestion and the task made from
   one name the suggestion.
 
+### Forecast precautions
+
+From Garden walk milestone 4 on, a forecast the gardener enters can lead to precaution tasks.
+
+- **What Hortinis evaluates.** Only the gardener's forecast for one day (a low and a high in
+  °C, entered by the gardener on a given day, one current forecast per garden), Hortinis's own
+  two thresholds and the catalog's `frost_sensitivity`. Frost applies when the low is at or
+  below 0 °C, heat when the high is at or above 32 °C; both can apply. A forecast whose date
+  is before today has expired and has no alerts. Hortinis's example forecast is evaluated
+  against the garden's plantings, is never saved and cannot add tasks.
+- **Frost matching.** For each planting, Hortinis reads eligible `frost_sensitivity` facts
+  (active, content review not rejected or superseded, and not superseded through
+  `supersedesFactIds` by another eligible `frost_sensitivity` fact) on the subject chain above: variety, then crop,
+  then broader crop. The nearest decisive fact wins: `sensitive` lists the planting as
+  frost-sensitive with that evidence item, `hardy` names it as hardy with no task offered. At
+  one level, `sensitive` wins over `hardy`. `unknown` and `tolerant` decide nothing and the
+  next level is read. With no decisive fact, a crop the gardener named, a subject missing from
+  the snapshot or no catalog, the planting is listed with its frost sensitivity not known. A
+  planting whose task for the forecast date is already added stays listed with it, even when
+  the catalog now classes it as hardy. Heat lists every planting with no catalog evidence.
+  The `supersedesFactIds` rule applies to `frost_sensitivity` only; the evidence of the checks
+  above is read as before.
+- **Never inferred.** Spaces have no type and Hortinis never guesses whether a planting is
+  under cover; the screens say so. Catalog `temperature_guidance` is not used. The task names
+  the precaution only ("Protect from frost", "Check soil near the roots") and adds no advice.
+- **Precaution key.** A precaution task is stored in the garden-owned `precaution` table under
+  a deterministic key made of the garden, planting, warning and forecast date, written in one
+  IndexedDB transaction with its task. A second tap, a retry or a second tab gets the task
+  already added; reopening, recalculating or editing the forecast never creates work.
+  Deleting the task, moving it to another planting or removing the planting deletes its
+  precaution and frees the key; a done task keeps it. A task is added only while the stored
+  forecast is still the one the gardener saw.
+- **Saved copy.** The precaution keeps a copy of the forecast (date, low, high, entered on),
+  the threshold that applied, the due date, the planting's crop and variety and, for frost,
+  the evidence item it was listed with or the reason its sensitivity was not known, every
+  text in both languages or as recorded, and the release. The task's "Why this task" stays
+  readable after the forecast is replaced or expires, a language switch, a catalog replacement
+  or a rollback.
+
 ## Alternatives considered
 
 Evaluating the catalog's cultivation rules would need rule types and site data the catalog does
