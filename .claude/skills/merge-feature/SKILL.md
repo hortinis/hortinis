@@ -13,6 +13,11 @@ branch based on the feature branch. Work from the main checkout.
 
 Request: $ARGUMENTS
 
+Once you know which subsessions you merge (step 1), name this session `Merge Mx Py`, where x
+is the milestone and y the subsession number from its brief (`m4-2-….md` is `Merge M4 P2`).
+When you merge several, list each number: `Merge M4 P1 P2`. Use a session-title tool when one
+is available; otherwise ask the owner to run `/rename Merge Mx Py`.
+
 Ask the owner before every commit, push, branch deletion and worktree removal. Never force
 push and never rewrite history that has been pushed.
 

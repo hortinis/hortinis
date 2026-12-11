@@ -12,6 +12,12 @@ approved briefs and ready worktrees that implementation sessions will pick up.
 
 Request: $ARGUMENTS
 
+## Session name
+
+Name this session `Feature Mx`, where x is the milestone being scoped (for example
+`Feature M4`). Use a session-title tool when one is available; otherwise ask the owner to
+run `/rename Feature Mx` first.
+
 Talk to the owner in plain, user-facing language: what a gardener can do, see and decide.
 Give technical detail (files, types, tables, services) only when the owner asks for it.
 
@@ -87,6 +93,9 @@ Once the owner approves the scope and the design (if any), write one brief per s
 in `work/briefs/<milestone>-<n>-<slug>.md`, for example `m2-1-plantings.md`. Follow
 [brief-template.md](brief-template.md).
 
+- Give each brief its session name `Impl : Mx Py`, where x is the milestone and y the
+  subsession number, matching the file name (`m2-1-plantings.md` is `Impl : M2 P1`).
+
 - Record every owner decision from this session with today's date, including approved
   departures from the maquette.
 - Spell out mobile and desktop behavior where they differ.
@@ -115,7 +124,8 @@ For each approved brief, from the main checkout:
 4. Run `pnpm install --frozen-lockfile` in the worktree.
 
 Make sure each brief's working directory and branch match the worktree. Report to the owner:
-each worktree path, its branch and the brief to hand to its session, and that once the
+each worktree path, its branch, the brief to hand to its session and that session's name
+(`Impl : Mx Py`), and that once the
 subsessions are done and committed, `/merge-feature` integrates them.
 
 ## Never

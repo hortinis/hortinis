@@ -1,5 +1,7 @@
 # <Area> <milestone> · Subsession <n>: <short title>
 
+Session name: `Impl : M<milestone> P<n>`
+
 Working directory: `/home/julien/Documents/workspace/hortinis-<slug>`
 (branch `<prefix>/<slug>`, based on `feat/<feature>` at `<short commit>`). Dependencies,
 `.env.local` and `.catalog/schemas.json` are already in place.
@@ -43,6 +45,8 @@ Storage records never leave `persistence/`. Add every user-facing string to both
 
 ## Process
 
+0. **Name this session** `Impl : M<milestone> P<n>`. Use a session-title tool when one is
+   available; otherwise ask the owner to run `/rename Impl : M<milestone> P<n>`.
 1. **Analyse, then present an implementation plan and stop.** Read this brief, the files it
    names and the code you will touch. Reply with a short plan the owner can adjust:
    - the files to create, edit or delete, with one line each on what changes;
