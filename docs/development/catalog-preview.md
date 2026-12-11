@@ -257,3 +257,13 @@ root to verify that import in Chromium. The test checks the summary, several
 added facts on new cultivars and growing types against their catalog records,
 and the four establishment facts from the r2 test, then decodes all 163 photo
 placements after an offline reload.
+
+The same variable also runs the Garden walk checks test in
+[the garden checks suite](../../e2e/garden-checks.spec.ts). It reads the expected
+records from the release files, imports the release, and sows Cultivated carrot
+with the variety Touchon. A Dry check shows the Touchon guidance from
+`biaugerme.com` and the crop guidance from `manitoba.ca`, each marked curator
+accepted with its release. The emergence check is due 4 days after sowing, from
+the GROW Edible Plant Database germination time at 26 °C. After Came up, the
+harvest check counts 120 days from sowing from the Touchon harvest time. Sweet
+basil shows no watering guidance.

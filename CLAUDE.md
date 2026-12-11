@@ -106,6 +106,11 @@ that owns its tables and explicit `transaction('rw', ...)` boundaries:
 - `features/activity-persistence.ts`: `activity` and the Activity history. History adds each
   planting's Sown or Planted entry, which is read from the planting itself, not stored.
   Deleting a "Done" entry reopens its task in the same transaction.
+- `features/suggestion-persistence.ts`: `suggestion` and `dismissal`. A suggestion is one
+  episode of a planting's check, keyed by garden, planting, check and episode, so a second
+  accept or a second tab never adds a second task. Its writes share one transaction with the
+  `activity` and `task` rows they link: a check, a watering, an accepted task, Mark done and
+  their Undo.
 - `catalog/catalog-persistence.ts`: `catalogRecords`, `catalogState` and `catalogImages`.
 
 Writes that span tables, such as removing a planting with its history and tasks, stay in one
@@ -123,9 +128,10 @@ garden or redirects to the current one, and switching garden there reloads the p
 garden. There is no first-run setup step; gardens are created from the walk, the garden switcher
 or the Gardens page. The walk's space card lists the space's due tasks and plantings and opens
 Log work (`features/activity/log-work/`), which can add a planting as a step in the same dialog.
-`Layout` builds both shells from the `destinations` list in `utils/routing.ts`. Below 760 CSS px
-(`Device.wide` in `utils/device.ts`) it shows a bottom bar with Menu, Garden walk and Tasks and a
-left drawer; from 760 px a permanent sidebar. After each route change focus moves to the page's
+Log work also records a planting's checks; their suggestions appear in Log work, under
+Suggestions on Tasks and on the walk. `Layout` builds both shells from the `destinations` list
+in `utils/routing.ts`. Below 760 CSS px (`Device.wide` in `utils/device.ts`) it shows a bottom
+bar with Menu, Garden walk and Tasks and a left drawer; from 760 px a permanent sidebar. After each route change focus moves to the page's
 `h1`.
 
 **Catalog preview (`features/catalog-preview/`):** this is the most complex area. The user
@@ -141,6 +147,17 @@ so the app can switch to a production-eligible release later. The contract and l
 [docs/development/catalog-preview.md](docs/development/catalog-preview.md). A synthetic catalog
 for tests is in `test/catalog-preview-fixture.ts`. Real releases are produced under
 `../hortinis-plants/local-output/`.
+
+**Suggestions (`features/suggestion/`):** the evidence contract is
+[ADR-0025](docs/architecture/decisions/0025-recommendation-evidence.md). Hortinis owns each
+check's logic: a Dry "Soil near the roots" check suggests watering, and a sown planting gets an
+emergence check, then a harvest check. It evaluates only the gardener's observation, the
+catalog's germination time and its time to harvest (`sowing-checks.rule.ts`). Everything else
+in catalog guidance is shown as written, with its scope (variety, crop or broader crop), source,
+review status and release (`catalog-evidence.rule.ts`), and Hortinis adds no advice of its own.
+Before a response, the explanation is read live from the active snapshot. A task, watering or
+dismissal saves a copy of the evidence, so its "Why this task" survives a language switch, a
+catalog replacement or a rollback.
 
 **Localization:** messages are bundled TypeScript dictionaries (`localization/messages.en.ts`,
 `messages.fr.ts`) and switching happens at runtime offline
@@ -159,6 +176,8 @@ offline maquette are in `docs/design/garden-walk/`. The maquette is a rough draf
 not a specification. Each feature's owner-approved design replaces it: mobile first, with a
 desktop version that may be completely different. Scope features with `/feature-session`. The full site maquette is in
 `work/Hortinis-Garden-and-Planning.zip`. Git does not track it, but keep it. Milestones 1
-(spaces, the walk screen and the navigation shell) and 2 (plantings, Log work, Tasks and
-Activity history) are in place; `e2e/garden-work.spec.ts` holds the milestone 2 acceptance
-test. Start each later milestone only when the owner asks for it.
+(spaces, the walk screen and the navigation shell), 2 (plantings, Log work, Tasks and
+Activity history) and 3 (checks that lead to suggested work, with catalog evidence) are in
+place; `e2e/garden-work.spec.ts` holds the milestone 2 acceptance test and
+`e2e/garden-checks.spec.ts` the milestone 3 one. Start each later milestone only when the
+owner asks for it.
