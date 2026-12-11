@@ -14,6 +14,7 @@ import {
   navigation,
   phone,
   type Words,
+  waitForOfflineShell,
   waitForServiceWorker,
 } from './helpers';
 
@@ -143,6 +144,20 @@ async function openHistory(page: Page): Promise<void> {
 
 function suggestionsGroup(page: Page, name = 'Suggestions'): Locator {
   return page.getByRole('region', { name, exact: true });
+}
+
+/**
+ * Checks that Tasks lists no suggestion, once it has read its tasks and suggestions: the
+ * heading also shows while it loads, so wait for the empty state, a task group or the
+ * reminders panel first.
+ */
+async function expectNoSuggestions(page: Page): Promise<void> {
+  const loaded = page
+    .getByRole('heading', { level: 2, name: english.noTasks })
+    .or(page.locator('section.group'))
+    .or(page.getByRole('button', { name: /^Reminders and dismissed/ }));
+  await expect(loaded.first()).toBeVisible();
+  await expect(suggestionsGroup(page).getByRole('button')).toHaveCount(0);
 }
 
 /** A row under Suggestions on Tasks, by its title. */
@@ -322,7 +337,7 @@ test('responds to Dry: record, add to tasks with Undo and Mark done, remind, dis
   await expect(dialog).toBeHidden();
 
   await openTasks(page);
-  await expect(suggestionsGroup(page)).toHaveCount(0);
+  await expectNoSuggestions(page);
   await page.getByRole('button', { name: /^Reminders and dismissed/ }).click();
   const reminder = page.locator('[data-reminder]');
   await expect(reminder).toContainText('Water Chard');
@@ -384,6 +399,9 @@ test('suggests nothing from Moist, no check or a removed planting, and closes on
   await dialog.getByRole('option', { name: 'Weeding' }).click();
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
+  await openTasks(page);
+  await expectNoSuggestions(page);
+  await openWalk(page);
   await expect(page.locator('.mark')).toHaveCount(0);
 
   // Moist after Dry closes the unanswered suggestion.
@@ -443,7 +461,7 @@ test('suggests nothing from Moist, no check or a removed planting, and closes on
   await expect(radishDry).toHaveCount(0);
   await messageGone(page);
   await openTasks(page);
-  await expect(suggestionsGroup(page)).toHaveCount(0);
+  await expectNoSuggestions(page);
 });
 
 test('a Dry check after a settled suggestion opens a new one', async ({ page }) => {
@@ -454,7 +472,7 @@ test('a Dry check after a settled suggestion opens a new one', async ({ page }) 
   await expect(dialog).toBeHidden();
   await messageGone(page);
   await openTasks(page);
-  await expect(suggestionsGroup(page)).toHaveCount(0);
+  await expectNoSuggestions(page);
 
   await setDay(page, 1);
   await page.goto('/walk');
@@ -511,7 +529,7 @@ test('accepting twice, or from two pages at once, adds one task', async ({ page,
   const today = page.getByRole('region', { name: 'Today', exact: true });
   await expect(today.getByRole('checkbox', { name: /^Mark done: Water Carrot/ })).toHaveCount(1);
   await expect(today.getByRole('checkbox', { name: /^Mark done: Water Beetroot/ })).toHaveCount(1);
-  await expect(suggestionsGroup(page)).toHaveCount(0);
+  await expectNoSuggestions(page);
 });
 
 test('asks whether a sowing came up, then when it is ready to harvest', async ({ page }) => {
@@ -532,7 +550,7 @@ test('asks whether a sowing came up, then when it is ready to harvest', async ({
 
   // Check crop germinates in 3 to 4 days: nothing on day 3, the check on day 4.
   await tasksOn(3);
-  await expect(suggestionsGroup(page)).toHaveCount(0);
+  await expectNoSuggestions(page);
   await tasksOn(4);
   await expect(suggestionRow(page, emergence)).toContainText(
     `Sown ${dayLabel(0)} · due since ${dayLabel(4)}`,
@@ -564,7 +582,7 @@ test('asks whether a sowing came up, then when it is ready to harvest', async ({
 
   // Not yet asks again 3 days later.
   await tasksOn(6);
-  await expect(suggestionsGroup(page)).toHaveCount(0);
+  await expectNoSuggestions(page);
   await tasksOn(7);
   await expect(suggestionRow(page, emergence)).toContainText(`Reminder · due since ${dayLabel(4)}`);
 
@@ -580,7 +598,7 @@ test('asks whether a sowing came up, then when it is ready to harvest', async ({
   await messageGone(page);
 
   await tasksOn(34);
-  await expect(suggestionsGroup(page)).toHaveCount(0);
+  await expectNoSuggestions(page);
   await tasksOn(35);
   await expect(suggestionRow(page, harvest)).toContainText(
     `Came up ${dayLabel(7)} · due since ${dayLabel(35)}`,
@@ -600,7 +618,7 @@ test('asks whether a sowing came up, then when it is ready to harvest', async ({
   await messageGone(page);
 
   await tasksOn(41);
-  await expect(suggestionsGroup(page)).toHaveCount(0);
+  await expectNoSuggestions(page);
   await tasksOn(42);
   await expect(suggestionRow(page, harvest)).toBeVisible();
 
@@ -619,7 +637,7 @@ test('asks whether a sowing came up, then when it is ready to harvest', async ({
   await logWork.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(logWork).toBeHidden();
   await tasksOn(43);
-  await expect(suggestionsGroup(page)).toHaveCount(0);
+  await expectNoSuggestions(page);
 
   // The planted crop's harvest check counts 65 days from planting.
   await tasksOn(65);
@@ -728,6 +746,7 @@ test('keeps a task’s evidence across a language switch, a new snapshot, a roll
   await page.getByRole('button', { name: 'Restore previous preview (1.0.0)' }).click();
   await expect(page.getByRole('status')).toHaveText('Previous catalog preview restored.');
   await openTasks(page);
+  await waitForOfflineShell(page);
   await context.setOffline(true);
   try {
     await page.reload();
@@ -882,7 +901,7 @@ test('answers a suggestion in the Tasks side panel on a desktop', async ({ page 
   await expect(page.getByRole('region', { name: 'Today', exact: true })).toContainText(
     'Water Check crop',
   );
-  await expect(suggestionsGroup(page)).toHaveCount(0);
+  await expectNoSuggestions(page);
   await expect(page.getByRole('heading', { level: 2, name: 'Add a task' })).toBeFocused();
 });
 

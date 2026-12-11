@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { previewFixture } from '../test/catalog-preview-fixture';
-import { importDirectory } from './helpers';
+import { importDirectory, waitForOfflineShell } from './helpers';
 
 const bilingualPreview = process.env['HORTINIS_BILINGUAL_CATALOG_PREVIEW_DIR'];
 const discoveryPreview = process.env['HORTINIS_DISCOVERY_CATALOG_PREVIEW_DIR'];
@@ -726,25 +726,6 @@ test('imports the December 1 facts and decodes the installed image pack offline'
 async function expectDecoded(image: Locator): Promise<void> {
   await expect(image).toHaveAttribute('src', /^blob:/);
   await image.evaluate((element: HTMLImageElement) => element.decode());
-}
-
-async function waitForOfflineShell(page: Page): Promise<void> {
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-  // A controller alone does not mean the shell is cached: wait for every prefetched file.
-  await page.waitForFunction(async () => {
-    const manifest = (await (await fetch('/ngsw.json')).json()) as {
-      assetGroups: { name: string; urls: string[] }[];
-    };
-    const urls = manifest.assetGroups.find(({ name }) => name === 'app')?.urls ?? [];
-    const cacheName = (await caches.keys()).find((name) => name.includes(':assets:app:cache'));
-    if (!cacheName) {
-      return false;
-    }
-    const cache = await caches.open(cacheName);
-    const cached = new Set((await cache.keys()).map(({ url }) => new URL(url).pathname));
-    return urls.length > 0 && urls.every((url) => cached.has(url));
-  });
 }
 
 async function openPreview(page: Page): Promise<void> {
