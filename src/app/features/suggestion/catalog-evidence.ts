@@ -1,6 +1,7 @@
 import { computed, inject, resource, type ResourceRef, Service } from '@angular/core';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { liveResource } from '../../persistence/live-resource';
+import { type FrostFacts } from '../forecast';
 import { type PlantName } from '../planting';
 import {
   type CatalogEvidence,
@@ -15,6 +16,7 @@ import {
   evidenceSubjects,
   type EvidenceSubject,
   factReferenceIds,
+  frostPredicates,
   sameEvidencePlanting,
   sourceIdOf,
   sowingPredicates,
@@ -135,6 +137,23 @@ export class CatalogEvidenceService {
    * items carry the crop scope; a check sets the scope the planting gives each subject.
    */
   sowingTimings(snapshot: CatalogSnapshotRef): Promise<SowingTimings | undefined> {
+    return this.subjectFacts(snapshot, sowingPredicates);
+  }
+
+  /**
+   * Every `frost_sensitivity` fact of a snapshot, in one read, by subject, with each growing
+   * type's broader crop, for the forecast's frost alert. `undefined` when the snapshot is no
+   * longer active. The items carry the crop scope, as with `sowingTimings`.
+   */
+  frostFacts(snapshot: CatalogSnapshotRef): Promise<FrostFacts | undefined> {
+    return this.subjectFacts(snapshot, frostPredicates);
+  }
+
+  /** The shown facts of the given predicates of a snapshot by subject, in one read. */
+  private subjectFacts(
+    snapshot: CatalogSnapshotRef,
+    predicates: readonly EvidencePredicate[],
+  ): Promise<SowingTimings | undefined> {
     return this.persistence.withSnapshot(snapshot.id, async (byKind, get) => {
       const [facts, concepts, names] = await Promise.all([
         byKind('plant-fact'),
@@ -148,8 +167,8 @@ export class CatalogEvidenceService {
           broader.set(record.id, parent);
         }
       }
-      const sowing = facts.filter(({ record }) =>
-        sowingPredicates.includes(record['predicate'] as EvidencePredicate),
+      const selected = facts.filter(({ record }) =>
+        predicates.includes(record['predicate'] as EvidencePredicate),
       );
       const related = new Map<string, CatalogRecord>();
       const load = async (id: string | undefined) => {
@@ -159,25 +178,25 @@ export class CatalogEvidenceService {
         }
         return record;
       };
-      for (const { record } of sowing) {
+      for (const { record } of selected) {
         for (const id of factReferenceIds(record)) {
           await load(sourceIdOf(await load(id)));
         }
       }
       const items = new Map<string, EvidenceItem[]>();
-      for (const subjectId of new Set(sowing.map(({ subjectId }) => subjectId))) {
+      for (const subjectId of new Set(selected.map(({ subjectId }) => subjectId))) {
         const subject = subjectId && (await get(subjectId))?.record;
         if (!subject) {
           continue;
         }
         const entries = [
-          ...sowing.filter((entry) => entry.subjectId === subjectId),
+          ...selected.filter((entry) => entry.subjectId === subjectId),
           ...names.filter((entry) => entry.subjectId === subjectId),
         ];
         const shown = evidenceItems(
           [{ scope: 'crop', subject, entries, related }],
           snapshot.release,
-          sowingPredicates,
+          predicates,
         );
         if (shown.length) {
           items.set(subject.id, shown);

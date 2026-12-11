@@ -1,7 +1,9 @@
 import {
   broaderCropId,
   type CatalogRecord,
+  evidenceItems,
   evidenceSubjects,
+  frostPredicates,
   sameEvidencePlanting,
   sourceLabel,
   type SubjectRecords,
@@ -316,6 +318,56 @@ describe('catalog evidence rules', () => {
     expect(item?.setting).toBe('home garden, Utah, USA');
     expect(item?.qualifications[0]).toBe('Source publication date unknown');
     expect(item?.steps[0]).toMatchObject({ guidance: 'Keep soil evenly moist.', stage: 'all' });
+  });
+
+  it('projects frost sensitivity with its provenance, without rejected or superseded reviews', () => {
+    const frost = (id: string, value: string, reviewId = 'review') =>
+      fact(id, 'carrot', value, { predicate: 'frost_sensitivity', reviewId });
+    const links = new Map([
+      ...related,
+      ['rejected', { id: 'rejected', status: 'rejected' }],
+      ['superseded', { id: 'superseded', status: 'superseded' }],
+    ]);
+    const entries = [
+      ...names,
+      fact('watering', 'carrot', { steps }),
+      frost('frost_a', 'hardy'),
+      frost('frost_b', 'sensitive', 'rejected'),
+      frost('frost_c', 'sensitive', 'superseded'),
+    ];
+
+    const items = evidenceItems(
+      [records('crop', carrot, entries, links)],
+      '2026.12.1',
+      frostPredicates,
+    );
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      scope: 'crop',
+      subjectId: 'carrot',
+      subjectNames: { en: 'Cultivated carrot', fr: 'Carotte' },
+      factId: 'frost_a',
+      predicate: 'frost_sensitivity',
+      frostSensitivity: 'hardy',
+      source: { label: 'biaugerme.com', url: 'https://www.biaugerme.com/carotte' },
+      reviewStatus: 'accepted',
+      release: '2026.12.1',
+    });
+  });
+
+  it('leaves out a frost value outside the schema', () => {
+    const [item] = evidenceItems(
+      [
+        records('crop', carrot, [
+          fact('frost', 'carrot', 'frozen', { predicate: 'frost_sensitivity' }),
+        ]),
+      ],
+      '1',
+      frostPredicates,
+    );
+
+    expect(item?.frostSensitivity).toBeUndefined();
   });
 
   describe('sameEvidencePlanting', () => {

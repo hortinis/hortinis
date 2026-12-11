@@ -56,6 +56,49 @@ describe('CatalogEvidenceService', () => {
     });
   });
 
+  describe('with the garden forecast fixture', () => {
+    beforeEach(async () => {
+      await install(previewFixture({ gardenForecast: true }));
+    });
+
+    it('reads every frost sensitivity fact of the snapshot once', async () => {
+      const snapshot = await service.snapshot();
+      const facts = snapshot && (await service.frostFacts(snapshot));
+
+      expect(facts?.release).toBe('1.0.0');
+      expect(facts?.broader.get('frost_growing_type')).toBe('frost_crop');
+      expect(
+        [...(facts?.items ?? [])].map(([subject, items]) => [
+          subject,
+          items.map(({ frostSensitivity }) => frostSensitivity),
+        ]),
+      ).toEqual(
+        expect.arrayContaining([
+          ['frost_crop', ['sensitive']],
+          ['hardy_cultivar', ['hardy']],
+          ['hardy_crop', ['hardy']],
+          ['tolerant_crop', ['tolerant']],
+          ['tomato_crop', ['sensitive']],
+          ['basil_crop', ['sensitive']],
+        ]),
+      );
+      expect(facts?.items.has('silent_crop')).toBe(false);
+      expect(facts?.items.get('hardy_cultivar')?.[0]).toMatchObject({
+        subjectNames: { en: 'Hardy cultivar', fr: 'Hardy cultivar' },
+        predicate: 'frost_sensitivity',
+        source: { label: 'frost.example', url: 'https://www.frost.example/crops' },
+        reviewStatus: 'accepted',
+      });
+    });
+
+    it('reads no frost facts from a snapshot that is no longer active', async () => {
+      const snapshot = await service.snapshot();
+      await install(previewFixture({ version: '2.0.0' }));
+
+      await expect(service.frostFacts(snapshot!)).resolves.toBeUndefined();
+    });
+  });
+
   describe('with the garden checks fixture', () => {
     beforeEach(async () => {
       await install(previewFixture({ gardenChecks: true }));

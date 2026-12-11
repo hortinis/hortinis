@@ -14,6 +14,8 @@ export interface Task {
   target?: TargetDetails;
   /** The suggestion the task was made from; its evidence copy explains the task. */
   suggestionId?: string;
+  /** The precaution the task was added for; its saved copy explains the task. */
+  precautionId?: string;
 }
 
 export interface TaskInput {

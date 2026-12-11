@@ -9,6 +9,7 @@ import {
   type EvidencePredicate,
   type EvidenceScope,
   type EvidenceSource,
+  type FrostSensitivity,
   type GerminationTime,
   type GuidanceStep,
   type HarvestTime,
@@ -89,6 +90,11 @@ export const sowingPredicates: readonly EvidencePredicate[] = [
   'harvest_guidance',
   'days_to_first_harvest',
 ];
+
+/** The fact the forecast's frost alert reads (Hortinis's own frost rule, ADR-0025). */
+export const frostPredicates: readonly EvidencePredicate[] = ['frost_sensitivity'];
+
+const frostValues: readonly string[] = ['sensitive', 'tolerant', 'hardy', 'unknown'];
 
 /** Hortinis shows an active fact of the given predicates whose content review was not rejected. */
 export function isShownFact(
@@ -276,6 +282,9 @@ function toItem(
   }
   if (predicate === 'days_to_first_harvest') {
     item.harvestTimes = [toHarvestTime({ ...value, start: value['anchor'], duration: value })];
+  }
+  if (predicate === 'frost_sensitivity' && frostValues.includes(String(fact['value']))) {
+    item.frostSensitivity = fact['value'] as FrostSensitivity;
   }
   return item;
 }

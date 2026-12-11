@@ -25,7 +25,14 @@ export interface Observation {
 
 /** The plant facts Hortinis shows with a check. */
 export type EvidencePredicate =
-  'watering_guidance' | 'germination_profile' | 'harvest_guidance' | 'days_to_first_harvest';
+  | 'watering_guidance'
+  | 'germination_profile'
+  | 'harvest_guidance'
+  | 'days_to_first_harvest'
+  | 'frost_sensitivity';
+
+/** A `frost_sensitivity` value as the catalog records it. */
+export type FrostSensitivity = 'sensitive' | 'tolerant' | 'hardy' | 'unknown';
 
 /** Temperatures in °C as the source gives them, never evaluated. */
 export interface CatalogTemperature {
@@ -132,6 +139,8 @@ export interface EvidenceItem {
   harvestTimes?: HarvestTime[];
   /** `harvest_guidance` conditions on the whole fact: none of its times is counted. */
   conditions?: CatalogText[];
+  /** `frost_sensitivity` only. */
+  frostSensitivity?: FrostSensitivity;
   applicability?: CatalogText;
   setting?: CatalogText;
   context: EvidenceContext;
