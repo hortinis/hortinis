@@ -257,14 +257,17 @@ export interface SowingPlanting {
 }
 
 /**
- * The germination and time-to-harvest facts of one catalog snapshot by subject ID, with each
- * growing type's broader crop. Both checks read the same items.
+ * Shown facts of some predicates in one catalog snapshot by subject ID, with each growing
+ * type's broader crop: the sowing checks' timings, or the forecast's frost facts.
  */
-export interface SowingTimings {
+export interface SubjectFacts {
   release: string;
   items: ReadonlyMap<string, EvidenceItem[]>;
   broader: ReadonlyMap<string, string>;
 }
+
+/** The germination and time-to-harvest facts of a snapshot. Both checks read the same items. */
+export type SowingTimings = SubjectFacts;
 
 /** The gardener's "Doesn't apply here" for a check on a planting, until they restore it. */
 export interface Dismissal {

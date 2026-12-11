@@ -1,12 +1,7 @@
 import { type PlantingTargetDetails } from '../activity';
-import {
-  type ForecastEvaluation,
-  type FrostFacts,
-  type GardenForecast,
-  type PrecautionTask,
-} from '../forecast';
+import { type ForecastEvaluation, type GardenForecast, type PrecautionTask } from '../forecast';
 import { type PlantName } from '../planting';
-import { type EvidenceItem, type FrostSensitivity } from '../suggestion';
+import { type EvidenceItem, type FrostSensitivity, type SubjectFacts } from '../suggestion';
 import {
   type CatalogRecord,
   evidenceItems,
@@ -28,6 +23,7 @@ import {
 
 const today = '2026-05-05' as LocalDate;
 const day = (value: string) => value as LocalDate;
+const tomorrow = '2026-05-06' as LocalDate;
 const garden = 'garden' as HortinisUuid;
 
 function item(
@@ -57,7 +53,7 @@ const catalog = (subjectId: string): PlantName => ({
 });
 const own: PlantName = { source: 'own', name: 'Lemon thyme' };
 
-const facts: FrostFacts = {
+const facts: SubjectFacts = {
   release: 'r1',
   items: new Map([
     ['courgette', [item('courgette', 'sensitive')]],
@@ -68,6 +64,10 @@ const facts: FrostFacts = {
     ['mystery', [item('mystery', 'unknown')]],
     ['tolerant', [item('tolerant', 'tolerant')]],
     ['unknown-variety', [item('unknown-variety', 'unknown')]],
+    [
+      'conflict',
+      [item('conflict', 'hardy', 'conflict_a'), item('conflict', 'sensitive', 'conflict_b')],
+    ],
   ]),
   broader: new Map([
     ['mini-cucumber', 'cucumber'],
@@ -191,6 +191,20 @@ describe('forecast rules', () => {
     });
 
     it.each([
+      ['on the crop', { crop: catalog('conflict') }, 'crop'],
+      [
+        'on the variety, over a hardy crop',
+        { crop: catalog('leek'), variety: catalog('conflict') },
+        'variety',
+      ],
+    ])('lets sensitive win over hardy at the same level %s', (_, planting, scope) => {
+      expect(classifyFrost(planting, facts)).toMatchObject({
+        kind: 'sensitive',
+        evidence: { scope, factId: 'conflict_b' },
+      });
+    });
+
+    it.each([
       ['unknown', { crop: catalog('mystery') }, facts, 'no-value'],
       ['unknown on the broader crop', { crop: catalog('mini-mystery') }, facts, 'no-value'],
       ['tolerant', { crop: catalog('tolerant') }, facts, 'no-value'],
@@ -226,7 +240,7 @@ describe('forecast rules', () => {
           'r1',
           frostPredicates,
         );
-      const reviewed: FrostFacts = {
+      const reviewed: SubjectFacts = {
         release: 'r1',
         items: new Map([
           ['variety', shown('variety', [fact('variety_frost', 'variety', 'hardy', 'rejected')])],
@@ -293,7 +307,7 @@ describe('forecast rules', () => {
       due: day(date),
       done,
     });
-    const evaluate = (input: Partial<GardenForecast>, from: FrostFacts | null = facts) =>
+    const evaluate = (input: Partial<GardenForecast>, from: SubjectFacts | null = facts) =>
       evaluateForecast({ plantings, precautions: [], ...input }, from, today);
     const current = (evaluation: ForecastEvaluation) => {
       if (evaluation.status !== 'current') {
@@ -403,6 +417,49 @@ describe('forecast rules', () => {
       expect(rows[2]).toMatchObject({ earlierOpen: false });
       expect(rows[2]?.added).toBeUndefined();
     });
+  });
+
+  it('keeps a hardy planting listed and counted once its task for this date was added', () => {
+    const leek = target('leek-1', catalog('leek'));
+    const evaluation = evaluateForecast(
+      {
+        forecast: {
+          gardenId: garden,
+          date: tomorrow,
+          low: -2,
+          high: 13,
+          enteredOn: today,
+          source: 'gardener',
+        },
+        plantings: [leek, target('garlic-1', catalog('leek'))],
+        precautions: [
+          {
+            id: 'leek-key',
+            plantingId: 'leek-1' as HortinisUuid,
+            warning: 'frost',
+            date: tomorrow,
+            taskId: 'leek-task' as HortinisUuid,
+            due: today,
+            done: false,
+          },
+        ],
+      },
+      facts,
+      today,
+    );
+    const frost = evaluation.status === 'current' ? evaluation.alerts[0] : undefined;
+
+    expect(frost?.rows).toMatchObject([
+      {
+        target: { plantingId: 'leek-1' },
+        frost: { kind: 'hardy' },
+        added: { taskId: 'leek-task', precautionId: 'leek-key', due: today, done: false },
+      },
+    ]);
+    expect(frost?.hardy.map(({ target: { plantingId } }) => plantingId)).toEqual(['garlic-1']);
+    expect(alertSummaries(evaluation)).toEqual([
+      { warning: 'frost', listed: 1, added: 1, allAdded: true },
+    ]);
   });
 
   it('makes an example frost for tomorrow that is never the gardener’s', () => {

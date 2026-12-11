@@ -171,7 +171,7 @@ describe('ForecastPersistence', () => {
     it('adds the task and its precaution in one write', async () => {
       const taskId = generateUuidV7();
 
-      await expect(forecasts.addTask(input({ taskId }))).resolves.toBe(taskId);
+      await expect(forecasts.addTask(input({ taskId }))).resolves.toMatchObject({ taskId });
 
       const id = precautionKey(gardenId, courgette.id, 'frost', tomorrow);
       await expect(database.task.toArray()).resolves.toEqual([
@@ -195,9 +195,44 @@ describe('ForecastPersistence', () => {
       const first = generateUuidV7();
       await forecasts.addTask(input({ taskId: first }));
 
-      await expect(forecasts.addTask(input())).resolves.toBe(first);
-      await expect(forecasts.addTask(input({ taskId: first }))).resolves.toBe(first);
+      await expect(forecasts.addTask(input())).resolves.toMatchObject({ taskId: first });
+      await expect(forecasts.addTask(input({ taskId: first }))).resolves.toMatchObject({
+        taskId: first,
+      });
       await expect(database.task.count()).resolves.toBe(1);
+    });
+
+    it('returns the stored task’s due date when the key is taken', async () => {
+      const first = generateUuidV7();
+      await forecasts.addTask(input({ taskId: first }));
+      const key = precautionKey(gardenId, courgette.id, 'frost', tomorrow);
+      const target = { kind: 'planting', plantingId: courgette.id } as const;
+
+      await tasks.change(first, { title: 'Protect', due: tomorrow, target }, today);
+      await expect(forecasts.addTask(input())).resolves.toEqual({ taskId: first, due: tomorrow });
+      await expect(forecasts.addedTask(gardenId, key)).resolves.toEqual({
+        taskId: first,
+        due: tomorrow,
+      });
+
+      await tasks.change(first, { title: 'Protect', target }, today);
+      await expect(forecasts.addTask(input())).resolves.toEqual({ taskId: first });
+      await expect(forecasts.addedTask(otherGardenId, key)).resolves.toBeUndefined();
+    });
+
+    it('refuses a task ID already used by another task', async () => {
+      const taskId = generateUuidV7();
+      await forecasts.addTask(input({ taskId }));
+      const plain = generateUuidV7();
+      await tasks.add(gardenId, plain, { title: 'Weed' }, today);
+
+      await expect(forecasts.addTask(input({ taskId, warning: 'heat' }))).rejects.toBeInstanceOf(
+        TaskUnavailable,
+      );
+      await expect(
+        forecasts.addTask(input({ taskId: plain, plantingId: tomato.id })),
+      ).rejects.toBeInstanceOf(TaskUnavailable);
+      await expect(database.precaution.count()).resolves.toBe(1);
     });
 
     it('adds one task from two database connections', async () => {
@@ -213,7 +248,7 @@ describe('ForecastPersistence', () => {
       ]);
       otherTab.close();
 
-      expect(results[0]).toBe(results[1]);
+      expect(results[0]).toEqual(results[1]);
       await expect(database.task.count()).resolves.toBe(1);
       await expect(database.precaution.count()).resolves.toBe(1);
     });
@@ -266,7 +301,9 @@ describe('ForecastPersistence', () => {
       await expect(database.task.count()).resolves.toBe(0);
       await expect(database.precaution.count()).resolves.toBe(0);
       const again = generateUuidV7();
-      await expect(forecasts.addTask(input({ taskId: again }))).resolves.toBe(again);
+      await expect(forecasts.addTask(input({ taskId: again }))).resolves.toMatchObject({
+        taskId: again,
+      });
     });
 
     it('does not undo a done task, another task or another garden’s', async () => {
@@ -288,7 +325,9 @@ describe('ForecastPersistence', () => {
 
       await expect(database.precaution.count()).resolves.toBe(0);
       const again = generateUuidV7();
-      await expect(forecasts.addTask(input({ taskId: again }))).resolves.toBe(again);
+      await expect(forecasts.addTask(input({ taskId: again }))).resolves.toMatchObject({
+        taskId: again,
+      });
     });
 
     it('keeps the precaution of a done task and records a Done entry', async () => {
@@ -298,7 +337,7 @@ describe('ForecastPersistence', () => {
       await expect(database.activity.toArray()).resolves.toMatchObject([
         { kind: 'task-done', taskId, taskTitle: 'Protect from frost: Courgette', date: today },
       ]);
-      await expect(forecasts.addTask(input())).resolves.toBe(taskId);
+      await expect(forecasts.addTask(input())).resolves.toMatchObject({ taskId });
     });
 
     it('keeps the precaution when the task changes on its planting', async () => {

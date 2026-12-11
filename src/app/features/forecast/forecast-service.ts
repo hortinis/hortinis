@@ -1,12 +1,6 @@
+import { inject, type ResourceRef, Service } from '@angular/core';
 import {
-  computed,
-  inject,
-  resource,
-  type ResourceRef,
-  type ResourceStatus,
-  Service,
-} from '@angular/core';
-import {
+  type AddedPrecautionTask,
   ForecastChanged,
   ForecastPersistence,
 } from '../../persistence/features/forecast-persistence';
@@ -24,12 +18,10 @@ import {
   type ForecastEvaluation,
   type ForecastInput,
   type ForecastInputError,
-  type FrostFacts,
   type PrecautionCopy,
   type Warning,
 } from '../forecast';
-import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
-import { type SuggestionRead } from '../suggestion/suggestion-service';
+import { CatalogEvidenceService, type FactsRead, withFacts } from '../suggestion/catalog-evidence';
 import {
   activeWarnings,
   classifyFrost,
@@ -54,13 +46,20 @@ export type ForecastFailure =
   | 'example';
 
 /** A live read combined with the active catalog's frost facts, as views use a resource. */
-export type ForecastRead<T> = SuggestionRead<T>;
+export type ForecastRead<T> = FactsRead<T>;
 
-/** The precaution task just added, or the one already added under the same key. */
+/**
+ * The precaution task just added, or the one already added under the same key with its due
+ * date now (the gardener may have cleared it).
+ */
 export interface AddedPrecaution {
   taskId: HortinisUuid;
   precautionId: string;
-  due: LocalDate;
+  due?: LocalDate;
+}
+
+function addedPrecaution(precautionId: string, added: AddedPrecautionTask): AddedPrecaution {
+  return { precautionId, ...added };
 }
 
 /** Maps an expected persistence error to its failure; anything else is a bug and rethrown. */
@@ -94,22 +93,10 @@ export class ForecastService {
   private readonly clock = inject(CLOCK);
   private readonly today = inject(Today);
 
-  /** The active snapshot, live; `null` with no catalog. */
-  private readonly snapshot = liveResource({ query: () => this.evidence.snapshot() });
-  /** The active snapshot, equal by ID, `undefined` until read. */
-  private readonly activeSnapshot = computed(
-    () => (this.snapshot.hasValue() ? this.snapshot.value() : undefined),
-    { equal: (a, b) => a === b || (!!a && !!b && a.id === b.id) },
+  /** The active snapshot and its frost facts, both live. */
+  private readonly catalog = this.evidence.liveFacts((snapshot) =>
+    this.evidence.frostFacts(snapshot),
   );
-  /** The frost facts of the active snapshot, read once per snapshot ID (ADR-0024). */
-  private readonly facts = resource({
-    params: () => {
-      const snapshot = this.activeSnapshot();
-      return snapshot === undefined ? undefined : { snapshot };
-    },
-    loader: async ({ params: { snapshot } }) =>
-      snapshot ? ((await this.evidence.frostFacts(snapshot)) ?? undefined) : null,
-  });
 
   /** Live evaluation of a garden's forecast for today. It follows midnight. */
   evaluation(gardenId: () => HortinisUuid | undefined): ForecastRead<ForecastEvaluation> {
@@ -117,7 +104,9 @@ export class ForecastService {
       params: () => gardenId(),
       query: (garden) => this.persistence.listGarden(garden),
     });
-    return this.withFacts(live, (garden, facts, today) => evaluateForecast(garden, facts, today));
+    return withFacts(live, this.catalog, this.today.date, (garden, facts, today) =>
+      evaluateForecast(garden, facts, today),
+    );
   }
 
   /**
@@ -129,7 +118,7 @@ export class ForecastService {
       params: () => gardenId(),
       query: async (garden) => ({ garden, read: await this.persistence.listGarden(garden) }),
     });
-    return this.withFacts(live, ({ garden, read }, facts, today) =>
+    return withFacts(live, this.catalog, this.today.date, ({ garden, read }, facts, today) =>
       evaluateForecast(
         { forecast: gardenExample(garden, today), plantings: read.plantings, precautions: [] },
         facts,
@@ -182,7 +171,7 @@ export class ForecastService {
   /**
    * Adds the precaution task of a listed planting under an alert of the garden's current
    * forecast, titled `title`, with its saved copy. A taken key returns the task already
-   * added.
+   * added, even once the forecast has expired or the planting is no longer listed.
    */
   async addPrecautionTask(
     forecast: Forecast,
@@ -193,6 +182,11 @@ export class ForecastService {
   ): Promise<CommandResult<ForecastFailure, AddedPrecaution>> {
     if (forecast.source === 'example') {
       return { ok: false, failure: 'example' };
+    }
+    const precautionId = precautionKey(forecast.gardenId, plantingId, warning, forecast.date);
+    const existing = await this.persistence.addedTask(forecast.gardenId, precautionId);
+    if (existing) {
+      return { ok: true, value: addedPrecaution(precautionId, existing) };
     }
     const today = this.clock.today();
     if (forecastExpired(forecast.date, today)) {
@@ -221,7 +215,9 @@ export class ForecastService {
       savedOn: today,
     };
     if (warning === 'frost') {
-      const facts = await this.readFacts();
+      const facts = await this.evidence.activeFacts((snapshot) =>
+        this.evidence.frostFacts(snapshot),
+      );
       const frost = classifyFrost(target, facts);
       if (frost.kind === 'hardy') {
         return { ok: false, failure: 'planting-not-listed' };
@@ -241,8 +237,7 @@ export class ForecastService {
         due,
         copy,
       });
-      const precautionId = precautionKey(forecast.gardenId, plantingId, warning, forecast.date);
-      return { ok: true, value: { taskId: added, precautionId, due } };
+      return { ok: true, value: addedPrecaution(precautionId, added) };
     } catch (error) {
       return { ok: false, failure: failureOf(error) };
     }
@@ -260,62 +255,5 @@ export class ForecastService {
     } catch (error) {
       return { ok: false, failure: failureOf(error) };
     }
-  }
-
-  /** A plain read of the active snapshot's frost facts, for commands. */
-  private async readFacts(): Promise<FrostFacts | null> {
-    for (;;) {
-      const snapshot = await this.evidence.snapshot();
-      if (!snapshot) {
-        return null;
-      }
-      const facts = await this.evidence.frostFacts(snapshot);
-      // `undefined` means another snapshot became active during the read: read it instead.
-      if (facts) {
-        return facts;
-      }
-    }
-  }
-
-  /**
-   * Combines a live read with the frost facts once both are read. A catalog change shows the
-   * read as loading until the new facts are read.
-   */
-  private withFacts<I, T>(
-    live: ResourceRef<I | undefined>,
-    derive: (inputs: I, facts: FrostFacts | null, today: LocalDate) => T,
-  ): ForecastRead<T> {
-    const facts = computed(() => {
-      const value = this.facts.hasValue() ? this.facts.value() : undefined;
-      return this.facts.status() === 'resolved' && value !== undefined ? { value } : undefined;
-    });
-    const status = computed<ResourceStatus>(() => {
-      if (live.error() || this.snapshot.error() || this.facts.error()) {
-        return 'error';
-      }
-      if (live.status() === 'idle') {
-        return 'idle';
-      }
-      return live.status() === 'resolved' && facts() ? 'resolved' : 'loading';
-    });
-    const value = computed(() => {
-      const read = facts();
-      return status() === 'resolved' && live.hasValue() && read
-        ? derive(live.value() as I, read.value, this.today.date())
-        : undefined;
-    });
-    return {
-      value,
-      status,
-      error: computed(() => live.error() ?? this.snapshot.error() ?? this.facts.error()),
-      hasValue: () => value() !== undefined,
-      reload: () => {
-        for (const read of [live, this.snapshot, this.facts]) {
-          if (read.error()) {
-            read.reload();
-          }
-        }
-      },
-    };
   }
 }

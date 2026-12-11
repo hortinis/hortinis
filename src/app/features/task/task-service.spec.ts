@@ -167,7 +167,7 @@ describe('TaskService', () => {
         savedOn: '2026-06-16' as LocalDate,
       },
     });
-    const id = await forecasts.addTask(input(generateUuidV7()));
+    const { taskId: id } = await forecasts.addTask(input(generateUuidV7()));
     const tasks = TestBed.runInInjectionContext(() => service.openTasks(() => gardenId));
     await settled(() => tasks.value()?.[0]?.precautionId !== undefined);
 
@@ -175,7 +175,7 @@ describe('TaskService', () => {
 
     await expect(database.precaution.count()).resolves.toBe(0);
     const again = generateUuidV7();
-    await expect(forecasts.addTask(input(again))).resolves.toBe(again);
+    await expect(forecasts.addTask(input(again))).resolves.toMatchObject({ taskId: again });
   });
 
   it('follows the tasks due here across writes and midnight', async () => {

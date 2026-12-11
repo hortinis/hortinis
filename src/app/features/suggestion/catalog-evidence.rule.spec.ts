@@ -356,6 +356,50 @@ describe('catalog evidence rules', () => {
     });
   });
 
+  it('leaves out a fact that another shown fact supersedes', () => {
+    const frost = (id: string, value: string, extra: object = {}) =>
+      fact(id, 'carrot', value, { predicate: 'frost_sensitivity', ...extra });
+    const items = evidenceItems(
+      [
+        records('crop', carrot, [
+          frost('frost_a', 'hardy'),
+          frost('frost_b', 'sensitive', { supersedesFactIds: ['frost_a'] }),
+        ]),
+      ],
+      '1',
+      frostPredicates,
+    );
+
+    expect(items.map(({ factId, frostSensitivity }) => [factId, frostSensitivity])).toEqual([
+      ['frost_b', 'sensitive'],
+    ]);
+  });
+
+  it('keeps a fact whose superseding fact is not shown', () => {
+    const links = new Map([...related, ['rejected', { id: 'rejected', status: 'rejected' }]]);
+    const items = evidenceItems(
+      [
+        records(
+          'crop',
+          carrot,
+          [
+            fact('frost_a', 'carrot', 'hardy', { predicate: 'frost_sensitivity' }),
+            fact('frost_b', 'carrot', 'sensitive', {
+              predicate: 'frost_sensitivity',
+              supersedesFactIds: ['frost_a'],
+              reviewId: 'rejected',
+            }),
+          ],
+          links,
+        ),
+      ],
+      '1',
+      frostPredicates,
+    );
+
+    expect(items.map(({ factId }) => factId)).toEqual(['frost_a']);
+  });
+
   it('leaves out a frost value outside the schema', () => {
     const [item] = evidenceItems(
       [

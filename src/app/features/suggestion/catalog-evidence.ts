@@ -1,13 +1,22 @@
-import { computed, inject, resource, type ResourceRef, Service } from '@angular/core';
+import {
+  computed,
+  inject,
+  resource,
+  type ResourceRef,
+  type ResourceStatus,
+  Service,
+  type Signal,
+} from '@angular/core';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { liveResource } from '../../persistence/live-resource';
-import { type FrostFacts } from '../forecast';
+import { type LocalDate } from '../../utils/local-date.rule';
 import { type PlantName } from '../planting';
 import {
   type CatalogEvidence,
   type EvidenceItem,
   type EvidencePredicate,
   type SowingTimings,
+  type SubjectFacts,
 } from '../suggestion';
 import {
   broaderCropId,
@@ -34,6 +43,74 @@ export interface EvidencePlanting {
 export interface CatalogSnapshotRef {
   id: string;
   release: string;
+}
+
+/** Reads some facts of a snapshot; `undefined` when it is no longer active. */
+export type FactsLoader = (snapshot: CatalogSnapshotRef) => Promise<SubjectFacts | undefined>;
+
+/** The active snapshot and its facts, both live. */
+export interface LiveFacts {
+  /** The active snapshot; `null` with no catalog. */
+  readonly snapshot: ResourceRef<CatalogSnapshotRef | null | undefined>;
+  /** Its facts, read once per snapshot ID (ADR-0024); `null` with no catalog. */
+  readonly facts: ResourceRef<SubjectFacts | null | undefined>;
+}
+
+/**
+ * A live read combined with the active snapshot's facts. It has the calls of a resource that
+ * views use; `status` is `resolved` once both are read, even when the value is `undefined`.
+ */
+export interface FactsRead<T> {
+  readonly value: Signal<T | undefined>;
+  readonly status: Signal<ResourceStatus>;
+  readonly error: Signal<Error | undefined>;
+  hasValue(): boolean;
+  /** Reads again what failed. */
+  reload(): void;
+}
+
+/**
+ * Combines a live read with the active snapshot's facts once both are read, for `today`. A
+ * catalog change shows the read as loading until the new facts are read.
+ */
+export function withFacts<I, T>(
+  live: ResourceRef<I | undefined>,
+  catalog: LiveFacts,
+  today: Signal<LocalDate>,
+  derive: (inputs: I, facts: SubjectFacts | null, today: LocalDate) => T | undefined,
+): FactsRead<T> {
+  const facts = computed(() => {
+    const value = catalog.facts.hasValue() ? catalog.facts.value() : undefined;
+    return catalog.facts.status() === 'resolved' && value !== undefined ? { value } : undefined;
+  });
+  const status = computed<ResourceStatus>(() => {
+    if (live.error() || catalog.snapshot.error() || catalog.facts.error()) {
+      return 'error';
+    }
+    if (live.status() === 'idle') {
+      return 'idle';
+    }
+    return live.status() === 'resolved' && facts() ? 'resolved' : 'loading';
+  });
+  const value = computed(() => {
+    const read = facts();
+    return status() === 'resolved' && live.hasValue() && read
+      ? derive(live.value() as I, read.value, today())
+      : undefined;
+  });
+  return {
+    value,
+    status,
+    error: computed(() => live.error() ?? catalog.snapshot.error() ?? catalog.facts.error()),
+    hasValue: () => value() !== undefined,
+    reload: () => {
+      for (const read of [live, catalog.snapshot, catalog.facts]) {
+        if (read.error()) {
+          read.reload();
+        }
+      }
+    },
+  };
 }
 
 /**
@@ -125,6 +202,43 @@ export class CatalogEvidenceService {
       : { status: 'no-guidance', release: snapshot.release };
   }
 
+  /**
+   * The active snapshot and the facts `load` reads from it, both live; the facts load once
+   * per snapshot ID (ADR-0024). Call in an injection context, such as a service field.
+   */
+  liveFacts(load: FactsLoader): LiveFacts {
+    const snapshot = liveResource({ query: () => this.snapshot() });
+    // Equal by ID: a write to the catalog state that keeps the same snapshot emits a new
+    // object but changes nothing.
+    const active = computed(() => (snapshot.hasValue() ? snapshot.value() : undefined), {
+      equal: (a, b) => a === b || (!!a && !!b && a.id === b.id),
+    });
+    const facts = resource({
+      params: () => {
+        const current = active();
+        return current === undefined ? undefined : { current };
+      },
+      loader: async ({ params: { current } }) =>
+        current ? ((await load(current)) ?? undefined) : null,
+    });
+    return { snapshot, facts };
+  }
+
+  /** A plain read of the facts `load` reads from the active snapshot; `null` with no catalog. */
+  async activeFacts(load: FactsLoader): Promise<SubjectFacts | null> {
+    for (;;) {
+      const active = await this.snapshot();
+      if (!active) {
+        return null;
+      }
+      const facts = await load(active);
+      // `undefined` means another snapshot became active during the read: read it instead.
+      if (facts) {
+        return facts;
+      }
+    }
+  }
+
   /** The active snapshot's ID and release, or `null` with no catalog. A plain read. */
   async snapshot(): Promise<CatalogSnapshotRef | null> {
     const active = await this.persistence.activeSnapshot();
@@ -145,7 +259,7 @@ export class CatalogEvidenceService {
    * type's broader crop, for the forecast's frost alert. `undefined` when the snapshot is no
    * longer active. The items carry the crop scope, as with `sowingTimings`.
    */
-  frostFacts(snapshot: CatalogSnapshotRef): Promise<FrostFacts | undefined> {
+  frostFacts(snapshot: CatalogSnapshotRef): Promise<SubjectFacts | undefined> {
     return this.subjectFacts(snapshot, frostPredicates);
   }
 
@@ -153,7 +267,7 @@ export class CatalogEvidenceService {
   private subjectFacts(
     snapshot: CatalogSnapshotRef,
     predicates: readonly EvidencePredicate[],
-  ): Promise<SowingTimings | undefined> {
+  ): Promise<SubjectFacts | undefined> {
     return this.persistence.withSnapshot(snapshot.id, async (byKind, get) => {
       const [facts, concepts, names] = await Promise.all([
         byKind('plant-fact'),

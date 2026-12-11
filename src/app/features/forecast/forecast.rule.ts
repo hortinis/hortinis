@@ -7,12 +7,12 @@ import {
   type ForecastInput,
   type ForecastInputError,
   type FrostClass,
-  type FrostFacts,
   type GardenForecast,
   type PrecautionRow,
   type Warning,
 } from '../forecast';
 import { type PlantName } from '../planting';
+import { type SubjectFacts } from '../suggestion';
 import { sowingChain } from '../suggestion/sowing-checks.rule';
 import { addDays, type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
@@ -91,13 +91,13 @@ export function forecastExpired(date: LocalDate, today: LocalDate): boolean {
 
 /**
  * A planting's frost class from the catalog: the nearest level of its variety, crop and
- * broader crop with a decisive `sensitive` or `hardy` value wins. `unknown` and `tolerant`
- * decide nothing. Without such a value, or for a crop the gardener named or with no catalog,
- * it is not known.
+ * broader crop with a decisive `sensitive` or `hardy` value wins, and `sensitive` wins over
+ * `hardy` at the same level. `unknown` and `tolerant` decide nothing. Without such a value, or
+ * for a crop the gardener named or with no catalog, it is not known.
  */
 export function classifyFrost(
   planting: { crop: PlantName; variety?: PlantName },
-  facts: FrostFacts | null,
+  facts: SubjectFacts | null,
 ): FrostClass {
   if (planting.crop.source === 'own') {
     return { kind: 'not-known', reason: 'own-crop' };
@@ -106,14 +106,13 @@ export function classifyFrost(
     return { kind: 'not-known', reason: 'no-catalog' };
   }
   for (const { items } of sowingChain(planting, facts)) {
-    const evidence = items.find(
-      ({ frostSensitivity }) => frostSensitivity === 'sensitive' || frostSensitivity === 'hardy',
-    );
-    if (evidence?.frostSensitivity === 'sensitive') {
-      return { kind: 'sensitive', evidence };
+    const sensitive = items.find(({ frostSensitivity }) => frostSensitivity === 'sensitive');
+    if (sensitive) {
+      return { kind: 'sensitive', evidence: sensitive };
     }
-    if (evidence) {
-      return { kind: 'hardy', evidence };
+    const hardy = items.find(({ frostSensitivity }) => frostSensitivity === 'hardy');
+    if (hardy) {
+      return { kind: 'hardy', evidence: hardy };
     }
   }
   return { kind: 'not-known', reason: 'no-value' };
@@ -135,11 +134,12 @@ export function precautionKey(
 /**
  * A garden's forecast for today. An expired forecast has no alerts. Each alert lists its
  * plantings with the task added under its key, if any, and whether an open task of the same
- * warning exists from another forecast date.
+ * warning exists from another forecast date. A hardy planting is listed only once its task for
+ * this date was added, as when the catalog changed after the task was added.
  */
 export function evaluateForecast(
   garden: GardenForecast,
-  facts: FrostFacts | null,
+  facts: SubjectFacts | null,
   today: LocalDate,
 ): ForecastEvaluation {
   const { forecast, plantings, precautions } = garden;
@@ -180,10 +180,11 @@ export function evaluateForecast(
         continue;
       }
       const frost = classifyFrost(target, facts);
-      if (frost.kind === 'hardy') {
+      const listed = row(warning, target);
+      if (frost.kind === 'hardy' && !listed.added) {
         alert.hardy.push({ target, frost });
       } else {
-        alert.rows.push({ ...row(warning, target), frost });
+        alert.rows.push({ ...listed, frost });
       }
     }
     return alert;

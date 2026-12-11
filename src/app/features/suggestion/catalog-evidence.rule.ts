@@ -197,25 +197,29 @@ export function wateringEvidence(
 
 /**
  * The evidence items of the given predicates, in the order of the subjects, each subject's
- * facts in ID order. A harvest guidance fact counts only with a time to harvest.
+ * facts in ID order. A fact that another shown fact supersedes (`supersedesFactIds`) is left
+ * out. A harvest guidance fact counts only with a time to harvest.
  */
 export function evidenceItems(
   subjects: readonly SubjectRecords[],
   release: string,
   predicates: readonly EvidencePredicate[],
 ): EvidenceItem[] {
-  return subjects.flatMap(({ scope, subject, entries, related }) =>
-    entries
+  return subjects.flatMap(({ scope, subject, entries, related }) => {
+    const shown = entries
       .filter(({ kind, record }) =>
         isShownFact(kind, record, predicates, related.get(String(record['reviewId']))),
       )
-      .map(({ record }) => record)
+      .map(({ record }) => record);
+    const superseded = new Set(shown.flatMap((fact) => strings(fact['supersedesFactIds'])));
+    return shown
+      .filter((fact) => !superseded.has(fact.id))
       .sort((a, b) => a.id.localeCompare(b.id))
       .map((fact) => toItem(scope, subject, entries, related, fact, release))
       .filter(
         (item) => item.predicate !== 'harvest_guidance' || (item.harvestTimes ?? []).length > 0,
-      ),
-  );
+      );
+  });
 }
 
 function toItem(

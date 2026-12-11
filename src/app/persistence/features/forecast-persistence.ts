@@ -31,6 +31,12 @@ export interface PrecautionTaskInput {
   copy: PrecautionCopy;
 }
 
+/** A precaution task's ID and its due date now; the gardener may have cleared it. */
+export interface AddedPrecautionTask {
+  taskId: HortinisUuid;
+  due?: LocalDate;
+}
+
 function toForecast(record: ForecastRecord): Forecast {
   return {
     gardenId: record.gardenId,
@@ -136,12 +142,22 @@ export class ForecastPersistence {
   }
 
   /**
+   * The task already added under a precaution key of the garden, with its due date now; a
+   * plain read for commands.
+   */
+  async addedTask(gardenId: HortinisUuid, id: string): Promise<AddedPrecautionTask | undefined> {
+    return this.database.transaction('r', this.database.task, this.database.precaution, () =>
+      this.added(gardenId, id),
+    );
+  }
+
+  /**
    * Adds a precaution task and its precaution row in one transaction. When the key is taken,
    * returns the task already added for it, so a retry or a second tab never adds a second
-   * one. Otherwise the planting must belong to the garden and the garden's forecast must
-   * still be the one given.
+   * one. Otherwise the task ID must be new, the planting must belong to the garden and the
+   * garden's forecast must still be the one given.
    */
-  async addTask(input: PrecautionTaskInput): Promise<HortinisUuid> {
+  async addTask(input: PrecautionTaskInput): Promise<AddedPrecautionTask> {
     const { gardenId, date } = input.forecast;
     const id = precautionKey(gardenId, input.plantingId, input.warning, date);
     const { garden, planting, forecast, task, precaution } = this.database;
@@ -149,9 +165,12 @@ export class ForecastPersistence {
       'rw',
       [garden, planting, forecast, task, precaution],
       async () => {
-        const existing = await precaution.get(id);
+        const existing = await this.added(gardenId, id);
         if (existing) {
-          return existing.taskId;
+          return existing;
+        }
+        if (await task.get(input.taskId)) {
+          throw new TaskUnavailable('Task ID taken.');
         }
         await requireEnabledGarden(this.database, gardenId);
         if ((await planting.get(input.plantingId))?.gardenId !== gardenId) {
@@ -177,9 +196,22 @@ export class ForecastPersistence {
           taskId: input.taskId,
           copy: input.copy,
         });
-        return input.taskId;
+        return { taskId: input.taskId, due: input.due };
       },
     );
+  }
+
+  /** The task under a precaution key of the garden. Call inside a transaction. */
+  private async added(
+    gardenId: HortinisUuid,
+    id: string,
+  ): Promise<AddedPrecautionTask | undefined> {
+    const record = await this.database.precaution.get(id);
+    const added = record?.gardenId === gardenId && (await this.database.task.get(record.taskId));
+    if (!added) {
+      return undefined;
+    }
+    return added.due ? { taskId: added.id, due: added.due as LocalDate } : { taskId: added.id };
   }
 
   /** Undoes `addTask`: deletes the open task and its precaution row, which frees the key. */

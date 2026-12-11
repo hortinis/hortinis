@@ -7,7 +7,7 @@ import { GardenPersistence } from '../../persistence/features/garden-persistence
 import { PlantingPersistence } from '../../persistence/features/planting-persistence';
 import { SpacePersistence } from '../../persistence/features/space-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
-import { CLOCK, type Clock } from '../../utils/clock';
+import { CLOCK, fixedClock } from '../../utils/clock';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { Today } from '../../utils/today';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
@@ -30,6 +30,7 @@ describe('ForecastService', () => {
   let database: HortinisDatabase;
   let service: ForecastService;
   let today: ReturnType<typeof signal<LocalDate>>;
+  let clock = fixedClock(new Date(2026, 4, 5, 9));
   let gardenId: HortinisUuid;
   let otherGardenId: HortinisUuid;
   let bedId: HortinisUuid;
@@ -40,12 +41,13 @@ describe('ForecastService', () => {
 
   beforeEach(async () => {
     database = new HortinisDatabase(`hortinis-forecast-service-${crypto.randomUUID()}`);
-    today = signal('2026-05-05' as LocalDate);
-    const clock: Clock = { now: () => new Date(`${today()}T09:00:00`), today: () => today() };
+    clock = fixedClock(new Date(2026, 4, 5, 9));
+    today = signal(clock.today());
     TestBed.configureTestingModule({
       providers: [
         { provide: HortinisDatabase, useValue: database },
-        { provide: CLOCK, useValue: clock },
+        // Commands read the clock the test moves with `passMidnight`.
+        { provide: CLOCK, useValue: { now: () => clock.now(), today: () => clock.today() } },
         { provide: Today, useValue: { date: today } },
       ],
     });
@@ -89,6 +91,12 @@ describe('ForecastService', () => {
       })),
       new AbortController().signal,
     );
+  }
+
+  /** Moves the clock and the day `Today` gives, as midnight does. */
+  function passMidnight(instant: Date): void {
+    clock = fixedClock(instant);
+    today.set(clock.today());
   }
 
   async function settled(read: () => boolean): Promise<void> {
@@ -248,7 +256,7 @@ describe('ForecastService', () => {
       const read = evaluation();
       await settled(() => current(read.value())?.alerts.length === 2);
 
-      today.set('2026-05-06' as LocalDate);
+      passMidnight(new Date(2026, 4, 6, 0, 1));
       await settled(() => read.value()?.status === 'expired');
       await expect(database.task.get(taskId)).resolves.toBeDefined();
       await expect(
@@ -348,6 +356,76 @@ describe('ForecastService', () => {
       await expect(database.task.count()).resolves.toBe(0);
     });
 
+    it('returns the task already added to a retry once the forecast expired', async () => {
+      await save(-2, 33, '2026-05-05' as LocalDate);
+      const taskId = generateUuidV7();
+      const first = await service.addPrecautionTask(
+        await stored(),
+        thyme.id,
+        'heat',
+        taskId,
+        'Check',
+      );
+      passMidnight(new Date(2026, 4, 6, 0, 1));
+
+      const retry = await service.addPrecautionTask(
+        await stored(),
+        thyme.id,
+        'heat',
+        generateUuidV7(),
+        'Check',
+      );
+
+      expect(retry).toEqual(first);
+      expect(retry).toMatchObject({ ok: true, value: { taskId, due: '2026-05-05' } });
+    });
+
+    it('returns the task already added to a retry once the planting is hardy', async () => {
+      await save(-2, 13);
+      const taskId = generateUuidV7();
+      await service.addPrecautionTask(await stored(), tomato.id, 'frost', taskId, 'Protect');
+      await TestBed.inject(PlantingPersistence).change(tomato.id, {
+        spaceId: tomato.spaceId,
+        crop: catalog('hardy_crop', 'Hardy crop'),
+        start: 'planted',
+        date: tomato.date,
+      });
+
+      await expect(
+        service.addPrecautionTask(await stored(), tomato.id, 'frost', generateUuidV7(), 'Protect'),
+      ).resolves.toMatchObject({ ok: true, value: { taskId } });
+      const read = evaluation();
+      await settled(() => read.value()?.status === 'current');
+      expect(
+        current(read.value())?.alerts[0]?.rows.find((row) => row.target.plantingId === tomato.id),
+      ).toMatchObject({ frost: { kind: 'hardy' }, added: { taskId } });
+    });
+
+    it('returns the stored due date of the task already added', async () => {
+      await save(-2, 13);
+      const taskId = generateUuidV7();
+      await service.addPrecautionTask(await stored(), tomato.id, 'frost', taskId, 'Protect');
+      await TestBed.inject(TaskService).change(taskId, {
+        title: 'Protect',
+        due: tomorrow,
+        target: { kind: 'planting', plantingId: tomato.id },
+      });
+
+      await expect(
+        service.addPrecautionTask(await stored(), tomato.id, 'frost', generateUuidV7(), 'Protect'),
+      ).resolves.toMatchObject({ ok: true, value: { taskId, due: tomorrow } });
+    });
+
+    it('refuses a task ID another task already uses', async () => {
+      await save(-2, 13);
+      const taskId = generateUuidV7();
+      await service.addPrecautionTask(await stored(), tomato.id, 'frost', taskId, 'Protect');
+
+      await expect(
+        service.addPrecautionTask(await stored(), thyme.id, 'frost', taskId, 'Protect'),
+      ).resolves.toEqual({ ok: false, failure: 'task-unavailable' });
+    });
+
     it('dates a heat task on the forecast date', async () => {
       await save(17, 33, '2026-05-08' as LocalDate);
 
@@ -428,7 +506,7 @@ describe('ForecastService', () => {
       await install(previewFixture({ version: '2.0.0' }));
       await TestBed.inject(CatalogPreviewService).rollback();
       await install(previewFixture({ version: '3.0.0' }));
-      today.set('2026-05-08' as LocalDate);
+      passMidnight(new Date(2026, 4, 8, 9));
       const reread = TestBed.runInInjectionContext(() =>
         service.taskPrecaution(
           () => gardenId,

@@ -58,8 +58,11 @@ export interface AddedTask {
 /** A planting listed under an alert, offered Add task unless its task is added. */
 export interface PrecautionRow {
   target: PlantingTargetDetails;
-  /** Frost rows only: sensitive or not known. */
-  frost?: Exclude<FrostClass, { kind: 'hardy' }>;
+  /**
+   * Frost rows only: sensitive or not known, or hardy for a planting whose task for this
+   * forecast date was added before the catalog classed it as hardy.
+   */
+  frost?: FrostClass;
   added?: AddedTask;
   /** An open task of the same warning exists for the planting from another forecast date. */
   earlierOpen: boolean;
@@ -73,7 +76,7 @@ export interface ForecastAlert {
   /** The due date of a task added now. */
   due: LocalDate;
   rows: PrecautionRow[];
-  /** Frost only: plantings the catalog classes as hardy, with no Add task. */
+  /** Frost only: plantings the catalog classes as hardy, with no Add task and no task added. */
   hardy: FrostMatch[];
 }
 
@@ -135,11 +138,4 @@ export interface GardenForecast {
   /** By space, then planting creation order. */
   plantings: PlantingTargetDetails[];
   precautions: PrecautionTask[];
-}
-
-/** The `frost_sensitivity` facts of one snapshot by subject, with each growing type's broader crop. */
-export interface FrostFacts {
-  release: string;
-  items: ReadonlyMap<string, EvidenceItem[]>;
-  broader: ReadonlyMap<string, string>;
 }
