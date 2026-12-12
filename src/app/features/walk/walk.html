@@ -8,6 +8,9 @@
     (createGarden)="createGarden()"
     (manageGardens)="manageGardens()" />
   <h1>{{ language.text('gardenWalk') }}</h1>
+  @if (state() !== 'no-garden' && state() !== 'error') {
+    <hortinis-forecast-line [evaluation]="forecast.value()" (opened)="openForecast()" />
+  }
 
   @switch (state()) {
     @case ('error') {

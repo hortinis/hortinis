@@ -165,6 +165,29 @@ describe('Walk', () => {
     expect(button('Spaces')?.disabled).toBe(false);
   });
 
+  it('shows the forecast line above the space card and opens the form from it', async () => {
+    const garden = await gardens.createGarden({ name: 'Balcony pots' });
+    await space(garden, 'Tomato grow bag');
+    await open('/walk');
+
+    const line = () => body().querySelector<HTMLButtonElement>('hortinis-forecast-line button');
+    await until(() => !!line(), 'line');
+    expect(line()!.getAttribute('aria-label')).toBe(
+      'No forecast. Enter forecast. Open the forecast',
+    );
+    expect(
+      line()!
+        .closest('hortinis-forecast-line')!
+        .compareDocumentPosition(body().querySelector('.space')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    line()!.click();
+    await until(() => text('mat-dialog-container h2') === 'Enter your forecast', 'form');
+    expect(text('mat-dialog-container .intro')).toBe(
+      'For Balcony pots. Copy the low and high from the weather source you trust.',
+    );
+  });
+
   it('opens the remembered space and walks to the next one, wrapping to the first', async () => {
     const garden = await gardens.createGarden({ name: 'Riverside allotment' });
     const greenhouse = await space(garden, 'Greenhouse');

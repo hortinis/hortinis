@@ -131,6 +131,11 @@ export function precautionKey(
   return `${gardenId}:${plantingId}:${warning}:${date}`;
 }
 
+/** The warning of a precaution task, read from its key. */
+export function precautionWarning(precautionId: string): Warning {
+  return precautionId.split(':')[2] === 'heat' ? 'heat' : 'frost';
+}
+
 /**
  * A garden's forecast for today. An expired forecast has no alerts. Each alert lists its
  * plantings with the task added under its key, if any, and whether an open task of the same

@@ -24,3 +24,77 @@
     color: var(--mat-sys-on-surface);
   }
 }
+
+// A forecast task's saved copy, in the milestone 3 evidence block style.
+.block {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 12px;
+  background: var(--hortinis-card);
+
+  p {
+    margin: 0;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 4px !important;
+    color: var(--mat-sys-on-surface-variant);
+    font: 600 0.75rem/1rem system-ui;
+    letter-spacing: 0.3px;
+
+    mat-icon {
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  &__say {
+    font: 600 1rem/1.375rem system-ui;
+    overflow-wrap: anywhere;
+
+    &--rule {
+      font: 400 0.875rem/1.25rem system-ui;
+    }
+  }
+
+  &__meta {
+    margin-top: 2px !important;
+    font: 400 0.8125rem/1.125rem system-ui;
+    opacity: 0.9;
+  }
+
+  &--forecast {
+    border-color: transparent;
+    background: var(--hortinis-selection);
+    color: var(--mat-sys-on-primary-container);
+
+    .block__head {
+      color: inherit;
+    }
+  }
+
+  &--rule {
+    border-style: dashed;
+    background: transparent;
+  }
+
+  &--none {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    border-style: dashed;
+    background: transparent;
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.875rem/1.25rem system-ui;
+
+    mat-icon {
+      flex: none;
+      width: 20px;
+      height: 20px;
+    }
+  }
+}
