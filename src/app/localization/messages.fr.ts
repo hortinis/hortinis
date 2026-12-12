@@ -613,6 +613,7 @@ export const french: Record<MessageKey, string> = {
   forecastDueOn: 'le {date}',
   frostSensitiveGroup: 'Sensibles au gel',
   frostUnknownGroup: 'Sensibilité au gel inconnue',
+  frostHardyGroup: 'Rustiques selon le catalogue, tâche déjà ajoutée',
   everyPlanting: 'Toutes les plantations',
   frostHardyLine: 'Rustiques selon le catalogue : {list}',
   frostNotSaid: 'Le catalogue ne précise pas sa sensibilité au gel.',

@@ -593,6 +593,7 @@ export const english = {
   forecastDueOn: '{date}',
   frostSensitiveGroup: 'Frost-sensitive',
   frostUnknownGroup: 'Frost sensitivity not known',
+  frostHardyGroup: 'Hardy according to the catalog, task already added',
   everyPlanting: 'Every planting',
   frostHardyLine: 'Hardy according to the catalog: {list}',
   frostNotSaid: 'The catalog doesn’t say whether {crop} is frost-sensitive.',

@@ -150,6 +150,22 @@
                   }" />
               }
             }
+            @if (hardyRows(); as rows) {
+              @if (rows.length) {
+                <h4 class="group">
+                  {{ language.text('frostHardyGroup') }}
+                  <span>{{ language.number(rows.length) }}</span>
+                </h4>
+                <ng-container
+                  [ngTemplateOutlet]="wide ? table : list"
+                  [ngTemplateOutletContext]="{
+                    warning: 'frost',
+                    rows,
+                    space: true,
+                    catalog: true,
+                  }" />
+              }
+            }
             @if (hardyLine(); as hardy) {
               <p class="hardy">
                 <mat-icon svgIcon="hortinis:leaf" />

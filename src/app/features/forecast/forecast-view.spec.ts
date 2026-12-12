@@ -123,7 +123,10 @@ const frostOf: Record<string, FrostClass> = {
 
 const hardy = (planting: PlantingTargetDetails): FrostMatch => ({
   target: planting,
-  frost: { kind: 'hardy', evidence: evidence('crop', planting.plantingId, 'Hardy') },
+  frost: {
+    kind: 'hardy',
+    evidence: evidence('crop', planting.plantingId, 'Hardy', { value: 'hardy' }),
+  },
 });
 
 const row = (planting: PlantingTargetDetails, frost?: FrostClass): PrecautionRow => ({
@@ -431,6 +434,51 @@ describe('ForecastView', () => {
       expect(rows()).toHaveLength(0);
     });
 
+    it('lists a planting whose task was added before the catalog classed it hardy apart', async () => {
+      const listed = frostRows();
+      listed.push({
+        target: leek,
+        frost: hardy(leek).frost,
+        added: {
+          taskId: 'leek-task' as HortinisUuid,
+          precautionId: 'leek-key',
+          due: today,
+          done: false,
+        },
+        earlierOpen: false,
+      });
+      await open(current(forecast(-2, 13), [frostAlert(listed, [hardy(chives)])]));
+
+      expect(all('.group').map(text)).toEqual([
+        'Frost-sensitive 3',
+        'Frost sensitivity not known 2',
+        'Hardy according to the catalog, task already added 1',
+      ]);
+      const leekRow = rowOf('Leek');
+      expect(text(leekRow.querySelector('hortinis-frost-evidence .value'))).toBe('Hardy');
+      expect(text(leekRow.querySelector('.added'))).toBe('Task added · due today');
+      expect(addButton('Protect from frost: Leek')).toBeNull();
+      expect(text(dialog().querySelector('.hardy'))).toBe('Hardy according to the catalog: Chives');
+    });
+
+    it('names each hardy planting once, with its variety', async () => {
+      const garlic = target('garlic', catalog('garlic', 'Garlic'), 'bed');
+      const moreGarlic = target('garlic-2', catalog('garlic', 'Garlic'), 'herbs');
+      const leekVariety = target('leek-2', catalog('leek', 'Leek'), 'patio', {
+        source: 'own',
+        name: 'Bleu de Solaise',
+      });
+      await open(
+        current(forecast(-2, 13), [
+          frostAlert(frostRows(), [garlic, leek, moreGarlic, leekVariety].map(hardy)),
+        ]),
+      );
+
+      expect(text(dialog().querySelector('.hardy'))).toBe(
+        'Hardy according to the catalog: Garlic, Leek, and Leek · Bleu de Solaise',
+      );
+    });
+
     it('lists every planting as not known, with one note, when no catalog is installed', async () => {
       const unknown: FrostClass = { kind: 'not-known', reason: 'no-catalog' };
       await open(
@@ -571,6 +619,32 @@ describe('ForecastView', () => {
       await click(body().querySelector<HTMLElement>('mat-snack-bar-container button'));
       expect(undoAddPrecautionTask).toHaveBeenCalledWith(gardenId, 'key', 'task');
       expect(document.activeElement).toBe(addButton('Protect from frost: Courgette'));
+    });
+
+    it.each([
+      [
+        'fails',
+        () => Promise.resolve({ ok: false as const, failure: 'task-unavailable' as const }),
+      ],
+      ['throws', () => Promise.reject(new Error('Undo failed.'))],
+    ])('says so when Undo %s, and keeps Task added', async (_, undo) => {
+      addPrecautionTask.mockImplementation(async () => {
+        setAdded('courgette', true);
+        return {
+          ok: true,
+          value: { taskId: 'task' as HortinisUuid, precautionId: 'key', due: today },
+        };
+      });
+      undoAddPrecautionTask.mockImplementation(undo);
+      await open(current(forecast(-2, 13), [frostAlert()]));
+      await click(addButton('Protect from frost: Courgette'));
+
+      await click(body().querySelector<HTMLElement>('mat-snack-bar-container button'));
+      expect(undoAddPrecautionTask).toHaveBeenCalledTimes(1);
+      expect(snackBar()).toBe('Could not undo.');
+      expect(text(rowOf('Courgette · Black Beauty').querySelector('.added'))).toBe(
+        'Task added · due today',
+      );
     });
 
     it('writes once when Add task is tapped twice', async () => {

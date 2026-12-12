@@ -95,7 +95,11 @@ export class ForecastView {
   });
 
   protected readonly sensitiveRows = computed(
-    () => this.frost()?.rows.filter((row) => row.frost?.kind !== 'not-known') ?? [],
+    () => this.frost()?.rows.filter((row) => row.frost?.kind === 'sensitive') ?? [],
+  );
+  /** Rows whose task was added before the catalog classed the planting as hardy. */
+  protected readonly hardyRows = computed(
+    () => this.frost()?.rows.filter((row) => row.frost?.kind === 'hardy') ?? [],
   );
   protected readonly unknownRows = computed(
     () => this.frost()?.rows.filter((row) => row.frost?.kind === 'not-known') ?? [],
@@ -106,7 +110,8 @@ export class ForecastView {
       return undefined;
     }
     const language = this.language.language();
-    const names = hardy.map(({ target }) => plantNameText(target.crop, language).text);
+    // Each planting by its crop and variety, each name once.
+    const names = [...new Set(hardy.map(({ target }) => plantingText(target, language)))];
     const list = new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(
       names,
     );
@@ -272,8 +277,19 @@ export class ForecastView {
         .then((result) => {
           if (result.ok) {
             this.focusTarget.set({ target: `add-${key}` });
+          } else {
+            this.undoFailed();
           }
-        });
+        })
+        .catch(() => this.undoFailed());
+    });
+  }
+
+  /** The task stays, as when another tab marked it done meanwhile. */
+  private undoFailed(): void {
+    this.snackBar.open(this.language.text('undoFailed'), undefined, {
+      duration: undoDuration,
+      panelClass: 'hortinis-snackbar',
     });
   }
 
