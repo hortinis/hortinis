@@ -111,6 +111,10 @@ that owns its tables and explicit `transaction('rw', ...)` boundaries:
   accept or a second tab never adds a second task. Its writes share one transaction with the
   `activity` and `task` rows they link: a check, a watering, an accepted task, Mark done and
   their Undo.
+- `features/forecast-persistence.ts`: `forecast` and `precaution`. One current forecast per
+  garden; a new one replaces it. A precaution is keyed by garden, planting, warning and
+  forecast date, is written in one transaction with its task and keeps the task's saved copy.
+  Deleting the task, moving it to another planting or removing the planting frees the key.
 - `catalog/catalog-persistence.ts`: `catalogRecords`, `catalogState` and `catalogImages`.
 
 Writes that span tables, such as removing a planting with its history and tasks, stay in one
@@ -129,7 +133,9 @@ garden. There is no first-run setup step; gardens are created from the walk, the
 or the Gardens page. The walk's space card lists the space's due tasks and plantings and opens
 Log work (`features/activity/log-work/`), which can add a planting as a step in the same dialog.
 Log work also records a planting's checks; their suggestions appear in Log work, under
-Suggestions on Tasks and on the walk. `Layout` builds both shells from the `destinations` list
+Suggestions on Tasks and on the walk. The forecast line (`features/forecast/`), above the
+space card on the walk and above Suggestions on Tasks, opens the forecast view, or the form
+when the garden has no forecast. `Layout` builds both shells from the `destinations` list
 in `utils/routing.ts`. Below 760 CSS px (`Device.wide` in `utils/device.ts`) it shows a bottom
 bar with Menu, Garden walk and Tasks and a left drawer; from 760 px a permanent sidebar. After each route change focus moves to the page's
 `h1`.
@@ -159,6 +165,14 @@ Before a response, the explanation is read live from the active snapshot. A task
 dismissal saves a copy of the evidence, so its "Why this task" survives a language switch, a
 catalog replacement or a rollback.
 
+The forecast (`features/forecast/`, the forecast section of ADR-0025) works the same way. A
+forecast's low at or below 0 °C gives a frost alert and its high at or above 32 °C a heat alert
+(`forecast.rule.ts`). Frost lists each planting as frost-sensitive or hardy from the catalog's
+`frost_sensitivity` on its variety, crop and broader crop, or as not known; heat lists every
+planting. Add task creates one precaution task per planting, warning and forecast date, with a
+saved copy of the forecast and evidence. A forecast before today has expired and offers no
+alerts. Hortinis's example forecast is never saved and cannot add tasks.
+
 **Localization:** messages are bundled TypeScript dictionaries (`localization/messages.en.ts`,
 `messages.fr.ts`) and switching happens at runtime offline
 ([ADR-0023](docs/architecture/decisions/0023-offline-localization.md)). Add every user-facing
@@ -177,7 +191,8 @@ not a specification. Each feature's owner-approved design replaces it: mobile fi
 desktop version that may be completely different. Scope features with `/feature-session`. The full site maquette is in
 `work/Hortinis-Garden-and-Planning.zip`. Git does not track it, but keep it. Milestones 1
 (spaces, the walk screen and the navigation shell), 2 (plantings, Log work, Tasks and
-Activity history) and 3 (checks that lead to suggested work, with catalog evidence) are in
-place; `e2e/garden-work.spec.ts` holds the milestone 2 acceptance test and
-`e2e/garden-checks.spec.ts` the milestone 3 one. Start each later milestone only when the
+Activity history), 3 (checks that lead to suggested work, with catalog evidence) and 4 (a
+manual forecast that leads to precaution tasks) are in place; `e2e/garden-work.spec.ts` holds
+the milestone 2 acceptance test, `e2e/garden-checks.spec.ts` the milestone 3 one and
+`e2e/garden-forecast.spec.ts` the milestone 4 one. Start each later milestone only when the
 owner asks for it.
