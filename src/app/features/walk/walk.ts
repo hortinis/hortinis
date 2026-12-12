@@ -38,6 +38,9 @@ import { LogWorkHandler } from '../activity/log-work/log-work-handler';
 import { type Garden } from '../garden';
 import { CreateGardenHandler } from '../garden/create-garden/create-garden-handler';
 import { CurrentGarden } from '../garden/current-garden';
+import { ForecastDialogs } from '../forecast/forecast-dialogs';
+import { ForecastLine } from '../forecast/forecast-line';
+import { ForecastService } from '../forecast/forecast-service';
 import { GardenSwitcher } from '../garden/garden-switcher/garden-switcher';
 import { type Planting } from '../planting';
 import { plantNameText } from '../planting/crop-search.rule';
@@ -75,6 +78,7 @@ interface TickedTask {
  */
 @Component({
   imports: [
+    ForecastLine,
     GardenSwitcher,
     MatButton,
     MatDivider,
@@ -103,6 +107,7 @@ export class Walk {
   private readonly logWorkHandler = inject(LogWorkHandler);
   private readonly plantingDialogs = inject(PlantingDialogs);
   private readonly suggestionDialogs = inject(SuggestionDialogs);
+  private readonly forecastDialogs = inject(ForecastDialogs);
 
   readonly gardenId = input<HortinisUuid>();
   readonly spaceId = input<HortinisUuid>();
@@ -118,6 +123,8 @@ export class Walk {
   protected readonly garden = computed(
     () => this.gardens()?.find(({ id }) => id === this.gardenId()) ?? null,
   );
+  /** The garden's forecast, for the forecast line above the space card. */
+  protected readonly forecast = inject(ForecastService).evaluation(() => this.gardenId());
   protected readonly selected = computed(
     () => this.spaces()?.find(({ id }) => id === this.spaceId()) ?? null,
   );
@@ -389,6 +396,18 @@ export class Walk {
    * The suggestion mark of a planting on a larger screen opens the suggestion. Once it is
    * answered, here or in another tab, its mark is gone, so focus goes to the planting's row.
    */
+  /** The forecast line: the form with no forecast, otherwise the forecast view. */
+  protected async openForecast(): Promise<void> {
+    const evaluation = this.forecast.value();
+    const garden = this.garden();
+    if (!evaluation || !garden) {
+      return;
+    }
+    await (evaluation.status === 'no-forecast'
+      ? this.forecastDialogs.enter(garden.id, garden.name)
+      : this.forecastDialogs.view(garden.id, garden.name));
+  }
+
   protected async openSuggestion(suggestion: Suggestion): Promise<void> {
     const gardenId = this.gardenId();
     if (gardenId && (await this.suggestionDialogs.open(gardenId, suggestion.id))) {

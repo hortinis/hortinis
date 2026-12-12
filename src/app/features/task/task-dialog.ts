@@ -10,7 +10,8 @@ import { type GardenPlanting } from '../planting';
 import { type Space } from '../space';
 import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
 import { SuggestionService } from '../suggestion/suggestion-service';
-import { taskWhy } from '../suggestion/why-task';
+import { forecastWhy, taskWhy } from '../suggestion/why-task';
+import { ForecastService } from '../forecast/forecast-service';
 import { type Task } from '../task';
 import { type SaveTask, TaskForm } from './task-form';
 
@@ -46,8 +47,28 @@ export class TaskDialog {
   private readonly liveEvidence = inject(CatalogEvidenceService).evidence(() =>
     this.suggestion.hasValue() ? this.suggestion.value()?.evidence?.planting : undefined,
   );
-  /** Why this task, for a task made from a suggestion. */
-  protected readonly why = computed(() => taskWhy(this.suggestion, this.liveEvidence));
+  private readonly forecast = inject(ForecastService);
+  /** The saved copy of a task added from the forecast. */
+  private readonly precaution = this.forecast.taskPrecaution(
+    () => this.data.task?.gardenId,
+    () => (this.data.task?.precautionId ? this.data.task.id : undefined),
+  );
+  private readonly gardenForecast = this.forecast.evaluation(() =>
+    this.data.task?.precautionId ? this.data.task.gardenId : undefined,
+  );
+  private readonly catalog = inject(CatalogEvidenceService).liveFacts(() =>
+    Promise.resolve(undefined),
+  );
+  /** Why this task, for a task made from a suggestion or from the forecast. */
+  protected readonly why = computed(
+    () =>
+      taskWhy(this.suggestion, this.liveEvidence) ??
+      forecastWhy(
+        this.precaution.hasValue() ? this.precaution.value() : undefined,
+        this.gardenForecast.value(),
+        this.catalog.snapshot.hasValue() ? this.catalog.snapshot.value() : undefined,
+      ),
+  );
 
   /** Saves through the page; Escape and the backdrop wait while the task is written. */
   protected readonly save: SaveTask = async (input) => {

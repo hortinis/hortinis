@@ -33,6 +33,9 @@ function toTask(record: TaskRecord, target: TargetDetails | undefined): Task {
   if (record.suggestionId) {
     task.suggestionId = record.suggestionId;
   }
+  if (record.precautionId) {
+    task.precautionId = record.precautionId;
+  }
   return task;
 }
 
@@ -100,10 +103,13 @@ export class TaskPersistence {
    * Changes an open task. Its stored due date may stay in the past; a new one may not. A task
    * made from a suggestion keeps its link while it targets the suggestion's planting; moved
    * elsewhere, it becomes a plain task and the suggestion closes as if the task were deleted.
+   * A precaution task likewise keeps its precaution only on its planting; moved elsewhere,
+   * the precaution goes, which frees its key.
    */
   async change(id: HortinisUuid, input: TaskInput, today: LocalDate): Promise<void> {
-    const { garden, space, planting, task, suggestion } = this.database;
-    await this.database.transaction('rw', [garden, space, planting, task, suggestion], async () => {
+    const { garden, space, planting, task, suggestion, precaution } = this.database;
+    const tables = [garden, space, planting, task, suggestion, precaution];
+    await this.database.transaction('rw', tables, async () => {
       const existing = await this.openTask(id);
       await requireEnabledGarden(this.database, existing.gardenId);
       await requireTarget(this.database, existing.gardenId, input.target);
@@ -119,19 +125,33 @@ export class TaskPersistence {
           await afterTaskDeleted(this.database, existing.suggestionId, id);
         }
       }
+      if (existing.precautionId) {
+        const linked = await precaution.get(existing.precautionId);
+        if (input.target?.kind === 'planting' && input.target.plantingId === linked?.plantingId) {
+          record.precautionId = existing.precautionId;
+        } else {
+          await precaution.delete(existing.precautionId);
+        }
+      }
       await task.put(record);
     });
   }
 
-  /** Deletes an open task. A suggestion it was accepted from closes. */
+  /**
+   * Deletes an open task. A suggestion it was accepted from closes; its precaution goes, which
+   * frees the precaution's key.
+   */
   async delete(id: HortinisUuid): Promise<void> {
-    const { garden, task, suggestion } = this.database;
-    await this.database.transaction('rw', garden, task, suggestion, async () => {
+    const { garden, task, suggestion, precaution } = this.database;
+    await this.database.transaction('rw', [garden, task, suggestion, precaution], async () => {
       const existing = await this.openTask(id);
       await requireEnabledGarden(this.database, existing.gardenId);
       await task.delete(id);
       if (existing.suggestionId) {
         await afterTaskDeleted(this.database, existing.suggestionId, id);
+      }
+      if (existing.precautionId) {
+        await precaution.delete(existing.precautionId);
       }
     });
   }

@@ -8,6 +8,7 @@ import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type Planting } from '../planting';
 import { type Suggestion } from '../suggestion';
+import { type Task } from '../task';
 import { SpaceWork } from './space-work';
 
 const plantingId = '0190a6b0-0000-7000-8000-000000000001' as HortinisUuid;
@@ -130,6 +131,48 @@ describe('SpaceWork suggestion marks', () => {
       'Suggestion : Radish : récolte possible ?',
       'Suggestion : Radish : levée visible ?',
       'Suggestion : Arroser : Radish',
+    ]);
+  });
+
+  it('says under Due here which tasks come from the forecast, frost or heat', async () => {
+    const forecastTask = (warning: 'frost' | 'heat', title: string): Task => ({
+      id: `${warning}-task` as HortinisUuid,
+      gardenId,
+      title,
+      due: '2026-06-16' as LocalDate,
+      target: {
+        kind: 'planting',
+        plantingId,
+        spaceId,
+        spaceName: 'East bed',
+        crop: { source: 'own', name: 'Radish' },
+      },
+      precautionId: `${gardenId}:${plantingId}:${warning}:2026-06-17`,
+    });
+    fixture = TestBed.createComponent(SpaceWork);
+    fixture.componentRef.setInput('plantings', [radish]);
+    fixture.componentRef.setInput('tasks', [
+      forecastTask('frost', 'Protect from frost: Radish'),
+      forecastTask('heat', 'Check soil near the roots: Radish'),
+      { id: 'own' as HortinisUuid, gardenId, title: 'Weed the paths' },
+    ]);
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    const lines = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.task'),
+      (task) => {
+        const from = task.querySelector('.task__forecast');
+        return [
+          text(task.querySelector('.task__title')),
+          text(from),
+          from?.querySelector('mat-icon')?.getAttribute('data-mat-icon-name') ?? null,
+        ];
+      },
+    );
+    expect(lines).toEqual([
+      ['Protect from frost: Radish', 'From the forecast', 'snowflake'],
+      ['Check soil near the roots: Radish', 'From the forecast', 'sun'],
+      ['Weed the paths', '', null],
     ]);
   });
 });

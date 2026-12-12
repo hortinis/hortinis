@@ -68,6 +68,13 @@
               }
               <span class="task__due" [class.task__overdue]="overdue(task)">{{ due(task) }}</span>
             </span>
+            @if (task.precautionId) {
+              @let warning = precautionWarning(task.precautionId);
+              <span class="task__forecast" [class.task__forecast--heat]="warning === 'heat'">
+                <mat-icon [svgIcon]="warning === 'heat' ? 'hortinis:sun' : 'hortinis:snowflake'" />
+                {{ language.text('fromForecast') }}
+              </span>
+            }
           </div>
         </li>
       }

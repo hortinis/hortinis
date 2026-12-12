@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TaskService } from './task-service';
+import { ForecastPersistence } from '../../persistence/features/forecast-persistence';
 import { GardenPersistence } from '../../persistence/features/garden-persistence';
 import { PlantingPersistence } from '../../persistence/features/planting-persistence';
 import { SpacePersistence } from '../../persistence/features/space-persistence';
@@ -137,6 +138,44 @@ describe('TaskService', () => {
 
     await expect(service.delete(id)).resolves.toEqual({ ok: true });
     await settled(() => tasks.value()?.length === 0);
+  });
+
+  it('deletes a precaution task with its precaution, which frees its key', async () => {
+    const forecasts = TestBed.inject(ForecastPersistence);
+    const forecast = {
+      gardenId,
+      date: '2026-06-17' as LocalDate,
+      low: -1,
+      high: 12,
+      enteredOn: '2026-06-16' as LocalDate,
+      source: 'gardener' as const,
+    };
+    await forecasts.save(forecast);
+    const input = (taskId: HortinisUuid) => ({
+      forecast,
+      plantingId: basil.id,
+      warning: 'frost' as const,
+      taskId,
+      title: 'Protect from frost: Basil',
+      due: '2026-06-16' as LocalDate,
+      copy: {
+        warning: 'frost' as const,
+        threshold: 0,
+        due: '2026-06-16' as LocalDate,
+        forecast: { date: forecast.date, low: -1, high: 12, enteredOn: forecast.enteredOn },
+        planting: { crop: basil.crop },
+        savedOn: '2026-06-16' as LocalDate,
+      },
+    });
+    const { taskId: id } = await forecasts.addTask(input(generateUuidV7()));
+    const tasks = TestBed.runInInjectionContext(() => service.openTasks(() => gardenId));
+    await settled(() => tasks.value()?.[0]?.precautionId !== undefined);
+
+    await expect(service.delete(id)).resolves.toEqual({ ok: true });
+
+    await expect(database.precaution.count()).resolves.toBe(0);
+    const again = generateUuidV7();
+    await expect(forecasts.addTask(input(again))).resolves.toMatchObject({ taskId: again });
   });
 
   it('follows the tasks due here across writes and midnight', async () => {

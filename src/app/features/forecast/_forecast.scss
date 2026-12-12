@@ -1,0 +1,6 @@
+// The tints of a forecast alert: blue for frost, warm orange for heat. Each tinted element
+// also carries a word or an icon.
+$frost: light-dark(#dce8ef, #263a46);
+$on-frost: light-dark(#1d4257, #cde3f0);
+$heat: light-dark(#f8dccc, #4d3024);
+$on-heat: light-dark(#6e2c10, #f7d3c1);

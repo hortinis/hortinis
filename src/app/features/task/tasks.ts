@@ -37,6 +37,10 @@ import { targetText } from '../activity/target-text.rule';
 import { type Garden } from '../garden';
 import { CreateGardenHandler } from '../garden/create-garden/create-garden-handler';
 import { CurrentGarden } from '../garden/current-garden';
+import { ForecastDialogs } from '../forecast/forecast-dialogs';
+import { ForecastLine } from '../forecast/forecast-line';
+import { ForecastService } from '../forecast/forecast-service';
+import { precautionWarning } from '../forecast/forecast.rule';
 import { GardenSwitcher } from '../garden/garden-switcher/garden-switcher';
 import { plantNameText } from '../planting/crop-search.rule';
 import { PlantingService } from '../planting/planting-service';
@@ -57,7 +61,7 @@ import {
 } from '../suggestion/suggestion-responses';
 import { SuggestionService } from '../suggestion/suggestion-service';
 import { SuggestionView } from '../suggestion/suggestion-view';
-import { taskWhy } from '../suggestion/why-task';
+import { forecastWhy, taskWhy } from '../suggestion/why-task';
 import { type Task, type TaskInput } from '../task';
 import { TaskDialog, type TaskDialogData, type TaskDialogResult } from './task-dialog';
 import { type SaveTask, TaskForm } from './task-form';
@@ -99,6 +103,7 @@ interface TickedTask {
 @Component({
   imports: [
     CameUp,
+    ForecastLine,
     GardenSwitcher,
     MatButton,
     MatCheckbox,
@@ -128,6 +133,8 @@ export class Tasks {
   private readonly taskService = inject(TaskService);
   private readonly suggestionService = inject(SuggestionService);
   private readonly suggestionDialogs = inject(SuggestionDialogs);
+  private readonly forecastDialogs = inject(ForecastDialogs);
+  private readonly forecastService = inject(ForecastService);
   protected readonly flow = inject(SuggestionResponses);
   private readonly today = inject(Today).date;
 
@@ -138,6 +145,9 @@ export class Tasks {
   protected readonly garden = computed(
     () => this.gardens()?.find(({ id }) => id === this.gardenId()) ?? null,
   );
+  /** The garden's forecast, for the forecast line above Suggestions. */
+  protected readonly forecast = this.forecastService.evaluation(() => this.gardenId());
+  protected readonly precautionWarning = precautionWarning;
 
   private readonly tasksResource = this.taskService.openTasks(() => this.gardenId());
   private readonly spacesResource = inject(SpaceService).spaces(() => this.gardenId());
@@ -232,9 +242,22 @@ export class Tasks {
       ? this.selectedTaskSuggestion.value()?.evidence?.planting
       : undefined,
   );
-  /** Why this task, for the selected task when it was made from a suggestion. */
-  protected readonly selectedWhy = computed(() =>
-    taskWhy(this.selectedTaskSuggestion, this.selectedTaskEvidence),
+  private readonly selectedPrecaution = this.forecastService.taskPrecaution(
+    () => this.gardenId(),
+    () => (this.selected()?.precautionId ? this.selected()?.id : undefined),
+  );
+  private readonly catalogSnapshot = inject(CatalogEvidenceService).liveFacts(() =>
+    Promise.resolve(undefined),
+  ).snapshot;
+  /** Why this task, for the selected task when it was made from a suggestion or the forecast. */
+  protected readonly selectedWhy = computed(
+    () =>
+      taskWhy(this.selectedTaskSuggestion, this.selectedTaskEvidence) ??
+      forecastWhy(
+        this.selectedPrecaution.hasValue() ? this.selectedPrecaution.value() : undefined,
+        this.forecast.value(),
+        this.catalogSnapshot.hasValue() ? this.catalogSnapshot.value() : undefined,
+      ),
   );
 
   protected readonly saveWatering: SaveWatering = async (input) => {
@@ -485,6 +508,18 @@ export class Tasks {
   }
 
   /** Opens a suggestion: in the desktop panel, or in a dialog on a phone. */
+  /** The forecast line: the form with no forecast, otherwise the forecast view. */
+  protected async openForecast(): Promise<void> {
+    const evaluation = this.forecast.value();
+    const garden = this.garden();
+    if (!evaluation || !garden) {
+      return;
+    }
+    await (evaluation.status === 'no-forecast'
+      ? this.forecastDialogs.enter(garden.id, garden.name)
+      : this.forecastDialogs.view(garden.id, garden.name));
+  }
+
   protected async openSuggestion(suggestion: Suggestion): Promise<void> {
     const gardenId = this.gardenId();
     if (!gardenId) {

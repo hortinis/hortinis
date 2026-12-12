@@ -19,6 +19,7 @@ import { dateLocale, dayText } from '../../utils/day-text.rule';
 import { Device } from '../../utils/device';
 import { Today } from '../../utils/today';
 import { type HortinisUuid } from '../../utils/uuid-v7';
+import { precautionWarning } from '../forecast/forecast.rule';
 import { type Planting } from '../planting';
 import { plantingText } from '../planting/planting-form/planting-model';
 import { type Suggestion } from '../suggestion';
@@ -54,6 +55,7 @@ export class SpaceWork {
   protected readonly language = inject(AppLanguage);
   protected readonly device = inject(Device);
   private readonly today = inject(Today).date;
+  protected readonly precautionWarning = precautionWarning;
 
   /** The space's plantings, or `undefined` while they load. */
   readonly plantings = input<readonly Planting[]>();

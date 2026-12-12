@@ -1,4 +1,5 @@
 @use '@angular/material' as mat;
+@use '../forecast/forecast';
 @use '../suggestion/suggestion';
 
 // Sizes follow the approved Garden walk milestone 2 design (work/designs/garden-walk-m2).
@@ -379,6 +380,25 @@ h1 {
   margin-top: 2px;
   color: suggestion.$on-tint;
   font: 500 0.75rem/1rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+}
+
+.from-forecast {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  color: forecast.$on-frost;
+  font: 500 0.75rem/1rem system-ui;
+
+  &--heat {
+    color: forecast.$on-heat;
+  }
 
   mat-icon {
     flex: none;
