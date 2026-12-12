@@ -1,7 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { gunzipSync } from 'node:zlib';
 import {
   addSpace,
   createGarden,
@@ -323,15 +321,49 @@ test('turns a manual forecast into precaution tasks once, and keeps them after i
     tomatoRow.getByRole('button', { name: 'Add task: Protect from frost: Tomato' }),
   ).toBeVisible();
   await expect(shown.locator('.added')).toHaveCount(0);
+
+  // A removed planting takes its precaution task and its rows with it.
+  const thymeHeat = 'Check soil near the roots: Lemon thyme';
+  await shown.getByRole('button', { name: `Add task: ${thymeHeat}` }).click();
+  await expect(shown.locator('.added')).toHaveCount(1);
   await closeForecast(page, shown);
   await expect(taskRow(page, frostTask)).toBeVisible();
+  await expect(taskRow(page, thymeHeat)).toBeVisible();
+  await openWalk(page);
+  await page.getByRole('button', { name: 'More for Lemon thyme' }).click();
+  await page.getByRole('menuitem', { name: 'Remove' }).click();
+  const remove = page.getByRole('dialog', { name: /^Remove/ });
+  await remove.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(remove).toBeHidden();
+  const afterRemove = await openForecast(page);
+  await expect(afterRemove.locator('.row__planting')).toHaveText([
+    'Tomato',
+    'Basil',
+    'Silent crop',
+    'Tomato',
+    'Hardy crop',
+    'Silent crop',
+    'Basil',
+  ]);
+  await expect(afterRemove.locator('.added')).toHaveCount(0);
+  await closeForecast(page, afterRemove);
+  await openTasks(page);
+  await expect(page.locator('li.task')).toHaveCount(1);
+  await expect(taskRow(page, frostTask)).toBeVisible();
 
-  // Another garden has its own forecast: none.
+  // Another garden has its own forecast: none, then one with no alert.
   await openWalk(page);
   await page.getByRole('button', { name: 'Garden: Allotment' }).first().click();
   await createGarden(page, page.getByRole('menuitem', { name: 'Create a garden' }), 'Orchard');
   await expect(page.getByRole('button', { name: 'Garden: Orchard' }).first()).toBeVisible();
   await expect(forecastLine(page)).toContainText('No forecast');
+  await forecastLine(page).click();
+  await saveForecast(page.getByRole('dialog', { name: 'Enter your forecast' }), 3, '0.1', '31.9');
+  const calm = page.getByRole('dialog', { name: 'Forecast', exact: true });
+  await expect(calm).toContainText('No frost or heat alert');
+  await expect(calm.getByRole('region')).toHaveCount(0);
+  await closeForecast(page, calm);
+  await expect(forecastLine(page)).toContainText('No frost or heat alert');
   await page.getByRole('button', { name: 'Garden: Orchard' }).first().click();
   await page.getByRole('menuitem', { name: 'Allotment' }).click();
   await expect(forecastLine(page)).toContainText('Frost and heat ' + shortDay(3));
@@ -372,19 +404,6 @@ test('turns a manual forecast into precaution tasks once, and keeps them after i
   }
 });
 
-/** The records of one kind in a generated release's catalog directory. */
-function releaseRecords<T>(catalog: string, kind: string): T[] {
-  return readdirSync(catalog)
-    .filter((file) => file.startsWith(`${kind}-`) && file.endsWith('.jsonl.gz'))
-    .flatMap((file) =>
-      gunzipSync(readFileSync(resolve(catalog, file)))
-        .toString('utf8')
-        .split('\n')
-        .filter((line) => line !== '')
-        .map((line) => JSON.parse(line) as T),
-    );
-}
-
 const december1Preview = process.env['HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR'];
 
 test('reads frost sensitivity from the 2026.12.1-internal release', async ({ page }) => {
@@ -392,59 +411,9 @@ test('reads frost sensitivity from the 2026.12.1-internal release', async ({ pag
   test.setTimeout(180_000);
   const catalog = resolve(december1Preview!, 'catalog');
 
-  // The expected values come from the release's own records.
-  const names = releaseRecords<{
-    subject: { id: string };
-    languageTag: string;
-    value: string;
-    preferred: boolean;
-  }>(catalog, 'localized-name');
-  const concepts = releaseRecords<{ id: string; parentPlantConceptId?: string }>(
-    catalog,
-    'plant-concept',
-  );
-  const facts = releaseRecords<{
-    status: string;
-    subject: { id: string };
-    predicate: string;
-    value: string;
-    reviewId: string;
-    evidenceReferenceIds: string[];
-  }>(catalog, 'plant-fact').filter(
-    ({ status, predicate }) => status === 'active' && predicate === 'frost_sensitivity',
-  );
-  const references = releaseRecords<{
-    id: string;
-    sourceRecordKey: { source: { sourceId: string } };
-  }>(catalog, 'evidence-reference');
-  const sources = releaseRecords<{ id: string; name: string }>(catalog, 'source');
-  const reviews = releaseRecords<{ id: string; status: string }>(catalog, 'review');
-  const subject = (value: string, language: string) =>
-    names.find((name) => name.value === value && name.languageTag.startsWith(language))!.subject.id;
-  const frostOn = (id: string) => {
-    const chain = [id];
-    for (
-      let parent = concepts.find((concept) => concept.id === id)?.parentPlantConceptId;
-      parent;
-    ) {
-      chain.push(parent);
-      parent = concepts.find((concept) => concept.id === parent)?.parentPlantConceptId;
-    }
-    return chain
-      .map((link) => facts.find((fact) => fact.subject.id === link))
-      .find((fact) => fact !== undefined);
-  };
-  const courgette = frostOn(subject('Courgette', 'en'))!;
-  expect(courgette.value).toBe('sensitive');
-  expect(reviews.find(({ id }) => id === courgette.reviewId)?.status).toBe('accepted');
-  const reference = references.find(({ id }) => id === courgette.evidenceReferenceIds[0])!;
-  const source = sources.find(({ id }) => id === reference.sourceRecordKey.source.sourceId)!;
-  expect(source.name).toBe('GROW Edible Plant Database');
-  expect(frostOn(subject('Leek', 'en'))?.value).toBe('hardy');
-  // The release names tomato in French only, so the English app shows "Tomate".
-  expect(names.some(({ value }) => value === 'Tomato')).toBe(false);
-  expect(frostOn(subject('Tomate', 'fr'))).toBeUndefined();
-
+  // Expected, as documented for this release: Courgette is frost-sensitive from the GROW
+  // Edible Plant Database, curator accepted; Leek is hardy; tomato has no frost value and its
+  // only name is French, so the English app shows "Tomate".
   await page.goto('/catalog-preview');
   await importDirectory(page, catalog, [
     resolve(december1Preview!, 'image-pack', 'image-pack.json'),

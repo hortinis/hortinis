@@ -270,8 +270,8 @@ basil shows no watering guidance.
 
 The same variable runs the Garden walk forecast test in
 [the garden forecast suite](../../e2e/garden-forecast.spec.ts), which evaluates
-`frost_sensitivity`. It reads the expected records from the release files, adds
-Courgette, Leek and Tomate plantings and enters a frost forecast. Courgette is
+`frost_sensitivity`. It imports the release, adds Courgette, Leek and Tomate
+plantings and enters a frost forecast. Courgette is
 frost-sensitive from the GROW Edible Plant Database, curator accepted. Leek is
 named as hardy. The release has no frost value for tomato and names it in
 French only, so Tomate is listed with its frost sensitivity not known.
