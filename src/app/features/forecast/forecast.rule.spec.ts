@@ -133,8 +133,10 @@ describe('forecast rules', () => {
       ['frost tomorrow', 'frost', '2026-05-06', '2026-05-05'],
       ['frost today', 'frost', '2026-05-05', '2026-05-05'],
       ['frost in three days', 'frost', '2026-05-08', '2026-05-07'],
+      ['frost on day 7', 'frost', '2026-05-12', '2026-05-11'],
       ['heat tomorrow', 'heat', '2026-05-06', '2026-05-06'],
       ['heat today', 'heat', '2026-05-05', '2026-05-05'],
+      ['heat on day 7', 'heat', '2026-05-12', '2026-05-12'],
     ] as const)('dates %s', (_, warning, date, due) => {
       expect(precautionDue(warning, day(date), today)).toBe(due);
     });
@@ -368,6 +370,17 @@ describe('forecast rules', () => {
       const evaluation = current(evaluate({ forecast: forecast('2026-05-07', 0, 32) }));
 
       expect(evaluation.alerts.map(({ warning }) => warning)).toEqual(['frost', 'heat']);
+    });
+
+    it('keeps a forecast for today and day 7 current, with their due dates', () => {
+      expect(current(evaluate({ forecast: forecast('2026-05-05', 0, 32) })).alerts).toMatchObject([
+        { warning: 'frost', due: '2026-05-05' },
+        { warning: 'heat', due: '2026-05-05' },
+      ]);
+      expect(current(evaluate({ forecast: forecast('2026-05-12', 0, 32) })).alerts).toMatchObject([
+        { warning: 'frost', due: '2026-05-11' },
+        { warning: 'heat', due: '2026-05-12' },
+      ]);
     });
 
     it('gives no alert between the thresholds', () => {
