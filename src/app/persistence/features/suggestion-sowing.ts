@@ -22,8 +22,9 @@ function toAnswer(record: SuggestionRecord | undefined): SowingPlanting['emergen
 }
 
 /**
- * The plantings of a garden, or one of them, with their sowing check answers, the day each
- * came up (its latest Came up entry) and a harvest entry on it, if any.
+ * The plantings of a garden not cleared, or one of them, with their sowing check answers, the
+ * day each came up (its latest Came up entry) and a harvest entry on it, if any. A cleared
+ * planting has no sowing checks.
  */
 export async function sowingPlantings(
   database: HortinisDatabase,
@@ -49,9 +50,9 @@ export async function sowingPlantings(
       )
       .toArray(),
   ]);
-  const plantings = plantingId
-    ? names.plantings.filter(({ id }) => id === plantingId)
-    : names.plantings;
+  const plantings = names.plantings.filter(
+    ({ id, clearedOn }) => !clearedOn && (plantingId === undefined || id === plantingId),
+  );
   return plantings.map((record) => {
     const emergenceId = suggestionKey(gardenId, record.id, 'emergence', 1);
     const harvestId = suggestionKey(gardenId, record.id, 'harvest', 1);

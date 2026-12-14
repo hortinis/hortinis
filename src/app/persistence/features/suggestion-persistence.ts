@@ -604,7 +604,10 @@ export class SuggestionPersistence {
         .toArray(),
       sowingPlantings(this.database, gardenId, undefined, names),
     ]);
-    const plantings = new Map(names.plantings.map((record) => [record.id, record]));
+    // A cleared planting's suggestions and dismissals leave Tasks and the walk.
+    const plantings = new Map(
+      names.plantings.filter(({ clearedOn }) => !clearedOn).map((record) => [record.id, record]),
+    );
     const suggestions = records.flatMap((record) => {
       const planting = plantings.get(record.plantingId);
       const dates = checks

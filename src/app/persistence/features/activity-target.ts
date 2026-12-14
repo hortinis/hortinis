@@ -1,6 +1,6 @@
 import { type HortinisDatabase } from '../hortinis-database';
-import { PlantingUnavailable, toPlantName } from './planting-persistence';
-import { type PlantingRecord } from './planting-record';
+import { PlantingUnavailable } from './planting-persistence';
+import { type PlantingRecord, toPlantName } from './planting-record';
 import { GardenUnavailable, SpaceUnavailable } from './space-persistence';
 import {
   type PlantingTargetDetails,

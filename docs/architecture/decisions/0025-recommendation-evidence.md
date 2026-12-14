@@ -113,6 +113,34 @@ From Garden walk milestone 4 on, a forecast the gardener enters can lead to prec
   readable after the forecast is replaced or expires, a language switch, a catalog replacement
   or a rollback.
 
+### Catalog cultivation windows
+
+From Garden walk milestone 5 on, the crop project form and the project show the catalog's
+sowing and planting windows.
+
+- **Shown as written, never evaluated.** Hortinis does not compare a window with the garden,
+  its region or the project's dates, does not filter windows by region or growing system, and
+  makes no "time to sow" suggestion. Each window shows its regions (the geographic contexts its
+  cultivation context names), growing system, qualifications, scope, subject names, source,
+  review status and release. A calendar window that runs over the year end is shown as
+  written.
+- **Subject chain.** As for evidence items: the catalog variety (`variety`), the catalog crop
+  (`crop`) and the crop above a growing type (`broader-crop`), in that order. A crop the
+  gardener named, a missing subject and no catalog each say so; the crop can still be planned.
+- **Eligible rules.** Active `cultivation-rule` records whose content review is not rejected
+  or superseded and that no other eligible rule supersedes through `supersedesRuleIds`, with a
+  sowing or planting action (`sow_indoors_or_undercover`, `establish_outdoors`, `direct_sow`,
+  `transplant`, `start_indoors`, `plant`).
+- **Timing kinds shown.** A `calendar-date-window` (day and month start and end), and a
+  `conditional-season` with its season, conditions (observations as written, reliable air
+  temperature and soil temperature thresholds) and limitations. A conditional season applies
+  to its exact subject only, so it is not shown for a broader crop.
+- **Left out.** Harvest windows, windows relative to a frost date or a previous harvest
+  (`relative-day-window`), lone `soil-temperature-threshold` timings, calendar month windows
+  and growing degree days: they need dates or measurements of the garden, which Hortinis
+  does not evaluate. In release 2026.12.1-internal this leaves out 13 of 113 rules: 10
+  harvest windows, 2 relative to the last spring frost and 1 soil temperature threshold.
+
 ## Alternatives considered
 
 Evaluating the catalog's cultivation rules would need rule types and site data the catalog does

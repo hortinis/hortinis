@@ -12,7 +12,14 @@ import { liveResource } from '../../persistence/live-resource';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type PlantName } from '../planting';
 import {
+  catalogWindows,
+  geographicContextIds,
+  isShownRule,
+  ruleReferenceIds,
+} from '../plan/catalog-windows.rule';
+import {
   type CatalogEvidence,
+  type CatalogWindows,
   type EvidenceItem,
   type EvidencePredicate,
   type SowingTimings,
@@ -114,8 +121,9 @@ export function withFacts<I, T>(
 }
 
 /**
- * Watering evidence from the active catalog snapshot for a planting (ADR-0025). The catalog
- * only supplies what is shown; Hortinis evaluates nothing in it.
+ * Watering evidence and sowing and planting windows from the active catalog snapshot for a
+ * planting or a crop project (ADR-0025). The catalog only supplies what is shown; Hortinis
+ * evaluates nothing in it.
  */
 @Service()
 export class CatalogEvidenceService {
@@ -176,14 +184,89 @@ export class CatalogEvidenceService {
     }
   }
 
+  /**
+   * Live catalog sowing and planting windows for a crop and variety, shown as written
+   * (ADR-0025). They load once per snapshot and crop and variety. Call in an injection context.
+   */
+  windows(planting: () => EvidencePlanting | undefined): ResourceRef<CatalogWindows | undefined> {
+    const current = computed(planting, { equal: sameEvidencePlanting });
+    const snapshot = liveResource({ query: () => this.snapshot() });
+    return resource({
+      params: ({ chain }) => {
+        const active = chain(snapshot);
+        const shown = current();
+        return shown && { active, crop: shown.crop, variety: shown.variety };
+      },
+      loader: async ({ params: { active, crop, variety } }) => {
+        if (crop.source === 'own') {
+          return { status: 'own-crop' };
+        }
+        return active
+          ? ((await this.windowsIn(active, { crop, variety })) ??
+              this.readWindows({ crop, variety }))
+          : { status: 'no-catalog' };
+      },
+    });
+  }
+
+  /** A plain read of the catalog windows for a crop and variety. */
+  async readWindows(planting: EvidencePlanting): Promise<CatalogWindows> {
+    if (planting.crop.source === 'own') {
+      return { status: 'own-crop' };
+    }
+    for (;;) {
+      const active = await this.snapshot();
+      if (!active) {
+        return { status: 'no-catalog' };
+      }
+      const windows = await this.windowsIn(active, planting);
+      // `undefined` means another snapshot became active during the read: read it instead.
+      if (windows) {
+        return windows;
+      }
+    }
+  }
+
+  private async windowsIn(
+    snapshot: CatalogSnapshotRef,
+    planting: EvidencePlanting,
+  ): Promise<CatalogWindows | undefined> {
+    const subjects = await this.subjectChain(snapshot.id, planting);
+    if (!subjects) {
+      return undefined;
+    }
+    const items = catalogWindows(subjects, snapshot.release);
+    return items.length
+      ? { status: 'windows', release: snapshot.release, items }
+      : { status: 'no-windows', release: snapshot.release };
+  }
+
   private async inSnapshot(
     snapshot: { id: string; release: string },
-    { crop, variety }: EvidencePlanting,
+    planting: EvidencePlanting,
   ): Promise<CatalogEvidence | undefined> {
+    const subjects = await this.subjectChain(snapshot.id, planting);
+    if (!subjects) {
+      return undefined;
+    }
+    const items = wateringEvidence(subjects, snapshot.release);
+    return items.length
+      ? { status: 'evidence', release: snapshot.release, items }
+      : { status: 'no-guidance', release: snapshot.release };
+  }
+
+  /**
+   * The records of a planting's catalog variety, crop and broader crop that are in the
+   * snapshot; `undefined` when the snapshot is no longer active.
+   */
+  private async subjectChain(
+    snapshotId: string,
+    { crop, variety }: EvidencePlanting,
+  ): Promise<SubjectRecords[] | undefined> {
     const subjects: SubjectRecords[] = [];
     const queue: EvidenceSubject[] = evidenceSubjects(crop, variety);
     for (let next = queue.shift(); next; next = queue.shift()) {
-      const records = await this.subjectRecords(snapshot.id, next);
+      const records = await this.subjectRecords(snapshotId, next);
       if (records === undefined) {
         return undefined;
       }
@@ -196,10 +279,7 @@ export class CatalogEvidenceService {
         queue.push({ scope: 'broader-crop', subjectId: broader });
       }
     }
-    const items = wateringEvidence(subjects, snapshot.release);
-    return items.length
-      ? { status: 'evidence', release: snapshot.release, items }
-      : { status: 'no-guidance', release: snapshot.release };
+    return subjects;
   }
 
   /**
@@ -342,11 +422,18 @@ export class CatalogEvidenceService {
         return record;
       };
       for (const { kind, record } of entries) {
-        if (kind !== 'plant-fact' || record['predicate'] !== 'watering_guidance') {
-          continue;
+        if (kind === 'plant-fact' && record['predicate'] === 'watering_guidance') {
+          for (const id of factReferenceIds(record)) {
+            await load(sourceIdOf(await load(id)));
+          }
         }
-        for (const id of factReferenceIds(record)) {
-          await load(sourceIdOf(await load(id)));
+        if (isShownRule(kind, record)) {
+          for (const id of ruleReferenceIds(record)) {
+            await load(sourceIdOf(await load(id)));
+          }
+          for (const id of geographicContextIds(related.get(String(record['contextId'])))) {
+            await load(id);
+          }
         }
       }
       return { scope, subject, entries, related };

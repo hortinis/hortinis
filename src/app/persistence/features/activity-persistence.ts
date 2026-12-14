@@ -119,12 +119,19 @@ export function toActivityRecord(activity: Activity): ActivityRecord {
 export class ActivityPersistence {
   private readonly database = inject(HortinisDatabase);
 
-  /** A garden's activities, checks included, and its plantings' Sown or Planted entries. */
+  /**
+   * A garden's activities, checks included, and its plantings' Sown or Planted entries, each
+   * naming the crop project that recorded it, and Cleared entries.
+   */
   async history(gardenId: HortinisUuid): Promise<HistoryEntry[]> {
-    const [records, names] = await Promise.all([
+    const [records, names, projects] = await Promise.all([
       this.database.activity.where('gardenId').equals(gardenId).toArray(),
       targetNames(this.database, gardenId),
+      this.database.cropProject.where('gardenId').equals(gardenId).toArray(),
     ]);
+    const recordedBy = new Map(
+      projects.flatMap(({ id, plantingId }) => (plantingId ? [[plantingId, id] as const] : [])),
+    );
     const activities = records.map((record): HistoryEntry => {
       const entry: HistoryEntry = {
         type: 'activity',
@@ -138,14 +145,32 @@ export class ActivityPersistence {
       }
       return entry;
     });
-    const starts = names.plantings.map((planting): HistoryEntry => ({
-      type: 'planting-start',
-      id: planting.id,
-      date: planting.date as LocalDate,
-      start: planting.start,
-      target: names.plantingDetails(planting),
-    }));
-    return [...activities, ...starts];
+    const plantings = names.plantings.flatMap((planting): HistoryEntry[] => {
+      const target = names.plantingDetails(planting);
+      const start: HistoryEntry = {
+        type: 'planting-start',
+        id: planting.id,
+        date: planting.date as LocalDate,
+        start: planting.start,
+        target,
+      };
+      const projectId = recordedBy.get(planting.id);
+      if (projectId) {
+        start.projectId = projectId;
+      }
+      return planting.clearedOn
+        ? [
+            start,
+            {
+              type: 'planting-cleared',
+              id: planting.id,
+              date: planting.clearedOn as LocalDate,
+              target,
+            },
+          ]
+        : [start];
+    });
+    return [...activities, ...plantings];
   }
 
   /**

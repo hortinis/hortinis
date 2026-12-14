@@ -29,7 +29,7 @@ import { type LocalDate } from '../../utils/local-date.rule';
 import { keepFocusInfo } from '../../utils/routing';
 import { Today } from '../../utils/today';
 import { type HortinisUuid } from '../../utils/uuid-v7';
-import { type HistoryEntry } from '../activity';
+import { type HistoryEntry as AnyHistoryEntry } from '../activity';
 import { type Garden } from '../garden';
 import { CreateGardenHandler } from '../garden/create-garden/create-garden-handler';
 import { CurrentGarden } from '../garden/current-garden';
@@ -40,6 +40,8 @@ import { ActivityService } from './activity-service';
 import { historyDays } from './history-days.rule';
 import { targetText } from './target-text.rule';
 
+/** Cleared entries are left out until this page shows them (Garden walk milestone 5). */
+type HistoryEntry = Exclude<AnyHistoryEntry, { type: 'planting-cleared' }>;
 type HistoryState = 'loading' | 'error' | 'no-garden' | 'empty' | 'entries';
 type ActivityEntry = Extract<HistoryEntry, { type: 'activity' }>;
 type PlantingStartEntry = Extract<HistoryEntry, { type: 'planting-start' }>;
@@ -102,7 +104,13 @@ export class History {
 
   private readonly historyResource = this.activities.history(() => this.gardenId());
   protected readonly days = computed(() =>
-    this.historyResource.hasValue() ? historyDays(this.historyResource.value() ?? []) : undefined,
+    this.historyResource.hasValue()
+      ? historyDays(
+          (this.historyResource.value() ?? []).filter(
+            (entry): entry is HistoryEntry => entry.type !== 'planting-cleared',
+          ),
+        )
+      : undefined,
   );
 
   /** Entries being deleted or restored; their ⋮ waits. */

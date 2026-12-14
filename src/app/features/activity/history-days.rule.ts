@@ -7,12 +7,16 @@ export interface HistoryDay<T> {
 
 /**
  * Groups history entries by day, newest day first. Within a day the newest entry comes
- * first, by creation order, which UUIDv7 IDs give.
+ * first, by creation order, which UUIDv7 IDs give. A planting's Cleared entry comes before its
+ * Sown or Planted entry of the same day, which has the same ID.
  */
-export function historyDays<T extends { id: string; date: LocalDate }>(
+export function historyDays<T extends { id: string; date: LocalDate; type?: string }>(
   entries: readonly T[],
 ): HistoryDay<T>[] {
-  const sorted = [...entries].sort((a, b) => descending(a.date, b.date) || descending(a.id, b.id));
+  const cleared = (entry: T) => (entry.type === 'planting-cleared' ? 1 : 0);
+  const sorted = [...entries].sort(
+    (a, b) => descending(a.date, b.date) || descending(a.id, b.id) || cleared(b) - cleared(a),
+  );
   const days: HistoryDay<T>[] = [];
   for (const entry of sorted) {
     const last = days.at(-1);

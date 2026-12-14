@@ -76,8 +76,11 @@ export interface LogWorkInput {
 }
 
 /**
- * An Activity history entry: a stored activity, or the Sown or Planted entry that a planting
- * shows. The latter follows its planting and cannot be deleted on its own.
+ * An Activity history entry: a stored activity, or the Sown or Planted and the Cleared entry
+ * that a planting shows. The planting's entries share its ID: track them by type and ID. A
+ * Sown or Planted entry follows its planting; it names the crop project that recorded it. A
+ * Cleared entry is the planting's cleared day: changing its day changes that day, deleting it
+ * un-clears the planting.
  */
 export type HistoryEntry =
   | {
@@ -92,5 +95,12 @@ export type HistoryEntry =
       id: HortinisUuid;
       date: LocalDate;
       start: PlantingStart;
+      target: PlantingTargetDetails;
+      projectId?: HortinisUuid;
+    }
+  | {
+      type: 'planting-cleared';
+      id: HortinisUuid;
+      date: LocalDate;
       target: PlantingTargetDetails;
     };

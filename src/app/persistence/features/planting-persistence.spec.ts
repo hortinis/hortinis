@@ -2,8 +2,15 @@ import 'fake-indexeddb/auto';
 import { TestBed } from '@angular/core/testing';
 import { ActivityPersistence } from './activity-persistence';
 import { GardenPersistence } from './garden-persistence';
-import { PlantingPersistence, PlantingUnavailable } from './planting-persistence';
+import { ForecastPersistence } from './forecast-persistence';
+import {
+  ClearedBeforeStart,
+  DateAfterCleared,
+  PlantingPersistence,
+  PlantingUnavailable,
+} from './planting-persistence';
 import { GardenUnavailable, SpacePersistence, SpaceUnavailable } from './space-persistence';
+import { SuggestionPersistence } from './suggestion-persistence';
 import { TaskPersistence } from './task-persistence';
 import { HortinisDatabase } from '../hortinis-database';
 import { type PlantingInput } from '../../features/planting';
@@ -206,6 +213,101 @@ describe('PlantingPersistence', () => {
     await expect(plantings.usage(planting.id)).resolves.toEqual({
       historyEntries: 1,
       openTasks: 1,
+    });
+  });
+
+  describe('clearing', () => {
+    it('leaves the walk, Log work, sowing checks and the forecast, and comes back', async () => {
+      const planting = await plantings.add(gardenId, generateUuidV7(), basil(bedId));
+      const suggestions = TestBed.inject(SuggestionPersistence);
+      const forecasts = TestBed.inject(ForecastPersistence);
+      const shown = async () => ({
+        space: (await plantings.listBySpace(bedId)).length,
+        garden: (await plantings.listByGarden(gardenId)).length,
+        checks: (await suggestions.listGarden(gardenId)).sowing.length,
+        check: (await suggestions.sowingPlantingOf(gardenId, planting.id)) !== undefined,
+        forecast: (await forecasts.listGarden(gardenId)).plantings.length,
+      });
+      await expect(shown()).resolves.toEqual({
+        space: 1,
+        garden: 1,
+        checks: 1,
+        check: true,
+        forecast: 1,
+      });
+
+      await plantings.setCleared(planting.id, today);
+      await expect(shown()).resolves.toEqual({
+        space: 0,
+        garden: 0,
+        checks: 0,
+        check: false,
+        forecast: 0,
+      });
+
+      await plantings.setCleared(planting.id, undefined);
+      await expect(shown()).resolves.toEqual({
+        space: 1,
+        garden: 1,
+        checks: 1,
+        check: true,
+        forecast: 1,
+      });
+    });
+
+    it('keeps the history and adds a Cleared entry that follows the cleared day', async () => {
+      const planting = await plantings.add(gardenId, generateUuidV7(), basil(bedId));
+      await activities.log({
+        id: generateUuidV7(),
+        gardenId,
+        work: { kind: 'weeding' },
+        target: { kind: 'planting', plantingId: planting.id },
+        date: '2026-06-01' as LocalDate,
+      });
+
+      await plantings.setCleared(planting.id, today);
+      await plantings.setCleared(planting.id, '2026-06-10' as LocalDate);
+      const history = await activities.history(gardenId);
+
+      expect(history.map(({ type, date }) => [type, date])).toEqual([
+        ['activity', '2026-06-01'],
+        ['planting-start', '2026-05-12'],
+        ['planting-cleared', '2026-06-10'],
+      ]);
+      expect(history[2]).toMatchObject({
+        id: planting.id,
+        target: { kind: 'planting', plantingId: planting.id, spaceName: 'East bed' },
+      });
+      await plantings.setCleared(planting.id, undefined);
+      await expect(activities.history(gardenId)).resolves.toHaveLength(2);
+    });
+
+    it('refuses a day before the planting and a missing planting', async () => {
+      const planting = await plantings.add(gardenId, generateUuidV7(), basil(bedId));
+
+      await expect(
+        plantings.setCleared(planting.id, '2026-05-11' as LocalDate),
+      ).rejects.toBeInstanceOf(ClearedBeforeStart);
+      await expect(plantings.setCleared(planting.id, '2026-05-12' as LocalDate)).resolves.toEqual(
+        [],
+      );
+      await expect(plantings.setCleared(generateUuidV7(), today)).rejects.toBeInstanceOf(
+        PlantingUnavailable,
+      );
+    });
+
+    it('keeps the cleared day when the planting changes, not after it', async () => {
+      const planting = await plantings.add(gardenId, generateUuidV7(), basil(bedId));
+      await plantings.setCleared(planting.id, '2026-06-01' as LocalDate);
+
+      const changed = await plantings.change(planting.id, {
+        ...basil(patioId),
+        date: '2026-06-01' as LocalDate,
+      });
+      expect(changed.cleared).toBe('2026-06-01');
+      await expect(
+        plantings.change(planting.id, { ...basil(patioId), date: '2026-06-02' as LocalDate }),
+      ).rejects.toBeInstanceOf(DateAfterCleared);
     });
   });
 });

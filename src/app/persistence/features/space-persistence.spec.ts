@@ -3,9 +3,14 @@ import { TestBed } from '@angular/core/testing';
 import { GardenPersistence } from './garden-persistence';
 import {
   GardenUnavailable,
+  GardenWithoutSize,
+  OutsideGarden,
+  RectangleInvalid,
   SpaceNameBlank,
   SpaceNameTaken,
+  SpaceOverlap,
   SpacePersistence,
+  SpaceUnavailable,
 } from './space-persistence';
 import { HortinisDatabase } from '../hortinis-database';
 import { type HortinisUuid } from '../../utils/uuid-v7';
@@ -117,5 +122,92 @@ describe('SpacePersistence', () => {
       reason: expect.any(SpaceNameTaken),
     });
     await expect(database.space.count()).resolves.toBe(1);
+  });
+
+  describe('on the plan', () => {
+    let gardenId: HortinisUuid;
+    let north: HortinisUuid;
+    let west: HortinisUuid;
+
+    beforeEach(async () => {
+      gardenId = (await gardens.createGarden({ name: 'Home' })).id;
+      north = (await service.createSpace(gardenId, { name: 'North bed' })).id;
+      west = (await service.createSpace(gardenId, { name: 'West bed' })).id;
+    });
+
+    it('refuses a garden without a size', async () => {
+      await expect(
+        service.place(gardenId, north, { x: 0, y: 0, width: 1, length: 1 }),
+      ).rejects.toBeInstanceOf(GardenWithoutSize);
+    });
+
+    it('places, moves and resizes a space, rounded, keeping the walk order', async () => {
+      await gardens.setSize(gardenId, { width: 12, length: 8 });
+
+      await service.place(gardenId, west, { x: 0.5, y: 2.5, width: 4, length: 1.8 });
+      const moved = await service.place(gardenId, west, {
+        x: 0.504,
+        y: 2.6,
+        width: 4.001,
+        length: 2,
+      });
+
+      expect(moved.rectangle).toEqual({ x: 0.5, y: 2.6, width: 4, length: 2 });
+      await expect(service.listSpaces(gardenId)).resolves.toEqual([
+        { id: north, gardenId, name: 'North bed' },
+        {
+          id: west,
+          gardenId,
+          name: 'West bed',
+          rectangle: { x: 0.5, y: 2.6, width: 4, length: 2 },
+        },
+      ]);
+    });
+
+    it('refuses a rectangle that is invalid, outside or overlapping, touching is fine', async () => {
+      await gardens.setSize(gardenId, { width: 12, length: 8 });
+      await service.place(gardenId, north, { x: 0.5, y: 0.5, width: 6, length: 1.2 });
+
+      await expect(
+        service.place(gardenId, west, { x: 0, y: 0, width: 0, length: 1 }),
+      ).rejects.toBeInstanceOf(RectangleInvalid);
+      await expect(
+        service.place(gardenId, west, { x: 8.01, y: 0, width: 4, length: 1 }),
+      ).rejects.toBeInstanceOf(OutsideGarden);
+      await expect(
+        service.place(gardenId, west, { x: 0.5, y: 1.69, width: 4, length: 1 }),
+      ).rejects.toBeInstanceOf(SpaceOverlap);
+      await expect(
+        service.place(gardenId, west, { x: 0.5, y: 1.7, width: 4, length: 1 }),
+      ).resolves.toMatchObject({ rectangle: { x: 0.5, y: 1.7, width: 4, length: 1 } });
+      // A space never overlaps itself when it moves.
+      await expect(
+        service.place(gardenId, north, { x: 0.5, y: 0.6, width: 6, length: 1.1 }),
+      ).resolves.toMatchObject({ rectangle: { y: 0.6 } });
+    });
+
+    it('takes a space off the plan and keeps it', async () => {
+      await gardens.setSize(gardenId, { width: 12, length: 8 });
+      await service.place(gardenId, north, { x: 0, y: 0, width: 1, length: 1 });
+
+      await service.removeFromPlan(gardenId, north);
+
+      await expect(service.listSpaces(gardenId)).resolves.toEqual([
+        { id: north, gardenId, name: 'North bed' },
+        { id: west, gardenId, name: 'West bed' },
+      ]);
+    });
+
+    it('refuses a space of another garden', async () => {
+      const orchard = await gardens.createGarden({ name: 'Orchard' });
+      await gardens.setSize(orchard.id, { width: 12, length: 8 });
+
+      await expect(
+        service.place(orchard.id, north, { x: 0, y: 0, width: 1, length: 1 }),
+      ).rejects.toBeInstanceOf(SpaceUnavailable);
+      await expect(service.removeFromPlan(orchard.id, north)).rejects.toBeInstanceOf(
+        SpaceUnavailable,
+      );
+    });
   });
 });

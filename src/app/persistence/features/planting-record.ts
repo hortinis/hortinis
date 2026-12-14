@@ -1,3 +1,5 @@
+import { type PlantingInput, type Planting, type PlantName } from '../../features/planting';
+import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 
 export type PlantNameRecord =
@@ -14,4 +16,55 @@ export interface PlantingRecord {
   start: 'sown' | 'planted';
   /** Local day, `YYYY-MM-DD`. */
   date: string;
+  /** Local day the planting was cleared, `YYYY-MM-DD`. */
+  clearedOn?: string;
+}
+
+export function toPlantName(record: PlantNameRecord): PlantName {
+  return record.source === 'own'
+    ? { source: 'own', name: record.name }
+    : {
+        source: 'catalog',
+        subjectId: record.subjectId,
+        release: record.release,
+        names: { ...record.names },
+      };
+}
+
+export function toPlanting(record: PlantingRecord): Planting {
+  const planting: Planting = {
+    id: record.id,
+    gardenId: record.gardenId,
+    spaceId: record.spaceId,
+    crop: toPlantName(record.crop),
+    start: record.start,
+    date: record.date as LocalDate,
+  };
+  if (record.variety) {
+    planting.variety = toPlantName(record.variety);
+  }
+  if (record.clearedOn) {
+    planting.cleared = record.clearedOn as LocalDate;
+  }
+  return planting;
+}
+
+/** A new planting's record. A changed planting keeps its cleared day separately. */
+export function toPlantingRecord(
+  id: HortinisUuid,
+  gardenId: HortinisUuid,
+  input: PlantingInput,
+): PlantingRecord {
+  const record: PlantingRecord = {
+    id,
+    gardenId,
+    spaceId: input.spaceId,
+    crop: toPlantName(input.crop),
+    start: input.start,
+    date: input.date,
+  };
+  if (input.variety) {
+    record.variety = toPlantName(input.variety);
+  }
+  return record;
 }
