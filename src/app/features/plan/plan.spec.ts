@@ -344,6 +344,7 @@ describe('Plan', () => {
             clientY: 20 + y * metre,
             bubbles: true,
             pointerId: 1,
+            isPrimary: true,
           }),
         );
       at('pointerdown', 1, 3);
@@ -375,6 +376,85 @@ describe('Plan', () => {
       expect(text(document.body.querySelector('.mat-mdc-snack-bar-label'))).toBe(
         'Patio container removed from the plan. It stays in the walk. Undo',
       );
+    });
+
+    it('focuses Edit plan when it opens, so Escape leaves it at once', async () => {
+      wide.set(true);
+      await render();
+
+      button('Edit plan')!.click();
+      await stable();
+      expect(document.activeElement).toBe(query('.edit'));
+
+      key(query('.edit')!, 'Escape');
+      await stable();
+      expect(query('hortinis-plan-editor')).toBeNull();
+      expect(document.activeElement).toBe(query('[data-focus="edit-plan"]'));
+    });
+
+    it('focuses the space when Put on plan opens desktop Edit plan', async () => {
+      wide.set(true);
+      await render();
+      const herb = ids.get('Herb spiral')!;
+
+      button('Put on plan', query(`[data-space-row="${herb}"]`)!)!.click();
+      await stable();
+
+      const shape = query(`hortinis-plan-editor g[data-space="${herb}"]`);
+      expect(shape).not.toBeNull();
+      expect(document.activeElement).toBe(shape);
+      expect(text(query('.selected__name'))).toBe('Herb spiral');
+    });
+
+    it('focuses the space back on the plan after Undo on desktop', async () => {
+      wide.set(true);
+      await render();
+      const patio = ids.get('Patio container')!;
+      const shape = () => query(`hortinis-plan-editor g[data-space="${patio}"]`);
+
+      button('Edit plan')!.click();
+      await stable();
+      shape()!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await stable();
+      button('Remove from plan')!.click();
+      await until(() => !shape());
+
+      button('Undo', document.body)!.click();
+      await until(() => !!shape() && document.activeElement === shape());
+
+      expect((await database.space.get(patio))?.rectangle).toEqual({
+        x: 0.5,
+        y: 6.6,
+        width: 1.2,
+        length: 0.8,
+      });
+      expect(document.activeElement).toBe(shape());
+    });
+
+    it('drops the edit state of the previous garden when the garden changes', async () => {
+      wide.set(true);
+      const other = await TestBed.inject(GardenService).createGarden({ name: 'Allotment' });
+      await TestBed.inject(GardenService).setSize(other.id, { width: 6, length: 4 });
+      await TestBed.inject(SpaceService).createSpace(other.id, { name: 'Greenhouse' });
+      await render();
+      const north = ids.get('North bed')!;
+
+      button('Edit plan')!.click();
+      await stable();
+      query(`hortinis-plan-editor g[data-space="${north}"]`)!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+      await stable();
+      expect(query('.selected')).not.toBeNull();
+
+      fixture.componentRef.setInput('gardenId', other.id);
+      await stable();
+      button('Edit plan')!.click();
+      await stable();
+
+      expect(query('.selected')).toBeNull();
+      expect(all('hortinis-plan-editor g.handle')).toEqual([]);
+      expect(all('hortinis-plan-editor .space--error')).toEqual([]);
     });
   });
 });

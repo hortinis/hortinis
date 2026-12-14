@@ -37,6 +37,8 @@ const pad = 2;
 /** The smallest touch target in px; a smaller space gets an invisible target this size. */
 export const minimumTarget = 48;
 const fontSize = 12;
+/** The tallest the garden is drawn, in px, so a long, narrow garden stays on screen. */
+const maxHeight = 560;
 /** A rough average character width, to decide whether a name fits. */
 const characterWidth = fontSize * 0.56;
 
@@ -85,12 +87,18 @@ export class GardenPlan {
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
   protected readonly width = planWidth(() => this.box());
 
-  private readonly scale = computed(() => (this.width() - 2 * pad) / this.size().width);
+  private readonly scale = computed(() =>
+    Math.min((this.width() - 2 * pad) / this.size().width, maxHeight / this.size().length),
+  );
   protected readonly height = computed(() =>
     Math.round(this.size().length * this.scale() + 2 * pad),
   );
+  /** A garden drawn narrower than the box, because of its height, is centred in it. */
+  private readonly left = computed(
+    () => pad + Math.max(0, (this.width() - 2 * pad - this.size().width * this.scale()) / 2),
+  );
   protected readonly garden = computed(() => ({
-    x: pad,
+    x: this.left(),
     y: pad,
     width: this.size().width * this.scale(),
     height: this.size().length * this.scale(),
@@ -107,7 +115,7 @@ export class GardenPlan {
 
   private shape(space: PlanSpace, rectangle: Rectangle): SpaceShape {
     const s = this.scale();
-    const x = pad + rectangle.x * s;
+    const x = this.left() + rectangle.x * s;
     const y = pad + rectangle.y * s;
     const width = rectangle.width * s;
     const height = rectangle.length * s;

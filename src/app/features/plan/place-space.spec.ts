@@ -155,6 +155,7 @@ describe('PlaceSpace', () => {
           clientY: 20 + y * metre,
           bubbles: true,
           pointerId: 1,
+          isPrimary: true,
         }),
       );
     const svg = dialog().querySelector('hortinis-plan-editor svg')!;

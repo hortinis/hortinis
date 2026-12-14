@@ -13,7 +13,13 @@ import { type GardenSize } from '../garden';
 import { type Rectangle } from '../space';
 import { type PlanSpace } from './garden-plan';
 import { sizeText } from './metres.rule';
-import { roundMetres, roundRectangle } from './plan-geometry.rule';
+import {
+  gridStep,
+  type Handle,
+  moveRectangle,
+  rectangleBetween,
+  resizeRectangle,
+} from './plan-geometry.rule';
 import { planWidth } from './plan-width';
 
 /** Room for the rulers at the top and left, in px. */
@@ -24,20 +30,19 @@ const room = { corner: { right: 30, below: 52 }, eight: { right: 8, below: 30 } 
 /** The phone's corner handle: its radius and how far it sits from the corner. */
 const handleRadius = 24;
 const handleOffset = { x: 30, y: 24 };
-/** Pointer moves and the arrow keys snap to 0.1 m; Shift + arrows move 1 m. */
+/** The arrow keys move or resize 0.1 m; Shift + arrows 1 m. */
 const step = 0.1;
+/**
+ * The tallest the garden is drawn, in px, so a long, narrow garden keeps the fields and Save
+ * within reach.
+ */
+const maxHeight = 360;
 
-/** Which edges a handle moves: n, e, s and w, or a corner such as `se`. */
-export type Handle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
 const eightHandles: readonly Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
 type Drag =
   | { kind: 'move' | 'resize'; handle: Handle; from: { x: number; y: number }; start: Rectangle }
   | { kind: 'draw'; from: { x: number; y: number } };
-
-function snap(value: number): number {
-  return roundMetres(Math.round(value / step) * step);
-}
 
 /**
  * Moves and resizes one space on the plan: drag the shape to move it, drag a handle to resize
@@ -83,8 +88,11 @@ export class PlanEditor {
   protected readonly width = planWidth(() => this.container());
   private drag: Drag | null = null;
 
-  protected readonly scale = computed(
-    () => (this.width() - ruler - 2 * pad - room[this.handles()].right) / this.size().width,
+  protected readonly scale = computed(() =>
+    Math.min(
+      (this.width() - ruler - 2 * pad - room[this.handles()].right) / this.size().width,
+      maxHeight / this.size().length,
+    ),
   );
   protected readonly height = computed(() =>
     Math.round(ruler + this.size().length * this.scale() + 2 * pad + room[this.handles()].below),
@@ -96,10 +104,10 @@ export class PlanEditor {
     height: this.size().length * this.scale(),
   }));
 
-  /** Grid lines every metre, or every 5 m in a large garden, and ruler labels every other. */
+  /** Grid lines every metre, or wider apart in a large garden, and ruler labels every other. */
   protected readonly grid = computed(() => {
     const { width, length } = this.size();
-    const every = Math.max(width, length) > 30 ? 5 : 1;
+    const every = gridStep(this.size());
     const lines = (to: number) =>
       Array.from({ length: Math.floor(to / every) + 1 }, (_, index) => index * every);
     return {
@@ -203,6 +211,11 @@ export class PlanEditor {
     };
   }
 
+  /** Only the main button of the first pointer drags: not a right-click or a second finger. */
+  private primary(event: PointerEvent): boolean {
+    return event.isPrimary && event.button === 0;
+  }
+
   private capture(event: PointerEvent): void {
     event.preventDefault();
     const target = event.currentTarget as Element | null;
@@ -211,7 +224,7 @@ export class PlanEditor {
 
   protected startMove(event: PointerEvent, edited: boolean): void {
     const draft = this.draft();
-    if (!edited || !draft || this.drawing()) {
+    if (!edited || !draft || this.drawing() || !this.primary(event)) {
       return;
     }
     this.capture(event);
@@ -220,7 +233,7 @@ export class PlanEditor {
 
   protected startResize(event: PointerEvent, handle: Handle): void {
     const draft = this.draft();
-    if (!draft) {
+    if (!draft || !this.primary(event)) {
       return;
     }
     event.stopPropagation();
@@ -229,7 +242,7 @@ export class PlanEditor {
   }
 
   protected startDraw(event: PointerEvent): void {
-    if (!this.drawing()) {
+    if (!this.drawing() || !this.primary(event)) {
       return;
     }
     this.capture(event);
@@ -243,15 +256,15 @@ export class PlanEditor {
     }
     const at = this.point(event);
     if (drag.kind === 'draw') {
-      this.draft.set(this.drawnRectangle(drag.from, at));
+      this.draft.set(rectangleBetween(drag.from, at, this.size()));
       return;
     }
     const dx = at.x - drag.from.x;
     const dy = at.y - drag.from.y;
     this.draft.set(
       drag.kind === 'move'
-        ? this.moved(drag.start, dx, dy)
-        : this.resized(drag.start, drag.handle, dx, dy),
+        ? moveRectangle(drag.start, dx, dy, this.size(), true)
+        : resizeRectangle(drag.start, drag.handle, dx, dy, true),
     );
   }
 
@@ -282,8 +295,8 @@ export class PlanEditor {
     const amount = event.shiftKey ? 1 : step;
     this.draft.set(
       event.altKey
-        ? this.resized(draft, 'se', direction.x * amount, direction.y * amount)
-        : this.moved(draft, direction.x * amount, direction.y * amount),
+        ? resizeRectangle(draft, 'se', direction.x * amount, direction.y * amount, false)
+        : moveRectangle(draft, direction.x * amount, direction.y * amount, this.size(), false),
     );
   }
 
@@ -296,7 +309,7 @@ export class PlanEditor {
     }
     event.preventDefault();
     const amount = event.shiftKey ? 1 : step;
-    this.draft.set(this.resized(draft, 'se', direction.x * amount, direction.y * amount));
+    this.draft.set(resizeRectangle(draft, 'se', direction.x * amount, direction.y * amount, false));
   }
 
   private direction(key: string): { x: number; y: number } | undefined {
@@ -307,49 +320,5 @@ export class PlanEditor {
       ArrowDown: { x: 0, y: 1 },
     };
     return directions[key];
-  }
-
-  /** Moved by `dx` and `dy` metres, snapped, and kept inside the garden when it fits. */
-  private moved(start: Rectangle, dx: number, dy: number): Rectangle {
-    const { width, length } = this.size();
-    const clamp = (value: number, room: number) => Math.max(0, Math.min(value, Math.max(0, room)));
-    return roundRectangle({
-      ...start,
-      x: clamp(snap(start.x + dx), width - start.width),
-      y: clamp(snap(start.y + dy), length - start.length),
-    });
-  }
-
-  /** Its `handle` edges moved by `dx` and `dy` metres, snapped, at least 0.1 m each way. */
-  private resized(start: Rectangle, handle: Handle, dx: number, dy: number): Rectangle {
-    let left = start.x;
-    let top = start.y;
-    let right = start.x + start.width;
-    let bottom = start.y + start.length;
-    if (handle.includes('w')) {
-      left = Math.max(0, Math.min(snap(left + dx), right - step));
-    }
-    if (handle.includes('e')) {
-      right = Math.max(snap(right + dx), left + step);
-    }
-    if (handle.includes('n')) {
-      top = Math.max(0, Math.min(snap(top + dy), bottom - step));
-    }
-    if (handle.includes('s')) {
-      bottom = Math.max(snap(bottom + dy), top + step);
-    }
-    return roundRectangle({ x: left, y: top, width: right - left, length: bottom - top });
-  }
-
-  /** The rectangle between two points, snapped and inside the garden, at least 0.1 m. */
-  private drawnRectangle(from: { x: number; y: number }, to: { x: number; y: number }): Rectangle {
-    const { width, length } = this.size();
-    const clampX = (value: number) => Math.max(0, Math.min(snap(value), width));
-    const clampY = (value: number) => Math.max(0, Math.min(snap(value), length));
-    const left = Math.min(clampX(from.x), clampX(to.x));
-    const top = Math.min(clampY(from.y), clampY(to.y));
-    const right = Math.max(clampX(from.x), clampX(to.x), left + step);
-    const bottom = Math.max(clampY(from.y), clampY(to.y), top + step);
-    return roundRectangle({ x: left, y: top, width: right - left, length: bottom - top });
   }
 }

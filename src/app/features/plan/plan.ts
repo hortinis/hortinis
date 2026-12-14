@@ -153,11 +153,24 @@ export class Plan {
     source: () => this.gardenId(),
     computation: () => false,
   });
-  protected readonly editedId = signal<HortinisUuid | null>(null);
-  protected readonly draft = signal<Rectangle | undefined>(undefined);
-  protected readonly drawingId = signal<HortinisUuid | null>(null);
+  // Each resets when the page shows another garden.
+  protected readonly editedId = linkedSignal<HortinisUuid | undefined, HortinisUuid | null>({
+    source: () => this.gardenId(),
+    computation: () => null,
+  });
+  protected readonly draft = linkedSignal<HortinisUuid | undefined, Rectangle | undefined>({
+    source: () => this.gardenId(),
+    computation: () => undefined,
+  });
+  protected readonly drawingId = linkedSignal<HortinisUuid | undefined, HortinisUuid | null>({
+    source: () => this.gardenId(),
+    computation: () => null,
+  });
   protected readonly editSaving = signal(false);
-  protected readonly editFailed = signal(false);
+  protected readonly editFailed = linkedSignal({
+    source: () => this.gardenId(),
+    computation: () => false,
+  });
   protected readonly edited = computed(
     () => this.spaces()?.find(({ id }) => id === this.editedId()) ?? null,
   );
@@ -188,7 +201,10 @@ export class Plan {
   private readonly editAlert = viewChild<ElementRef<HTMLElement>>('editAlert');
 
   // The size form shown in place of the plan while the garden has no size.
-  protected readonly sizeFailed = signal(false);
+  protected readonly sizeFailed = linkedSignal({
+    source: () => this.gardenId(),
+    computation: () => false,
+  });
   private readonly sizeModel = linkedSignal<HortinisUuid | undefined, SizeTexts>({
     source: () => this.gardenId(),
     computation: () => ({ width: '', length: '' }),
@@ -293,6 +309,8 @@ export class Plan {
     if (this.device.wide()) {
       this.editing.set(true);
       this.edit(space);
+      // The button that opened Edit plan is gone; keys now go to the space being placed.
+      this.focusLater(`.edit [data-space="${space.id}"]`, '.edit');
       return;
     }
     const result = await this.planDialogs.place({
@@ -367,6 +385,9 @@ export class Plan {
 
   protected startEditing(): void {
     this.editing.set(true);
+    // Edit plan replaces the button; focus goes into it, so Tab reaches the spaces and Escape
+    // leaves.
+    this.focusLater('.edit');
   }
 
   protected doneEditing(): void {
@@ -494,7 +515,6 @@ export class Plan {
 
   /** Removed from the plan, with Undo, which puts it back where it was. */
   private removedMessage(gardenId: HortinisUuid, space: PlanSpace, rectangle: Rectangle): void {
-    const opener = this.document.activeElement as HTMLElement | null;
     const message = this.snackBar.open(
       this.language.text('removedFromPlan', { space: space.name }),
       this.language.text('undo'),
@@ -508,7 +528,11 @@ export class Plan {
             panelClass: 'hortinis-snackbar',
           });
         }
-        opener?.focus();
+        // The control that removed it is gone: focus the space, back on the plan or in its row.
+        this.focusWhenShown(
+          `.edit [data-space="${space.id}"]`,
+          `[data-space-row="${space.id}"] .row__open`,
+        );
       });
     });
   }
@@ -594,7 +618,22 @@ export class Plan {
     afterNextRender(() => this.focus(...selectors), { injector: this.injector });
   }
 
-  private focus(...selectors: string[]): void {
+  /**
+   * Focuses the first element found once a live read has shown it, such as a space back on
+   * the plan after Undo. Gives up after about a second.
+   */
+  private focusWhenShown(...selectors: string[]): void {
+    let tries = 20;
+    const attempt = () => {
+      if (!this.focus(...selectors) && --tries > 0) {
+        setTimeout(attempt, 50);
+      }
+    };
+    attempt();
+  }
+
+  /** Focuses the first element found; `false` when none is on the page. */
+  private focus(...selectors: string[]): boolean {
     for (const selector of selectors) {
       const element = this.document.querySelector<HTMLElement | SVGElement>(selector);
       if (element) {
@@ -602,8 +641,9 @@ export class Plan {
         this.focusing = true;
         element.focus();
         this.focusing = false;
-        return;
+        return true;
       }
     }
+    return false;
   }
 }

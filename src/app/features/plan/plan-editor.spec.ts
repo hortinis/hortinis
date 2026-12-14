@@ -43,15 +43,34 @@ describe('PlanEditor', () => {
     await fixture.whenStable();
   }
 
-  function pointer(target: Element, type: string, x: number, y: number): void {
+  function pointer(
+    target: Element,
+    type: string,
+    x: number,
+    y: number,
+    extra: PointerEventInit = {},
+  ): void {
     target.dispatchEvent(
-      new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, pointerId: 1 }),
+      new PointerEvent(type, {
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        pointerId: 1,
+        isPrimary: true,
+        ...extra,
+      }),
     );
   }
 
-  async function drag(from: Element, metres: [number, number], by: [number, number], room: number) {
+  async function drag(
+    from: Element,
+    metres: [number, number],
+    by: [number, number],
+    room: number,
+    extra: PointerEventInit = {},
+  ) {
     const [x, y] = [px(metres[0], room), px(metres[1], room)];
-    pointer(from, 'pointerdown', x, y);
+    pointer(from, 'pointerdown', x, y, extra);
     pointer(
       svg(),
       'pointermove',
@@ -163,5 +182,49 @@ describe('PlanEditor', () => {
     expect(edited().classList).toContain('space--error');
     expect(root().querySelector('g[data-space="n"]')?.classList).toContain('space--error');
     expect(root().querySelector('.size-badge')?.textContent?.trim()).toBe('2 × 1 m');
+  });
+
+  it('ignores a right-click and a second finger', async () => {
+    const start = { x: 5.5, y: 4.5, width: 2, length: 1 };
+    await render('corner', start);
+
+    await drag(edited(), [6, 5], [1, 1], 30, { button: 2 });
+    await drag(root().querySelector('g.corner')!, [8.5, 5], [1, 1], 30, { isPrimary: false });
+    expect(draft()).toEqual(start);
+
+    await render('eight', undefined);
+    fixture.componentRef.setInput('drawing', true);
+    await fixture.whenStable();
+    await drag(svg(), [1, 1], [2, 2], 8, { button: 2 });
+    expect(draft()).toBeUndefined();
+  });
+
+  it('moves exactly 0.1 m with an arrow and 1 m with Shift, from any position', async () => {
+    await render('corner', { x: 1.25, y: 2.33, width: 2, length: 1 });
+
+    key(edited(), 'ArrowRight');
+    key(edited(), 'ArrowDown', { shiftKey: true });
+    key(edited(), 'ArrowLeft', { altKey: true });
+    expect(draft()).toEqual({ x: 1.35, y: 3.33, width: 1.9, length: 1 });
+  });
+
+  it('keeps a long, narrow garden within reach', async () => {
+    fixture = TestBed.createComponent(PlanEditor);
+    fixture.componentRef.setInput('size', { width: 0.8, length: 25 });
+    fixture.componentRef.setInput('spaces', []);
+    fixture.componentRef.setInput('label', 'Plan');
+    await fixture.whenStable();
+
+    expect(Number(svg().getAttribute('height'))).toBeLessThanOrEqual(360 + 18 + 4 + 52);
+  });
+
+  it('draws a bounded grid in a huge garden', async () => {
+    fixture = TestBed.createComponent(PlanEditor);
+    fixture.componentRef.setInput('size', { width: 1250000, length: 8 });
+    fixture.componentRef.setInput('spaces', []);
+    fixture.componentRef.setInput('label', 'Plan');
+    await fixture.whenStable();
+
+    expect(root().querySelectorAll('.grid line').length).toBeLessThanOrEqual(2 * 41);
   });
 });

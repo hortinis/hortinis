@@ -112,6 +112,16 @@ describe('GardenPlan', () => {
     expect(legend()).toEqual(['En culture', 'Vide']);
   });
 
+  it('keeps a long, narrow garden on screen', async () => {
+    await render({ size: { width: 0.8, length: 25 }, spaces: [] });
+
+    expect(Number(root().querySelector('svg')!.getAttribute('height'))).toBeLessThanOrEqual(564);
+    // Narrower than the box, it is centred.
+    const ground = root().querySelector('.ground')!;
+    const x = Number(ground.getAttribute('x'));
+    expect(x + Number(ground.getAttribute('width')) / 2).toBeCloseTo(160);
+  });
+
   afterEach(() => {
     TestBed.inject(AppLanguage).select('en');
   });

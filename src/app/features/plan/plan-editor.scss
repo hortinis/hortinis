@@ -12,6 +12,11 @@
   width: 100%;
 }
 
+// Dragging moves the shape instead of scrolling the page. The read-only plan still scrolls.
+svg {
+  touch-action: none;
+}
+
 svg.drawing {
   cursor: crosshair;
 }

@@ -185,3 +185,100 @@ export function pointInMetres(rectangle: Rectangle, point: ProjectPoint): { x: n
     y: roundMetres(rectangle.y + point.down * rectangle.length),
   };
 }
+
+/* Editing a rectangle on the plan, by pointer or keyboard. */
+
+/** Which edges a handle moves: n, e, s and w, or a corner such as `se`. */
+export type Handle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
+
+/** Pointer moves snap to 0.1 m, and no side is ever smaller than 0.1 m. */
+export const snapStep = 0.1;
+
+/** To the nearest 0.1 m, rounded through whole centimetres so no float error shifts it. */
+export function snapMetres(value: number): number {
+  const step = Math.round(snapStep * 100);
+  // `+ 0` turns -0 into 0.
+  return (Math.round(centimetres(value) / step) * step) / 100 + 0;
+}
+
+/**
+ * Moved by `dx` and `dy` metres and kept inside the garden when it fits. A pointer move snaps
+ * to 0.1 m; a key moves by exactly its step.
+ */
+export function moveRectangle(
+  start: Rectangle,
+  dx: number,
+  dy: number,
+  garden: GardenSize,
+  snap: boolean,
+): Rectangle {
+  const place = snap ? snapMetres : roundMetres;
+  const clamp = (value: number, room: number) =>
+    roundMetres(Math.max(0, Math.min(value, Math.max(0, room))));
+  return roundRectangle({
+    ...start,
+    x: clamp(place(start.x + dx), garden.width - start.width),
+    y: clamp(place(start.y + dy), garden.length - start.length),
+  });
+}
+
+/**
+ * The edges a handle names moved by `dx` and `dy` metres, at least 0.1 m each way; left and
+ * top stay at 0 or more. A pointer resize snaps to 0.1 m; a key resizes by exactly its step.
+ */
+export function resizeRectangle(
+  start: Rectangle,
+  handle: Handle,
+  dx: number,
+  dy: number,
+  snap: boolean,
+): Rectangle {
+  const place = snap ? snapMetres : roundMetres;
+  let left = start.x;
+  let top = start.y;
+  let right = roundMetres(start.x + start.width);
+  let bottom = roundMetres(start.y + start.length);
+  if (handle.includes('w')) {
+    left = Math.max(0, Math.min(place(left + dx), roundMetres(right - snapStep)));
+  }
+  if (handle.includes('e')) {
+    right = Math.max(place(right + dx), roundMetres(left + snapStep));
+  }
+  if (handle.includes('n')) {
+    top = Math.max(0, Math.min(place(top + dy), roundMetres(bottom - snapStep)));
+  }
+  if (handle.includes('s')) {
+    bottom = Math.max(place(bottom + dy), roundMetres(top + snapStep));
+  }
+  return roundRectangle({ x: left, y: top, width: right - left, length: bottom - top });
+}
+
+/** The rectangle drawn between two points, snapped, inside the garden and at least 0.1 m. */
+export function rectangleBetween(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  garden: GardenSize,
+): Rectangle {
+  const clampX = (value: number) => Math.max(0, Math.min(snapMetres(value), garden.width));
+  const clampY = (value: number) => Math.max(0, Math.min(snapMetres(value), garden.length));
+  const left = Math.min(clampX(from.x), clampX(to.x));
+  const top = Math.min(clampY(from.y), clampY(to.y));
+  const right = Math.max(clampX(from.x), clampX(to.x), roundMetres(left + snapStep));
+  const bottom = Math.max(clampY(from.y), clampY(to.y), roundMetres(top + snapStep));
+  return roundRectangle({ x: left, y: top, width: right - left, length: bottom - top });
+}
+
+/**
+ * The step between grid lines, in metres: 1 m, or the smallest of 2, 5, 10, 20, 50… that
+ * keeps at most `maxLines` lines across the longer side, however large the garden.
+ */
+export function gridStep(garden: GardenSize, maxLines = 40): number {
+  const longest = Math.max(garden.width, garden.length);
+  for (let magnitude = 1; ; magnitude *= 10) {
+    for (const step of [1, 2, 5].map((value) => value * magnitude)) {
+      if (!Number.isFinite(longest) || longest / step <= maxLines) {
+        return step;
+      }
+    }
+  }
+}
