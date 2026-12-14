@@ -1,0 +1,380 @@
+import 'fake-indexeddb/auto';
+import { ApplicationRef, signal } from '@angular/core';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconTestingModule } from '@angular/material/icon/testing';
+import { provideRouter, Router } from '@angular/router';
+import { AppLanguage } from '../../localization/app-language';
+import { HortinisDatabase } from '../../persistence/hortinis-database';
+import { CLOCK, fixedClock } from '../../utils/clock';
+import { Device } from '../../utils/device';
+import { type HortinisUuid } from '../../utils/uuid-v7';
+import { GardenService } from '../garden/garden-service';
+import { type Rectangle } from '../space';
+import { SpaceService } from '../space/space-service';
+import { Plan } from './plan';
+
+describe('Plan', () => {
+  let database: HortinisDatabase;
+  let fixture: ComponentFixture<Plan>;
+  let gardenId: HortinisUuid;
+  const ids = new Map<string, HortinisUuid>();
+  const wide = signal(false);
+
+  const text = (element: Element | null | undefined) =>
+    element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const page = () => fixture.nativeElement as HTMLElement;
+  const query = <T extends Element = HTMLElement>(selector: string) =>
+    page().querySelector<T>(selector);
+  const all = (selector: string) => Array.from(page().querySelectorAll<HTMLElement>(selector));
+  const button = (name: string, root: ParentNode = page()) =>
+    Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (element) => text(element) === name,
+    );
+  const rows = () => all('[data-space-row]');
+  const dialog = () => document.body.querySelector<HTMLElement>('mat-dialog-container');
+
+  async function stable(): Promise<void> {
+    for (let index = 0; index < 5; index++) {
+      await TestBed.inject(ApplicationRef).whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+
+  /** Waits for a condition that depends on a lazy dialog or an IndexedDB write. */
+  async function until(condition: () => boolean | Promise<boolean>): Promise<void> {
+    for (let index = 0; index < 50 && !(await condition()); index++) {
+      await stable();
+    }
+  }
+
+  /** `null` opens the page without a garden in its URL. */
+  async function render(id: HortinisUuid | null = gardenId): Promise<void> {
+    fixture = TestBed.createComponent(Plan);
+    fixture.componentRef.setInput('gardenId', id ?? undefined);
+    await stable();
+  }
+
+  async function addSpaces(...names: string[]): Promise<void> {
+    for (const name of names) {
+      const created = await TestBed.inject(SpaceService).createSpace(gardenId, { name });
+      if (!created.ok) throw new Error(created.failure);
+      ids.set(name, created.value.id);
+    }
+  }
+
+  async function place(name: string, rectangle: Rectangle): Promise<void> {
+    const result = await TestBed.inject(SpaceService).placeSpace(
+      gardenId,
+      ids.get(name)!,
+      rectangle,
+    );
+    if (!result.ok) throw new Error(result.failure);
+  }
+
+  async function type(input: HTMLInputElement, value: string): Promise<void> {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await stable();
+  }
+
+  function key(target: Element, key: string, options: KeyboardEventInit = {}): void {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
+  }
+
+  beforeEach(async () => {
+    wide.set(false);
+    ids.clear();
+    database = new HortinisDatabase(`hortinis-plan-${crypto.randomUUID()}`);
+    TestBed.configureTestingModule({
+      imports: [MatIconTestingModule],
+      providers: [
+        { provide: HortinisDatabase, useValue: database },
+        { provide: CLOCK, useValue: fixedClock(new Date(2026, 4, 12, 10)) },
+        { provide: Device, useValue: { wide } },
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+        provideRouter([
+          { path: 'plan', children: [] },
+          { path: 'walk/:gardenId/:spaceId', children: [] },
+        ]),
+      ],
+    });
+    gardenId = (await TestBed.inject(GardenService).createGarden({ name: 'Home' })).id;
+    await TestBed.inject(SpaceService).setCurrentGarden(gardenId);
+  });
+
+  afterEach(async () => {
+    TestBed.inject(MatDialog).closeAll();
+    TestBed.inject(AppLanguage).select('en');
+    fixture?.destroy();
+    database.close();
+    await database.delete();
+  });
+
+  describe('empty states', () => {
+    it('asks for the garden size, refuses an empty one and saves a French decimal comma', async () => {
+      TestBed.inject(AppLanguage).select('fr');
+      await addSpaces('Carré nord');
+      await render();
+
+      expect(text(query('h1'))).toBe('Plan');
+      expect(text(query('.size-empty h2'))).toBe('Quelle taille fait le jardin ?');
+      expect(query('hortinis-garden-plan')).toBeNull();
+      // Without a size, the spaces are listed but cannot be put on the plan yet.
+      expect(rows().map((row) => text(row.querySelector('.row__name')))).toEqual(['Carré nord']);
+      expect(button('Placer sur le plan')).toBeUndefined();
+
+      button('Enregistrer la taille')!.click();
+      await stable();
+      expect(all('mat-error').map(text)).toEqual([
+        'Saisissez une largeur supérieure à 0, par exemple 12,5.',
+        'Saisissez une longueur supérieure à 0, par exemple 8.',
+      ]);
+      const [width, length] = all('.size-form input') as HTMLInputElement[];
+      expect(document.activeElement).toBe(width);
+
+      await type(width!, '12,5');
+      await type(length!, '8');
+      button('Enregistrer la taille')!.click();
+      await stable();
+
+      expect((await database.garden.get(gardenId))?.size).toEqual({ width: 12.5, length: 8 });
+      expect(text(query('.plan-top__size'))).toBe('12,5 × 8 m');
+      expect(button('Placer sur le plan')).toBeDefined();
+    });
+
+    it('offers to add the first space', async () => {
+      await TestBed.inject(GardenService).setSize(gardenId, { width: 10, length: 6 });
+      await render();
+
+      expect(query('hortinis-garden-plan svg .ground')).not.toBeNull();
+      expect(text(query('.no-spaces h2'))).toBe('Add a space first');
+      expect(rows()).toEqual([]);
+      expect(button('Add a space')).toBeDefined();
+    });
+
+    it('says no space is on the plan yet and lists every space with Put on plan', async () => {
+      await TestBed.inject(GardenService).setSize(gardenId, { width: 12, length: 8 });
+      await addSpaces('East bed', 'Herb spiral');
+      await render();
+
+      expect(text(query('.empty-text'))).toBe('No space on the plan yet');
+      expect(text(query('.plan-note'))).toBe(
+        'Put a space on the plan to see where things grow. Spaces not on the plan still work in the walk.',
+      );
+      expect(rows().map((row) => text(row))).toEqual([
+        '1 East bed Not on the plan Empty Put on plan',
+        '2 Herb spiral Not on the plan Empty Put on plan',
+      ]);
+      expect(query('.undrawn-bar')).toBeNull();
+    });
+
+    it('asks to create a garden when there is none', async () => {
+      await TestBed.inject(GardenService).deleteGarden(gardenId);
+      await render(null);
+
+      expect(text(query('.empty h2'))).toBe('Create your first garden');
+    });
+  });
+
+  describe('with spaces on the plan', () => {
+    beforeEach(async () => {
+      await TestBed.inject(GardenService).setSize(gardenId, { width: 12, length: 8 });
+      await addSpaces('East bed', 'Patio container', 'Herb spiral', 'North bed', 'Raspberry row');
+      await place('East bed', { x: 9.5, y: 0.5, width: 2, length: 7 });
+      await place('Patio container', { x: 0.5, y: 6.6, width: 1.2, length: 0.8 });
+      await place('North bed', { x: 0.5, y: 0.5, width: 6, length: 1.2 });
+    });
+
+    it('names the spaces not on the plan and Show moves to the first', async () => {
+      await render();
+
+      expect(all('hortinis-garden-plan g.space').map((g) => g.getAttribute('aria-label'))).toEqual([
+        'Space 1: East bed, Empty',
+        'Space 2: Patio container, Empty',
+        'Space 4: North bed, Empty',
+      ]);
+      expect(text(query('.undrawn-bar__text'))).toBe(
+        '2 spaces aren’t on the plan: Herb spiral and Raspberry row',
+      );
+      expect(text(rows()[0])).toBe('1 East bed 2 × 7 m Empty Move or resize');
+
+      button('Show')!.click();
+      await stable();
+      expect(document.activeElement).toBe(rows()[2]!.querySelector('.row__open'));
+    });
+
+    it('puts a space on the plan from the phone at the first free spot', async () => {
+      await render();
+
+      button('Put on plan', rows()[2]!)!.click();
+      await until(() => !!dialog()?.querySelector('input'));
+      const inputs = Array.from(dialog()!.querySelectorAll<HTMLInputElement>('input'));
+      expect(inputs.map((input) => input.value)).toEqual(['6.5', '0', '2', '1']);
+
+      button('Save', dialog()!)!.click();
+      await until(
+        () => !dialog() && document.activeElement === rows()[2]!.querySelector('.row__open'),
+      );
+
+      expect((await database.space.get(ids.get('Herb spiral')!))?.rectangle).toEqual({
+        x: 6.5,
+        y: 0,
+        width: 2,
+        length: 1,
+      });
+      expect(text(document.body.querySelector('.mat-mdc-snack-bar-label'))).toBe(
+        'Herb spiral is on the plan.',
+      );
+      expect(text(query('.undrawn-bar__text'))).toBe('1 space isn’t on the plan: Raspberry row');
+      expect(document.activeElement).toBe(rows()[2]!.querySelector('.row__open'));
+    });
+
+    it('opens a space in the desktop side panel', async () => {
+      wide.set(true);
+      await render();
+
+      expect(text(query('.panel'))).toBe(
+        'Select a space to see what grows there and what is planned.',
+      );
+      query('hortinis-garden-plan g[data-space="' + ids.get('North bed') + '"]')!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+      await stable();
+
+      expect(text(query('.panel h2'))).toBe('North bed');
+      expect(text(query('.panel .subtitle'))).toBe('On the plan · 6 × 1.2 m');
+      expect(query('tr.selected th')?.textContent).toContain('North bed');
+
+      button('Open in the walk', query('.panel')!)!.click();
+      await stable();
+      expect(TestBed.inject(Router).url).toBe(`/walk/${gardenId}/${ids.get('North bed')}`);
+    });
+
+    it('moves a space with the keyboard in desktop Edit plan, and Escape cancels, then leaves', async () => {
+      wide.set(true);
+      await render();
+      const north = ids.get('North bed')!;
+      const shape = () => query<SVGGElement>(`hortinis-plan-editor g[data-space="${north}"]`)!;
+
+      button('Edit plan')!.click();
+      await stable();
+      expect(text(query('.edit-bar__title'))).toBe('Edit plan · 12 × 8 m');
+      expect(text(query('.inspector .panel__title'))).toBe('Not on the plan');
+
+      // Tab reaches the space, which selects it; arrows move it and Escape drops the change.
+      shape().dispatchEvent(new FocusEvent('focus'));
+      await stable();
+      expect(text(query('.selected__name'))).toBe('North bed');
+      key(shape(), 'ArrowDown', { shiftKey: true });
+      await stable();
+      const fields = () => all('.selected input').map((input) => (input as HTMLInputElement).value);
+      expect(fields()).toEqual(['0.5', '1.5', '6', '1.2']);
+
+      key(shape(), 'Escape');
+      await stable();
+      expect(query('.selected')).toBeNull();
+      expect(query('hortinis-plan-editor')).not.toBeNull();
+      expect((await database.space.get(north))?.rectangle?.y).toBe(0.5);
+
+      key(shape(), 'Escape');
+      await stable();
+      expect(query('hortinis-plan-editor')).toBeNull();
+      expect(document.activeElement).toBe(query('[data-focus="edit-plan"]'));
+    });
+
+    it('saves a desktop change with Enter, and refuses an overlap naming the space', async () => {
+      wide.set(true);
+      await render();
+      const north = ids.get('North bed')!;
+      const shape = () => query<SVGGElement>(`hortinis-plan-editor g[data-space="${north}"]`)!;
+
+      button('Edit plan')!.click();
+      await stable();
+      shape().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await stable();
+      // 4 m right overlaps East bed at 9.5 m; 3 m right only touches it.
+      for (let index = 0; index < 4; index++) {
+        key(shape(), 'ArrowRight', { shiftKey: true });
+      }
+      await stable();
+      expect(text(query('.selected .alert'))).toBe(
+        'Overlaps East bed. Move it or make it smaller.',
+      );
+
+      key(shape(), 'Enter');
+      await stable();
+      expect(document.activeElement).toBe(query('.selected .alert'));
+      expect((await database.space.get(north))?.rectangle?.x).toBe(0.5);
+
+      key(shape(), 'ArrowLeft', { shiftKey: true });
+      key(shape(), 'ArrowDown', { altKey: true });
+      await stable();
+      key(shape(), 'Enter');
+      await stable();
+
+      expect((await database.space.get(north))?.rectangle).toEqual({
+        x: 3.5,
+        y: 0.5,
+        width: 6,
+        length: 1.3,
+      });
+      expect(query('.selected')).toBeNull();
+      expect(document.activeElement).toBe(shape());
+    });
+
+    it('draws a space not on the plan on desktop and takes another off it', async () => {
+      wide.set(true);
+      await render();
+
+      button('Edit plan')!.click();
+      await stable();
+      const row = all('.undrawn__row').find((element) => text(element).startsWith('Raspberry'))!;
+      button('Draw', row)!.click();
+      await stable();
+      expect(text(row.querySelector('.drawing-chip'))).toBe('Drawing Raspberry row');
+
+      const svg = query('hortinis-plan-editor svg')!;
+      const metre = (320 - 18 - 4 - 8) / 12;
+      const at = (type: string, x: number, y: number) =>
+        svg.dispatchEvent(
+          new PointerEvent(type, {
+            clientX: 20 + x * metre,
+            clientY: 20 + y * metre,
+            bubbles: true,
+            pointerId: 1,
+          }),
+        );
+      at('pointerdown', 1, 3);
+      at('pointermove', 5, 3.5);
+      at('pointerup', 5, 3.5);
+      await stable();
+      expect(all('.selected input').map((input) => (input as HTMLInputElement).value)).toEqual([
+        '1',
+        '3',
+        '4',
+        '0.5',
+      ]);
+      button('Save', query('.selected')!)!.click();
+      await stable();
+      expect((await database.space.get(ids.get('Raspberry row')!))?.rectangle).toEqual({
+        x: 1,
+        y: 3,
+        width: 4,
+        length: 0.5,
+      });
+
+      query(`hortinis-plan-editor g[data-space="${ids.get('Patio container')}"]`)!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+      await stable();
+      button('Remove from plan')!.click();
+      await stable();
+      expect((await database.space.get(ids.get('Patio container')!))?.rectangle).toBeUndefined();
+      expect(text(document.body.querySelector('.mat-mdc-snack-bar-label'))).toBe(
+        'Patio container removed from the plan. It stays in the walk. Undo',
+      );
+    });
+  });
+});

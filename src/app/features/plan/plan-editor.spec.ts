@@ -1,0 +1,167 @@
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { type HortinisUuid } from '../../utils/uuid-v7';
+import { type Rectangle } from '../space';
+import { type PlanSpace } from './garden-plan';
+import { PlanEditor } from './plan-editor';
+
+const raspberry: PlanSpace = {
+  id: 'r' as HortinisUuid,
+  name: 'Raspberry row',
+  number: 6,
+  growing: 1,
+};
+const north: PlanSpace = {
+  id: 'n' as HortinisUuid,
+  name: 'North bed',
+  number: 4,
+  growing: 2,
+  rectangle: { x: 0.5, y: 0.5, width: 6, length: 1.2 },
+};
+
+/*
+ * jsdom lays nothing out, so the editor uses its 320 px fallback width and the SVG sits at
+ * the page's top-left: a metre is (320 - 18 - 4 - room) / 12 px, after the 20 px of ruler
+ * and padding.
+ */
+const px = (metres: number, room: number) => 20 + (metres * (320 - 18 - 4 - room)) / 12;
+
+describe('PlanEditor', () => {
+  let fixture: ComponentFixture<PlanEditor>;
+  const root = () => fixture.nativeElement as HTMLElement;
+  const svg = () => root().querySelector('svg')!;
+  const edited = () => root().querySelector<SVGGElement>('g.space--edited')!;
+  const draft = () => fixture.componentInstance.draft();
+
+  async function render(handles: 'corner' | 'eight', start?: Rectangle): Promise<void> {
+    fixture = TestBed.createComponent(PlanEditor);
+    fixture.componentRef.setInput('size', { width: 12, length: 8 });
+    fixture.componentRef.setInput('spaces', [north, raspberry]);
+    fixture.componentRef.setInput('editedId', raspberry.id);
+    fixture.componentRef.setInput('label', 'Place Raspberry row');
+    fixture.componentRef.setInput('handles', handles);
+    fixture.componentInstance.draft.set(start);
+    await fixture.whenStable();
+  }
+
+  function pointer(target: Element, type: string, x: number, y: number): void {
+    target.dispatchEvent(
+      new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, pointerId: 1 }),
+    );
+  }
+
+  async function drag(from: Element, metres: [number, number], by: [number, number], room: number) {
+    const [x, y] = [px(metres[0], room), px(metres[1], room)];
+    pointer(from, 'pointerdown', x, y);
+    pointer(
+      svg(),
+      'pointermove',
+      x + by[0] * (px(1, room) - px(0, room)),
+      y + by[1] * (px(1, room) - px(0, room)),
+    );
+    pointer(svg(), 'pointerup', 0, 0);
+    await fixture.whenStable();
+  }
+
+  function key(target: Element, key: string, options: KeyboardEventInit = {}): void {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
+  }
+
+  it('moves the shape by dragging it and resizes it by its corner handle, snapped to 0.1 m', async () => {
+    await render('corner', { x: 5.5, y: 4.5, width: 2, length: 1 });
+
+    await drag(edited(), [6, 5], [1.04, -0.52], 30);
+    expect(draft()).toEqual({ x: 6.5, y: 4, width: 2, length: 1 });
+
+    await drag(root().querySelector('g.corner')!, [8.5, 5], [2.5, -0.4], 30);
+    expect(draft()).toEqual({ x: 6.5, y: 4, width: 4.5, length: 0.6 });
+  });
+
+  it('keeps a moved shape inside the garden', async () => {
+    await render('corner', { x: 9, y: 6.5, width: 2, length: 1 });
+
+    await drag(edited(), [10, 7], [5, 5], 30);
+    expect(draft()).toEqual({ x: 10, y: 7, width: 2, length: 1 });
+  });
+
+  it('moves with the arrows, 1 m with Shift, resizes with Alt and saves with Enter', async () => {
+    await render('corner', { x: 5.5, y: 4.5, width: 2, length: 1 });
+    const saved: number[] = [];
+    fixture.componentInstance.save.subscribe(() => saved.push(1));
+
+    for (let index = 0; index < 5; index++) {
+      key(edited(), 'ArrowRight');
+    }
+    key(edited(), 'ArrowUp', { shiftKey: true });
+    key(edited(), 'ArrowRight', { altKey: true });
+    key(edited(), 'ArrowUp', { altKey: true });
+    key(edited(), 'Enter');
+
+    expect(draft()).toEqual({ x: 6, y: 3.5, width: 2.1, length: 0.9 });
+    expect(saved).toEqual([1]);
+  });
+
+  it('resizes with the arrows on the corner handle, never below 0.1 m', async () => {
+    await render('corner', { x: 0, y: 0, width: 0.2, length: 0.2 });
+    const corner = root().querySelector('g.corner')!;
+
+    expect(corner.getAttribute('aria-label')).toBe('Resize Raspberry row');
+    expect(edited().getAttribute('aria-label')).toBe('Move Raspberry row');
+    key(corner, 'ArrowLeft');
+    key(corner, 'ArrowLeft');
+    key(corner, 'ArrowDown', { shiftKey: true });
+
+    expect(draft()).toEqual({ x: 0, y: 0, width: 0.1, length: 1.2 });
+  });
+
+  it('dims the other spaces on a phone and lets them be chosen on desktop', async () => {
+    await render('corner', { x: 5.5, y: 4.5, width: 2, length: 1 });
+    const other = () => root().querySelector<SVGGElement>('g[data-space="n"]')!;
+    expect(other().classList).toContain('space--dim');
+    expect(other().getAttribute('tabindex')).toBeNull();
+
+    await render('eight', { x: 5.5, y: 4.5, width: 2, length: 1 });
+    fixture.componentRef.setInput('selectable', true);
+    await fixture.whenStable();
+    const chosen: string[] = [];
+    fixture.componentInstance.selectSpace.subscribe(({ name }) => chosen.push(name));
+
+    expect(other().getAttribute('aria-label')).toBe('Space 4: North bed, 2 growing');
+    expect(root().querySelectorAll('g.handle')).toHaveLength(8);
+    other().dispatchEvent(new FocusEvent('focus'));
+    expect(chosen).toEqual(['North bed']);
+  });
+
+  it('resizes from any of the eight handles', async () => {
+    await render('eight', { x: 2, y: 2, width: 2, length: 2 });
+
+    await drag(root().querySelector('g[data-handle="nw"]')!, [2, 2], [-1, -0.5], 8);
+    expect(draft()).toEqual({ x: 1, y: 1.5, width: 3, length: 2.5 });
+
+    await drag(root().querySelector('g[data-handle="e"]')!, [4, 3], [0.5, 3], 8);
+    expect(draft()).toEqual({ x: 1, y: 1.5, width: 3.5, length: 2.5 });
+  });
+
+  it('draws an undrawn space by dragging on the plan', async () => {
+    await render('eight', undefined);
+    fixture.componentRef.setInput('drawing', true);
+    await fixture.whenStable();
+    const ended: number[] = [];
+    fixture.componentInstance.drawn.subscribe(() => ended.push(1));
+
+    await drag(svg(), [5.52, 4.6], [3.5, 0.6], 8);
+
+    expect(draft()).toEqual({ x: 5.5, y: 4.6, width: 3.5, length: 0.6 });
+    expect(ended).toEqual([1]);
+  });
+
+  it('outlines the draft and the overlapped space in red', async () => {
+    await render('corner', { x: 1, y: 1, width: 2, length: 1 });
+    fixture.componentRef.setInput('invalid', true);
+    fixture.componentRef.setInput('overlapId', 'n');
+    await fixture.whenStable();
+
+    expect(edited().classList).toContain('space--error');
+    expect(root().querySelector('g[data-space="n"]')?.classList).toContain('space--error');
+    expect(root().querySelector('.size-badge')?.textContent?.trim()).toBe('2 × 1 m');
+  });
+});

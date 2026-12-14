@@ -1,0 +1,99 @@
+<div class="box" #box>
+  <svg
+    class="plan"
+    role="group"
+    [attr.aria-label]="label()"
+    [attr.viewBox]="'0 0 ' + width() + ' ' + height()"
+    [attr.width]="width()"
+    [attr.height]="height()">
+    @let ground = garden();
+    <rect
+      class="ground"
+      rx="3"
+      [attr.x]="ground.x"
+      [attr.y]="ground.y"
+      [attr.width]="ground.width"
+      [attr.height]="ground.height" />
+    @if (!shapes().length && emptyText()) {
+      <text
+        class="empty-text"
+        text-anchor="middle"
+        [attr.x]="ground.x + ground.width / 2"
+        [attr.y]="ground.y + ground.height / 2">
+        {{ emptyText() }}
+      </text>
+    }
+    @for (shape of shapes(); track shape.space.id) {
+      <g
+        class="space"
+        role="button"
+        tabindex="0"
+        [class.space--empty]="!shape.space.growing"
+        [class.space--selected]="shape.space.id === selectedId()"
+        [attr.data-space]="shape.space.id"
+        [attr.aria-label]="shape.label"
+        (click)="choose(shape)"
+        (keydown.enter)="choose(shape, $event)"
+        (keydown.space)="choose(shape, $event)">
+        @if (shape.target; as target) {
+          <rect
+            class="target"
+            rx="6"
+            [attr.x]="target.x"
+            [attr.y]="target.y"
+            [attr.width]="target.width"
+            [attr.height]="target.height" />
+        }
+        <rect
+          class="shape"
+          rx="3"
+          [attr.x]="shape.x"
+          [attr.y]="shape.y"
+          [attr.width]="shape.width"
+          [attr.height]="shape.height" />
+        <circle
+          class="badge"
+          [attr.cx]="shape.badge.x"
+          [attr.cy]="shape.badge.y"
+          [attr.r]="shape.badge.r" />
+        <text
+          class="badge-text"
+          aria-hidden="true"
+          [attr.x]="shape.badge.x"
+          [attr.y]="shape.badge.y + 0.5"
+          [attr.font-size]="shape.badge.r * 1.25">
+          {{ shape.space.number }}
+        </text>
+        @if (shape.name; as name) {
+          <text class="name" aria-hidden="true" [attr.x]="name.x" [attr.y]="name.y">
+            {{ shape.space.name }}
+          </text>
+        }
+        @if (shape.detail; as detail) {
+          <text class="detail" aria-hidden="true" [attr.x]="detail.x" [attr.y]="detail.y">
+            {{ shape.state }}
+          </text>
+        }
+        <rect
+          class="focus-ring"
+          rx="6"
+          [attr.x]="(shape.target?.x ?? shape.x) - 4"
+          [attr.y]="(shape.target?.y ?? shape.y) - 4"
+          [attr.width]="(shape.target?.width ?? shape.width) + 8"
+          [attr.height]="(shape.target?.height ?? shape.height) + 8" />
+      </g>
+    }
+  </svg>
+  @if (shapes().length) {
+    <ul class="legend">
+      <li>
+        <span class="swatch"></span>
+        {{ language.text('legendGrowing') }}
+      </li>
+      <li>
+        <span class="swatch swatch--empty"></span>
+        {{ language.text('legendEmpty') }}
+      </li>
+    </ul>
+  }
+</div>

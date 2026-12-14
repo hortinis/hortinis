@@ -1,0 +1,120 @@
+@use 'plan-drawing' as plan;
+
+:host {
+  @include plan.colors;
+
+  display: block;
+}
+
+@include plan.svg;
+
+.box {
+  width: 100%;
+}
+
+svg.drawing {
+  cursor: crosshair;
+}
+
+.grid line {
+  stroke: var(--plan-grid);
+  stroke-width: 1;
+}
+
+.axis {
+  fill: var(--mat-sys-on-surface-variant);
+  font-size: 10px;
+}
+
+.space--dim {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.space--edited {
+  cursor: move;
+
+  .shape {
+    stroke: var(--plan-selected);
+    stroke-width: 2.5;
+  }
+}
+
+.space--error .shape {
+  stroke: var(--mat-sys-error);
+  stroke-width: 3;
+}
+
+.size-badge {
+  rect {
+    fill: var(--hortinis-dialog);
+    stroke: var(--plan-selected);
+    stroke-width: 1.5;
+  }
+
+  text {
+    fill: var(--mat-sys-on-surface);
+    font-size: 12px;
+    font-weight: 600;
+  }
+}
+
+.stem {
+  stroke: var(--plan-selected);
+  stroke-width: 2;
+}
+
+.corner {
+  cursor: nwse-resize;
+  outline: none;
+
+  > circle:first-child {
+    fill: var(--hortinis-dialog);
+    stroke: var(--plan-selected);
+    stroke-width: 2.5;
+  }
+
+  &:focus-visible .focus-ring {
+    display: block;
+  }
+}
+
+.corner-icon {
+  fill: none;
+  stroke: var(--plan-selected);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.handle {
+  .handle-target {
+    fill: transparent;
+  }
+
+  .handle-mark {
+    fill: var(--hortinis-dialog);
+    stroke: var(--plan-selected);
+    stroke-width: 2;
+  }
+
+  &[data-handle='n'],
+  &[data-handle='s'] {
+    cursor: ns-resize;
+  }
+
+  &[data-handle='e'],
+  &[data-handle='w'] {
+    cursor: ew-resize;
+  }
+
+  &[data-handle='nw'],
+  &[data-handle='se'] {
+    cursor: nwse-resize;
+  }
+
+  &[data-handle='ne'],
+  &[data-handle='sw'] {
+    cursor: nesw-resize;
+  }
+}

@@ -1,0 +1,187 @@
+@let edited = editedName();
+<div class="box" #box>
+  <svg
+    #svg
+    role="group"
+    [class.drawing]="drawing()"
+    [attr.aria-label]="label()"
+    [attr.viewBox]="'0 0 ' + width() + ' ' + height()"
+    [attr.width]="width()"
+    [attr.height]="height()"
+    (pointerdown)="startDraw($event)"
+    (pointermove)="pointerMove($event)"
+    (pointerup)="pointerUp()"
+    (pointercancel)="pointerUp()">
+    @let ground_ = ground();
+    <rect
+      class="ground"
+      rx="3"
+      [attr.x]="ground_.x"
+      [attr.y]="ground_.y"
+      [attr.width]="ground_.width"
+      [attr.height]="ground_.height" />
+    <g class="grid" aria-hidden="true">
+      @for (metres of grid().across; track metres) {
+        <line
+          [attr.x1]="left(metres)"
+          [attr.x2]="left(metres)"
+          [attr.y1]="ground_.y"
+          [attr.y2]="ground_.y + ground_.height" />
+      }
+      @for (metres of grid().down; track metres) {
+        <line
+          [attr.x1]="ground_.x"
+          [attr.x2]="ground_.x + ground_.width"
+          [attr.y1]="top(metres)"
+          [attr.y2]="top(metres)" />
+      }
+      @for (metres of grid().labelsAcross; track metres) {
+        <text class="axis" text-anchor="middle" [attr.x]="left(metres)" y="12">
+          {{ language.number(metres) }}
+        </text>
+      }
+      @for (metres of grid().labelsDown; track metres) {
+        <text class="axis" text-anchor="middle" x="8" [attr.y]="top(metres) + 3">
+          {{ language.number(metres) }}
+        </text>
+      }
+    </g>
+    @for (item of shown(); track item.space.id) {
+      @let space = item.space;
+      <g
+        class="space"
+        [class.space--empty]="!space.growing && !item.edited"
+        [class.space--dim]="!item.edited && !selectable()"
+        [class.space--edited]="item.edited"
+        [class.space--error]="item.edited ? invalid() : space.id === overlapId()"
+        [attr.data-space]="space.id"
+        [attr.role]="item.edited || selectable() ? 'button' : null"
+        [attr.tabindex]="item.edited || selectable() ? 0 : null"
+        [attr.aria-label]="item.edited || selectable() ? spaceLabel(space, item.edited) : null"
+        (click)="choose(space, item.edited)"
+        (focus)="choose(space, item.edited)"
+        (keydown)="shapeKey($event, item.edited)"
+        (pointerdown)="startMove($event, item.edited)">
+        <rect
+          class="shape"
+          rx="3"
+          [attr.x]="item.box.x"
+          [attr.y]="item.box.y"
+          [attr.width]="item.box.width"
+          [attr.height]="item.box.height" />
+        @if (item.edited) {
+          <!-- The whole shape is the move target, at least 48 px. -->
+          <rect
+            class="target"
+            [attr.x]="
+              item.box.x + item.box.width / 2 - (item.box.width < 48 ? 24 : item.box.width / 2)
+            "
+            [attr.y]="
+              item.box.y + item.box.height / 2 - (item.box.height < 48 ? 24 : item.box.height / 2)
+            "
+            [attr.width]="item.box.width < 48 ? 48 : item.box.width"
+            [attr.height]="item.box.height < 48 ? 48 : item.box.height" />
+        }
+        @let r =
+          item.box.height / 2 - 3 < 7
+            ? 7
+            : item.box.height / 2 - 3 > 9
+              ? 9
+              : item.box.height / 2 - 3;
+        <circle
+          class="badge"
+          [attr.cx]="item.box.x + r + 4"
+          [attr.cy]="item.box.y + r + 4"
+          [attr.r]="r" />
+        <text
+          class="badge-text"
+          aria-hidden="true"
+          [attr.x]="item.box.x + r + 4"
+          [attr.y]="item.box.y + r + 4.5"
+          [attr.font-size]="r * 1.25">
+          {{ space.number }}
+        </text>
+        @if (
+          item.box.width - 2 * r - 12 >= space.name.length * 6.7 && item.box.height >= 2 * r + 6
+        ) {
+          <text
+            class="name"
+            aria-hidden="true"
+            [attr.x]="item.box.x + 2 * r + 9"
+            [attr.y]="item.box.y + r + 8.3">
+            {{ space.name }}
+          </text>
+        }
+        <rect
+          class="focus-ring"
+          rx="6"
+          [attr.x]="item.box.x - 4"
+          [attr.y]="item.box.y - 4"
+          [attr.width]="item.box.width + 8"
+          [attr.height]="item.box.height + 8" />
+      </g>
+    }
+    @if (draftParts(); as parts) {
+      <g class="size-badge" aria-hidden="true">
+        <rect
+          rx="10"
+          [attr.x]="parts.size.x"
+          [attr.y]="parts.size.y"
+          [attr.width]="parts.size.width"
+          height="22" />
+        <text [attr.x]="parts.size.x + 9" [attr.y]="parts.size.y + 15">{{ parts.size.text }}</text>
+      </g>
+      @if (handles() === 'corner') {
+        <line
+          class="stem"
+          aria-hidden="true"
+          [attr.x1]="parts.corner.stemX"
+          [attr.y1]="parts.corner.stemY"
+          [attr.x2]="parts.corner.x"
+          [attr.y2]="parts.corner.y" />
+        <g
+          class="corner"
+          role="button"
+          tabindex="0"
+          [attr.aria-label]="language.text('resizeSpace', { space: edited })"
+          (pointerdown)="startResize($event, 'se')"
+          (keydown)="handleKey($event)">
+          <circle [attr.cx]="parts.corner.x" [attr.cy]="parts.corner.y" [attr.r]="parts.corner.r" />
+          <path
+            class="corner-icon"
+            [attr.transform]="
+              'translate(' + (parts.corner.x - 12) + ' ' + (parts.corner.y - 12) + ')'
+            "
+            d="M14 20h6v-6M20 20l-8-8M10 4H4v6M4 4l8 8" />
+          <circle
+            class="focus-ring"
+            [attr.cx]="parts.corner.x"
+            [attr.cy]="parts.corner.y"
+            [attr.r]="parts.corner.r + 4" />
+        </g>
+      } @else {
+        @for (handle of parts.handles; track handle.handle) {
+          <g
+            class="handle"
+            aria-hidden="true"
+            [attr.data-handle]="handle.handle"
+            (pointerdown)="startResize($event, handle.handle)">
+            <rect
+              class="handle-target"
+              [attr.x]="handle.x - 12"
+              [attr.y]="handle.y - 12"
+              width="24"
+              height="24" />
+            <rect
+              class="handle-mark"
+              rx="2"
+              [attr.x]="handle.x - 5"
+              [attr.y]="handle.y - 5"
+              width="10"
+              height="10" />
+          </g>
+        }
+      }
+    }
+  </svg>
+</div>

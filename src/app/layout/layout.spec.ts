@@ -63,6 +63,8 @@ describe('Layout', () => {
               { path: 'walk/:gardenId', component: Page },
               { path: 'tasks', component: Page },
               { path: 'tasks/:gardenId', component: Page },
+              { path: 'plan', component: Page },
+              { path: 'plan/:gardenId', component: Page },
               { path: 'history', component: Page },
               { path: 'history/:gardenId', component: Page },
               { path: 'gardens', component: Page },
@@ -84,7 +86,14 @@ describe('Layout', () => {
     const labels = () => queryAll('.destinations a').map(text);
     const current = () => queryAll('[aria-current="page"]').map(text);
 
-    const all = ['Garden walk', 'Tasks', 'Activity history', 'Gardens', 'Internal catalog preview'];
+    const all = [
+      'Garden walk',
+      'Tasks',
+      'Plan',
+      'Activity history',
+      'Gardens',
+      'Internal catalog preview',
+    ];
     expect(labels()).toEqual(all);
     expect(queryAll('.bar > *').map(text)).toEqual(['Menu', 'Garden walk', 'Tasks']);
     expect(query('.bar')?.getAttribute('aria-label')).toBe('Shortcuts');
@@ -101,26 +110,31 @@ describe('Layout', () => {
     expect(current()).toEqual(['Gardens']);
   });
 
-  it('marks Tasks and Activity history as the current page with a garden in the URL', async () => {
+  it('marks Tasks, Plan and Activity history as the current page with a garden in the URL', async () => {
     const current = () => queryAll('[aria-current="page"]').map(text);
 
     await harness.navigateByUrl('/tasks/g1');
     await stable();
     expect(current()).toEqual(['Tasks', 'Tasks']);
 
+    // Plan is in the drawer and the sidebar only, not in the bottom bar.
+    await harness.navigateByUrl('/plan/g1');
+    await stable();
+    expect(current()).toEqual(['Plan']);
+
     await harness.navigateByUrl('/history/g1');
     await stable();
     expect(current()).toEqual(['Activity history']);
   });
 
-  it('names the URL garden in the switcher on the walk, Tasks and History', async () => {
+  it('names the URL garden in the switcher on the walk, Tasks, Plan and History', async () => {
     gardenList = [
       { id: 'g1' as HortinisUuid, name: 'Riverside allotment', enabled: true },
       { id: 'g2' as HortinisUuid, name: 'Balcony pots', enabled: true },
     ];
     const shown = () => text(query('mat-sidenav hortinis-garden-switcher .name'));
 
-    for (const url of ['/walk/g1', '/tasks/g1', '/history/g1']) {
+    for (const url of ['/walk/g1', '/tasks/g1', '/plan/g1', '/history/g1']) {
       await harness.navigateByUrl(url);
       await stable();
       expect(shown(), url).toBe('Riverside allotment');
@@ -133,6 +147,7 @@ describe('Layout', () => {
 
   it.each([
     ['/tasks/g1', '/tasks/g2', '/tasks/g3'],
+    ['/plan/g1', '/plan/g2', '/plan/g3'],
     ['/history/g1', '/history/g2', '/history/g3'],
     ['/gardens', '/walk/g2', '/walk/g3'],
   ])('switching or creating a garden on %s opens %s and %s', async (from, switched, made) => {

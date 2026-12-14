@@ -1,0 +1,68 @@
+@let busy = saving();
+<div class="sheet">
+  <div class="sheet__head">
+    <button
+      matIconButton
+      type="button"
+      [attr.aria-label]="language.text('close')"
+      [disabled]="busy"
+      [matDialogClose]="undefined">
+      <mat-icon svgIcon="hortinis:close" />
+    </button>
+    <h2 mat-dialog-title>{{ language.text('placeTitle', { space: data.space.name }) }}</h2>
+  </div>
+  <mat-dialog-content class="sheet__body">
+    <p class="how">
+      <mat-icon svgIcon="hortinis:drag" />
+      <span>{{ language.text('placeHow') }}</span>
+    </p>
+    <div class="place-box">
+      <hortinis-plan-editor
+        handles="corner"
+        [size]="data.size"
+        [spaces]="data.spaces"
+        [editedId]="data.space.id"
+        [draft]="draft()"
+        (draftChange)="draftChange($event)"
+        [invalid]="problems().length > 0"
+        [overlapId]="overlapId()"
+        [label]="language.text('placeTitle', { space: data.space.name })"
+        (save)="submitFields()" />
+    </div>
+    @if (problemText(); as text) {
+      <p class="sheet__alert place-alert" role="alert" tabindex="-1" #alert>
+        <mat-icon svgIcon="hortinis:error" />
+        <span>{{ text }}</span>
+      </p>
+    }
+    @if (failed()) {
+      <p class="sheet__alert place-alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        <span>{{ language.text('placeSaveFailed') }}</span>
+      </p>
+    }
+    <hortinis-placement-fields
+      [formId]="formId"
+      [rectangle]="draft()"
+      (rectangleChange)="draft.set($event)"
+      (save)="save($event)" />
+  </mat-dialog-content>
+  <mat-dialog-actions class="sheet__foot">
+    <div class="sheet__buttons">
+      @if (data.space.rectangle) {
+        <button matButton type="button" class="remove" [disabled]="busy" (click)="remove()">
+          {{ language.text('removeFromPlan') }}
+        </button>
+      }
+      <button matButton type="button" [disabled]="busy" [matDialogClose]="undefined">
+        {{ language.text('cancel') }}
+      </button>
+      <button matButton="filled" class="save" type="submit" [attr.form]="formId" [disabled]="busy">
+        @if (failed()) {
+          <mat-icon svgIcon="hortinis:retry" />
+        }
+        {{ language.text(busy ? 'saving' : failed() ? 'tryAgain' : 'save') }}
+      </button>
+    </div>
+  </mat-dialog-actions>
+</div>
