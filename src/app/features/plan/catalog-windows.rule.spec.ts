@@ -44,6 +44,13 @@ function subject(
   };
 }
 
+const frost = { type: 'frost-risk-passed', key: 'frost', guidance: 'After frost.' };
+const seasonOf = (allOf: unknown[]) => ({
+  type: 'conditional-season',
+  season: 'early-summer',
+  allOf,
+});
+
 const ids = (subjects: SubjectRecords[]) =>
   catalogWindows(subjects, 'r1').map(({ ruleId, scope }) => `${scope}:${ruleId}`);
 
@@ -90,7 +97,7 @@ describe('catalogWindows', () => {
   });
 
   it('shows a conditional season for its own subject, not for a broader crop', () => {
-    const season = { type: 'conditional-season', season: 'early-summer', allOf: [] };
+    const season = seasonOf([frost]);
     expect(
       ids([
         subject('crop', 'crop', [rule('crop-season', { timing: season })]),
@@ -115,7 +122,7 @@ describe('catalogWindows', () => {
   });
 
   it('orders dated windows by start day, then conditional seasons', () => {
-    const season = { type: 'conditional-season', season: 'early-summer', allOf: [] };
+    const season = seasonOf([frost]);
     const at = (day: number, month: number) => ({ ...dates, start: { day, month } });
     expect(
       ids([
@@ -126,5 +133,118 @@ describe('catalogWindows', () => {
         ]),
       ]),
     ).toEqual(['crop:c-march', 'crop:b-october', 'crop:a-season']);
+  });
+
+  it('lets only a shown window supersede another', () => {
+    const relative = { type: 'relative-day-window', anchor: 'last_spring_frost' };
+    expect(
+      ids([
+        subject('crop', 'crop', [
+          rule('calendar'),
+          rule('relative', { timing: relative, supersedesRuleIds: ['calendar'] }),
+        ]),
+        subject('broader-crop', 'family', [
+          rule('family'),
+          rule('family-season', { timing: seasonOf([frost]), supersedesRuleIds: ['family'] }),
+        ]),
+      ]),
+    ).toEqual(['crop:calendar', 'broader-crop:family']);
+  });
+
+  it.each([
+    [
+      'an observation',
+      frost,
+      { kind: 'observation', guidance: 'After frost.', transplantOnly: false },
+    ],
+    [
+      'a transplant observation',
+      { type: 'qualitative', key: 'harden', appliesTo: 'transplant', guidance: 'Harden off.' },
+      { kind: 'observation', guidance: 'Harden off.', transplantOnly: true },
+    ],
+    [
+      'a reliable air temperature',
+      {
+        type: 'air-temperature-threshold',
+        operator: 'reliably-above',
+        temperature: { unit: 'Cel', value: 12 },
+      },
+      { kind: 'air-temperature', reliablyAbove: 12 },
+    ],
+    [
+      'a soil temperature at least',
+      {
+        type: 'soil-temperature-threshold',
+        operator: 'at-least',
+        temperature: { unit: 'Cel', value: 10 },
+      },
+      { kind: 'soil-temperature', atLeast: 10 },
+    ],
+    [
+      'a soil temperature at most',
+      {
+        type: 'soil-temperature-threshold',
+        operator: 'at-most',
+        temperature: { unit: 'Cel', value: 25 },
+      },
+      { kind: 'soil-temperature', atMost: 25 },
+    ],
+    [
+      'a soil temperature range',
+      {
+        type: 'soil-temperature-threshold',
+        operator: 'between',
+        temperatureRange: { unit: 'Cel', minimum: 10, maximum: 25 },
+      },
+      { kind: 'soil-temperature', atLeast: 10, atMost: 25 },
+    ],
+  ])('shows %s as written', (_, written, shown) => {
+    const items = catalogWindows(
+      [subject('crop', 'crop', [rule('season', { timing: seasonOf([written]) })])],
+      'r1',
+    );
+    expect(items[0]?.timing).toEqual({
+      kind: 'conditions',
+      season: 'early-summer',
+      conditions: [shown],
+    });
+  });
+
+  it.each([
+    ['an observation without guidance', { type: 'qualitative', key: 'site' }],
+    ['a frost condition without guidance', { type: 'frost-risk-passed', key: 'frost' }],
+    ['an unknown condition', { type: 'day-length', hours: 14 }],
+    [
+      'an air temperature without a value',
+      { type: 'air-temperature-threshold', operator: 'reliably-above' },
+    ],
+    [
+      'a soil temperature without a value',
+      { type: 'soil-temperature-threshold', operator: 'at-least' },
+    ],
+    ['a soil range without bounds', { type: 'soil-temperature-threshold', operator: 'between' }],
+    [
+      'a soil temperature with an unknown operator',
+      {
+        type: 'soil-temperature-threshold',
+        operator: 'near',
+        temperature: { unit: 'Cel', value: 10 },
+      },
+    ],
+  ])('leaves out a whole season with %s', (_, written) => {
+    expect(
+      ids([subject('crop', 'crop', [rule('season', { timing: seasonOf([frost, written]) })])]),
+    ).toEqual([]);
+  });
+
+  it('leaves out a season without conditions and a calendar window without days', () => {
+    expect(
+      ids([
+        subject('crop', 'crop', [
+          rule('empty', { timing: seasonOf([]) }),
+          rule('no-end', { timing: { type: 'calendar-date-window', start: { day: 1, month: 4 } } }),
+        ]),
+      ]),
+    ).toEqual([]);
   });
 });

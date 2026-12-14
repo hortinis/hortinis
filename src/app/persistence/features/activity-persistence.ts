@@ -158,12 +158,12 @@ export class ActivityPersistence {
       if (projectId) {
         start.projectId = projectId;
       }
-      return planting.clearedOn
+      return planting.clearedOn && planting.clearedEntryId
         ? [
             start,
             {
               type: 'planting-cleared',
-              id: planting.id,
+              id: planting.clearedEntryId,
               date: planting.clearedOn as LocalDate,
               target,
             },
@@ -187,7 +187,7 @@ export class ActivityPersistence {
           return;
         }
         await requireEnabledGarden(this.database, activity.gardenId);
-        await requireTarget(this.database, activity.gardenId, activity.target);
+        await requireTarget(this.database, activity.gardenId, activity.target, true);
         const record = toActivityRecord(activity);
         await this.database.activity.add(record);
         await settleByWatering(this.database, record);

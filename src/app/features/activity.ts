@@ -77,10 +77,10 @@ export interface LogWorkInput {
 
 /**
  * An Activity history entry: a stored activity, or the Sown or Planted and the Cleared entry
- * that a planting shows. The planting's entries share its ID: track them by type and ID. A
- * Sown or Planted entry follows its planting; it names the crop project that recorded it. A
- * Cleared entry is the planting's cleared day: changing its day changes that day, deleting it
- * un-clears the planting.
+ * that a planting shows. A Sown or Planted entry has the planting's ID, follows its planting
+ * and names the crop project that recorded it. A Cleared entry has its own ID, which orders it
+ * from when the planting was first cleared; it acts on `target.plantingId`: changing its day
+ * changes the cleared day, deleting it un-clears the planting.
  */
 export type HistoryEntry =
   | {

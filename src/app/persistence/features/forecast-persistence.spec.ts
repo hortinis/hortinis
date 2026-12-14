@@ -284,6 +284,12 @@ describe('ForecastPersistence', () => {
       await expect(database.task.count()).resolves.toBe(4);
     });
 
+    it('refuses a cleared planting', async () => {
+      await TestBed.inject(PlantingPersistence).setCleared(courgette.id, today);
+
+      await expect(forecasts.addTask(input())).rejects.toBeInstanceOf(PlantingUnavailable);
+    });
+
     it('refuses a planting of another garden', async () => {
       await expect(
         forecasts.addTask(input({ plantingId: otherPlanting.id })),

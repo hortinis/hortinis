@@ -41,8 +41,8 @@ export interface CropProject {
   /** Shown only while the space is on the plan. */
   point?: ProjectPoint;
   /**
-   * "Wait until this space is clear": the space's plantings when the gardener turned it on.
-   * Plantings added later do not count.
+   * "Wait until this space is clear": the space's plantings when the gardener turned it on,
+   * possibly none. Present means the wait is on. Plantings added later do not count.
    */
   waitFor?: HortinisUuid[];
   /** The day it was sown or planted and the planting that recording it added. */

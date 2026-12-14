@@ -241,7 +241,8 @@ describe('PlantingPersistence', () => {
         space: 0,
         garden: 0,
         checks: 0,
-        check: false,
+        // A lookup by ID still finds it, for its suggestions and their Undo.
+        check: true,
         forecast: 0,
       });
 
@@ -275,9 +276,11 @@ describe('PlantingPersistence', () => {
         ['planting-cleared', '2026-06-10'],
       ]);
       expect(history[2]).toMatchObject({
-        id: planting.id,
         target: { kind: 'planting', plantingId: planting.id, spaceName: 'East bed' },
       });
+      // Its own ID, kept when the day changes, orders it from when it was first cleared.
+      expect(history[2]?.id).not.toBe(planting.id);
+      expect(history[2]!.id > history[0]!.id).toBe(true);
       await plantings.setCleared(planting.id, undefined);
       await expect(activities.history(gardenId)).resolves.toHaveLength(2);
     });
@@ -308,6 +311,64 @@ describe('PlantingPersistence', () => {
       await expect(
         plantings.change(planting.id, { ...basil(patioId), date: '2026-06-02' as LocalDate }),
       ).rejects.toBeInstanceOf(DateAfterCleared);
+    });
+  });
+
+  describe('work on a cleared planting', () => {
+    it('hides its open tasks from Tasks and the walk and keeps them stored', async () => {
+      const planting = await plantings.add(gardenId, generateUuidV7(), basil(bedId));
+      const target = { kind: 'planting', plantingId: planting.id } as const;
+      const taskId = generateUuidV7();
+      await tasks.add(gardenId, taskId, { title: 'Stake', due: today, target }, today);
+      await tasks.add(
+        gardenId,
+        generateUuidV7(),
+        { title: 'Weed bed', due: today, target: { kind: 'space', spaceId: bedId } },
+        today,
+      );
+
+      await plantings.setCleared(planting.id, today);
+
+      await expect(tasks.listOpen(gardenId)).resolves.toEqual([
+        expect.objectContaining({ title: 'Weed bed' }),
+      ]);
+      await expect(tasks.listDueHere(gardenId, bedId, today)).resolves.toHaveLength(1);
+      await expect(database.task.get(taskId)).resolves.toBeDefined();
+      await plantings.setCleared(planting.id, undefined);
+      await expect(tasks.listOpen(gardenId)).resolves.toHaveLength(2);
+    });
+
+    it('refuses new work and tasks but keeps Undo and an existing task’s target', async () => {
+      const planting = await plantings.add(gardenId, generateUuidV7(), basil(bedId));
+      const target = { kind: 'planting', plantingId: planting.id } as const;
+      const taskId = generateUuidV7();
+      await tasks.add(gardenId, taskId, { title: 'Stake', target }, today);
+      const weeding = {
+        id: generateUuidV7(),
+        gardenId,
+        work: { kind: 'weeding' },
+        target,
+        date: today,
+      } as const;
+      await activities.log(weeding);
+      await activities.delete(gardenId, weeding.id);
+
+      await plantings.setCleared(planting.id, today);
+
+      await expect(activities.log({ ...weeding, id: generateUuidV7() })).rejects.toBeInstanceOf(
+        PlantingUnavailable,
+      );
+      await expect(
+        tasks.add(gardenId, generateUuidV7(), { title: 'Water', target }, today),
+      ).rejects.toBeInstanceOf(PlantingUnavailable);
+      await activities.restore(weeding);
+      await tasks.change(taskId, { title: 'Stake again', target }, today);
+      await expect(database.task.get(taskId)).resolves.toMatchObject({ title: 'Stake again' });
+      const other = generateUuidV7();
+      await tasks.add(gardenId, other, { title: 'Water' }, today);
+      await expect(tasks.change(other, { title: 'Water', target }, today)).rejects.toBeInstanceOf(
+        PlantingUnavailable,
+      );
     });
   });
 });

@@ -229,7 +229,12 @@ export class CropProjectPersistence {
     });
   }
 
-  /** Sets the space, variety, point and wait of `record` from the input. */
+  /**
+   * Sets the space, variety, point and wait of `record` from the input. A point is kept while
+   * its space is off the plan, hidden until the space is redrawn; only a new or changed point
+   * needs the space on the plan. The wait list is frozen once, even when empty, and kept on
+   * later changes; moving the project to another space freezes that space's plantings.
+   */
   private async applyInput(
     record: CropProjectRecord,
     existing: CropProjectRecord | undefined,
@@ -239,29 +244,31 @@ export class CropProjectPersistence {
     if (input.variety) {
       record.variety = toPlantName(input.variety);
     }
-    if (input.point) {
-      if (!space.rectangle) {
+    const sameSpace = existing?.spaceId === input.spaceId;
+    const kept = sameSpace && !space.rectangle ? existing?.point : undefined;
+    const point = input.point ?? kept;
+    if (point) {
+      const unchanged = kept?.across === point.across && kept.down === point.down;
+      if (!space.rectangle && !unchanged) {
         throw new PointWithoutPlan('Point without plan.');
       }
-      if (!isPoint(input.point)) {
+      if (!isPoint(point)) {
         throw new PointOutside('Point outside.');
       }
-      record.point = { across: input.point.across, down: input.point.down };
+      record.point = { across: point.across, down: point.down };
     }
     if (!input.wait) {
       return;
     }
     const waitFor =
-      existing?.waitFor && existing.spaceId === input.spaceId
+      existing?.waitFor && sameSpace
         ? existing.waitFor
         : ((await this.database.planting
             .where('spaceId')
             .equals(input.spaceId)
             .filter(({ clearedOn }) => !clearedOn)
             .primaryKeys()) as HortinisUuid[]);
-    if (waitFor.length) {
-      record.waitFor = [...waitFor].sort();
-    }
+    record.waitFor = [...waitFor].sort();
   }
 
   private windowFields(

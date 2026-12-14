@@ -51,14 +51,20 @@ function toRecord(id: HortinisUuid, gardenId: HortinisUuid, input: TaskInput): T
 export class TaskPersistence {
   private readonly database = inject(HortinisDatabase);
 
-  /** A garden's open tasks in creation order, with their targets named. */
+  /**
+   * A garden's open tasks in creation order, with their targets named. Tasks on a cleared
+   * planting leave Tasks and the walk; they stay stored.
+   */
   async listOpen(gardenId: HortinisUuid): Promise<Task[]> {
     const [records, names] = await Promise.all([
       this.database.task.where('gardenId').equals(gardenId).sortBy('id'),
       targetNames(this.database, gardenId),
     ]);
+    const cleared = new Set(names.plantings.filter((p) => p.clearedOn).map(({ id }) => id));
     return records
-      .filter((record) => !record.completedOn)
+      .filter(
+        (record) => !record.completedOn && !(record.plantingId && cleared.has(record.plantingId)),
+      )
       .map((record) => toTask(record, names.details(record)));
   }
 
@@ -91,7 +97,7 @@ export class TaskPersistence {
         return;
       }
       await requireEnabledGarden(this.database, gardenId);
-      await requireTarget(this.database, gardenId, input.target);
+      await requireTarget(this.database, gardenId, input.target, true);
       if (!dueDateAllowed(input.due, today)) {
         throw new DueDatePast('Due date past.');
       }
@@ -112,7 +118,10 @@ export class TaskPersistence {
     await this.database.transaction('rw', tables, async () => {
       const existing = await this.openTask(id);
       await requireEnabledGarden(this.database, existing.gardenId);
-      await requireTarget(this.database, existing.gardenId, input.target);
+      // A task may keep a planting that was cleared, but not move to one.
+      const moved =
+        input.target?.kind === 'planting' && input.target.plantingId !== existing.plantingId;
+      await requireTarget(this.database, existing.gardenId, input.target, moved);
       if (!dueDateAllowed(input.due, today, existing.due as LocalDate | undefined)) {
         throw new DueDatePast('Due date past.');
       }

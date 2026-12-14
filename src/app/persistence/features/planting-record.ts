@@ -18,6 +18,8 @@ export interface PlantingRecord {
   date: string;
   /** Local day the planting was cleared, `YYYY-MM-DD`. */
   clearedOn?: string;
+  /** Set with `clearedOn`: the Cleared history entry's ID, generated when first cleared. */
+  clearedEntryId?: HortinisUuid;
 }
 
 export function toPlantName(record: PlantNameRecord): PlantName {

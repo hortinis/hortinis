@@ -116,9 +116,9 @@ export class SuggestionPersistence {
         throw new PlantingUnavailable('Planting unavailable.');
       }
       await requireEnabledGarden(this.database, gardenId);
-      await this.gardenPlanting(gardenId, input.plantingId);
+      await this.gardenPlanting(gardenId, input.plantingId, !retried);
       if (work && !(await activity.get(work.id))) {
-        await requireTarget(this.database, gardenId, work.target);
+        await requireTarget(this.database, gardenId, work.target, true);
         const workRecord = toActivityRecord(work);
         await activity.add(workRecord);
         await settleByWatering(this.database, workRecord);
@@ -213,7 +213,7 @@ export class SuggestionPersistence {
   ): Promise<void> {
     const { garden, planting, activity, suggestion } = this.database;
     await this.database.transaction('rw', [garden, planting, activity, suggestion], async () => {
-      await this.sowingCheck(gardenId, suggestionId, 'emergence');
+      await this.sowingCheck(gardenId, suggestionId, 'emergence', true);
       await this.writeEmergence(suggestionId, entryId, answer, date, evidence);
     });
   }
@@ -230,7 +230,7 @@ export class SuggestionPersistence {
   ): Promise<void> {
     const { garden, planting, activity, suggestion } = this.database;
     await this.database.transaction('rw', [garden, planting, activity, suggestion], async () => {
-      await this.sowingCheck(gardenId, suggestionId);
+      await this.sowingCheck(gardenId, suggestionId, undefined, true);
       await this.writeAskAgain(suggestionId, on, evidence);
     });
   }
@@ -296,13 +296,14 @@ export class SuggestionPersistence {
     gardenId: HortinisUuid,
     suggestionId: string,
     check?: 'emergence' | 'harvest',
+    refuseCleared = false,
   ): Promise<SuggestionRecord | undefined> {
     await requireEnabledGarden(this.database, gardenId);
     const parts = sowingKeyParts(suggestionId);
     if (!parts || parts.gardenId !== gardenId || (check && parts.check !== check)) {
       throw new SuggestionUnavailable('Suggestion unavailable.');
     }
-    await this.gardenPlanting(gardenId, parts.plantingId);
+    await this.gardenPlanting(gardenId, parts.plantingId, refuseCleared);
     return this.database.suggestion.get(suggestionId);
   }
 
@@ -412,7 +413,7 @@ export class SuggestionPersistence {
         }
         await requireEnabledGarden(this.database, gardenId);
         const record = await this.gardenSuggestion(gardenId, suggestionId);
-        await this.gardenPlanting(gardenId, record.plantingId);
+        await this.gardenPlanting(gardenId, record.plantingId, true);
         const episode = await episodeOf(this.database, record);
         if (!unanswered(episode)) {
           throw new SuggestionAnswered('Suggestion answered.');
@@ -464,7 +465,7 @@ export class SuggestionPersistence {
         if (record.state === 'accepted' && record.taskId === taskId) {
           return;
         }
-        await this.gardenPlanting(gardenId, record.plantingId);
+        await this.gardenPlanting(gardenId, record.plantingId, true);
         if (!unanswered(await episodeOf(this.database, record))) {
           throw new SuggestionAnswered('Suggestion answered.');
         }
@@ -703,12 +704,14 @@ export class SuggestionPersistence {
     return record;
   }
 
+  /** A planting of the garden. New work refuses a cleared one; Undo still reaches it. */
   private async gardenPlanting(
     gardenId: HortinisUuid,
     plantingId: HortinisUuid,
+    refuseCleared = false,
   ): Promise<PlantingRecord> {
     const record = await this.database.planting.get(plantingId);
-    if (record?.gardenId !== gardenId) {
+    if (record?.gardenId !== gardenId || (refuseCleared && record.clearedOn)) {
       throw new PlantingUnavailable('Planting unavailable.');
     }
     return record;

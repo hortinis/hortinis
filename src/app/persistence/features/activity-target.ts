@@ -38,11 +38,15 @@ export async function requireEnabledGarden(
   }
 }
 
-/** Throws unless the target is a space or planting of the garden. Call inside a transaction. */
+/**
+ * Throws unless the target is a space or planting of the garden. New work refuses a cleared
+ * planting; Undo and history editing still reach one. Call inside a transaction.
+ */
 export async function requireTarget(
   database: HortinisDatabase,
   gardenId: HortinisUuid,
   target: WorkTarget | undefined,
+  refuseCleared = false,
 ): Promise<void> {
   if (
     target?.kind === 'space' &&
@@ -50,9 +54,10 @@ export async function requireTarget(
   ) {
     throw new SpaceUnavailable('Space unavailable.');
   }
+  const planting = target?.kind === 'planting' && (await database.planting.get(target.plantingId));
   if (
-    target?.kind === 'planting' &&
-    (await database.planting.get(target.plantingId))?.gardenId !== gardenId
+    planting !== false &&
+    (planting?.gardenId !== gardenId || (refuseCleared && planting.clearedOn))
   ) {
     throw new PlantingUnavailable('Planting unavailable.');
   }

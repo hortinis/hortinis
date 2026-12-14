@@ -13,7 +13,7 @@ import {
   type PlantingUsage,
 } from '../../features/planting';
 import { type LocalDate } from '../../utils/local-date.rule';
-import { type HortinisUuid } from '../../utils/uuid-v7';
+import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 
 /** The planting is missing or belongs to another garden. */
 export class PlantingUnavailable extends Error {}
@@ -87,8 +87,8 @@ export class PlantingPersistence {
    * cleared planting keeps its cleared day, which its new start may not come after.
    */
   async change(id: HortinisUuid, input: PlantingInput): Promise<Planting> {
-    const { garden, space, planting } = this.database;
-    return this.database.transaction('rw', garden, space, planting, async () => {
+    const { garden, space, planting, cropProject } = this.database;
+    return this.database.transaction('rw', garden, space, planting, cropProject, async () => {
       const existing = await planting.get(id);
       if (!existing) {
         throw new PlantingUnavailable('Planting unavailable.');
@@ -102,7 +102,19 @@ export class PlantingPersistence {
         }
         record.clearedOn = existing.clearedOn;
       }
+      if (existing.clearedEntryId) {
+        record.clearedEntryId = existing.clearedEntryId;
+      }
       await planting.put(record);
+      // The crop project that recorded the planting follows its day and space; a point in the
+      // old space no longer applies.
+      for (const project of await cropProject.where('plantingId').equals(id).toArray()) {
+        const followed = { ...project, recordedOn: record.date, spaceId: record.spaceId };
+        if (project.spaceId !== record.spaceId) {
+          delete followed.point;
+        }
+        await cropProject.put(followed);
+      }
       return toPlanting(record);
     });
   }
@@ -124,8 +136,11 @@ export class PlantingPersistence {
       }
       const record: PlantingRecord = { ...existing };
       delete record.clearedOn;
+      delete record.clearedEntryId;
       if (day !== undefined) {
         record.clearedOn = day;
+        // Orders the Cleared entry among the day's work from when it was first cleared.
+        record.clearedEntryId = existing.clearedEntryId ?? generateUuidV7();
       }
       const projects = (
         await cropProject.where('gardenId').equals(existing.gardenId).sortBy('id')

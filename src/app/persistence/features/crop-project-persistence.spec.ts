@@ -114,6 +114,24 @@ describe('CropProjectPersistence', () => {
     });
   });
 
+  it('keeps a point while its space is off the plan, and refuses a new one', async () => {
+    const id = generateUuidV7();
+    const point = { across: 0.5, down: 0.5 };
+    await projects.create(gardenId, id, bean({ point }));
+    await TestBed.inject(SpacePersistence).removeFromPlan(gardenId, north);
+
+    const sent = await projects.change(gardenId, id, bean({ point }), today);
+    const left = await projects.change(gardenId, id, bean({ start: 'planted' }), today);
+
+    expect(sent.point).toEqual(point);
+    expect(left.point).toEqual(point);
+    await expect(
+      projects.change(gardenId, id, bean({ point: { across: 0.25, down: 0.5 } }), today),
+    ).rejects.toBeInstanceOf(PointWithoutPlan);
+    const moved = await projects.change(gardenId, id, bean({ spaceId: west }), today);
+    expect(moved).not.toHaveProperty('point');
+  });
+
   it('refuses a space or garden it does not own', async () => {
     const orchard = await TestBed.inject(GardenPersistence).createGarden({ name: 'Orchard' });
     await expect(projects.create(orchard.id, generateUuidV7(), bean())).rejects.toBeInstanceOf(
@@ -166,9 +184,21 @@ describe('CropProjectPersistence', () => {
       const moved = await projects.change(gardenId, id, bean({ wait: true }), today);
       const off = await projects.change(gardenId, id, bean({ wait: false }), today);
 
-      expect(created).not.toHaveProperty('waitFor');
+      expect(created.waitFor).toEqual([]);
       expect(moved.waitFor).toEqual([spinach.id]);
       expect(off).not.toHaveProperty('waitFor');
+    });
+
+    it('keeps an empty wait on later changes, ready and not counting later plantings', async () => {
+      const id = generateUuidV7();
+      await projects.create(gardenId, id, bean({ wait: true }));
+      await plantings.add(gardenId, generateUuidV7(), sown(north, 'Later'));
+
+      const changed = await projects.change(gardenId, id, bean({ wait: true }), today);
+
+      expect(changed.waitFor).toEqual([]);
+      const read = await projects.listGarden(gardenId);
+      expect(read.projects[0]?.waitFor).toEqual([]);
     });
 
     it('returns the projects a clear makes ready', async () => {
@@ -311,6 +341,28 @@ describe('CropProjectPersistence', () => {
       expect(read.projects[0]).not.toHaveProperty('recorded');
       await projects.delete(gardenId, id);
       await expect(database.cropProject.count()).resolves.toBe(0);
+    });
+
+    it('follows its planting when it moves to another day or space', async () => {
+      const id = generateUuidV7();
+      await projects.create(gardenId, id, bean({ point: { across: 0.5, down: 0.5 } }));
+      const { planting } = await projects.record(gardenId, id, generateUuidV7(), today);
+
+      await plantings.change(planting.id, { ...planting, date: '2026-05-11' as LocalDate });
+      let read = await projects.listGarden(gardenId);
+      expect(read.projects[0]).toMatchObject({
+        spaceId: north,
+        point: { across: 0.5, down: 0.5 },
+        recorded: { on: '2026-05-11', plantingId: planting.id },
+      });
+
+      await plantings.change(planting.id, { ...planting, spaceId: west });
+      read = await projects.listGarden(gardenId);
+      expect(read.projects[0]).toMatchObject({
+        spaceId: west,
+        recorded: { on: today, plantingId: planting.id },
+      });
+      expect(read.projects[0]).not.toHaveProperty('point');
     });
 
     it('names the project on the planting’s Sown entry', async () => {

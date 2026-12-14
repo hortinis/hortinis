@@ -15,6 +15,7 @@ export interface CropProjectRecord {
   earlierWindows: { start: string; end: string; movedOn: string }[];
   /** Fractions of the space's width and length. */
   point?: { across: number; down: number };
+  /** Present, possibly empty, while the wait is on. */
   waitFor?: HortinisUuid[];
   /** The planting that recording the project added; set with `recordedOn`. */
   plantingId?: HortinisUuid;

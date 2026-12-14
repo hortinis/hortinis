@@ -1021,4 +1021,34 @@ describe('SuggestionPersistence', () => {
     ]);
     await expect(database.dismissal.count()).resolves.toBe(0);
   });
+
+  describe('on a cleared planting', () => {
+    it('refuses new checks, waterings and accepts, and still reads its checks by ID', async () => {
+      const id = await check('dry');
+      await TestBed.inject(PlantingPersistence).setCleared(carrot.id, today);
+
+      await expect(check('dry')).rejects.toThrow(PlantingUnavailable);
+      await expect(
+        suggestions.recordWatering(
+          gardenId,
+          id ?? '',
+          watering({ kind: 'planting', plantingId: carrot.id }),
+          evidence,
+        ),
+      ).rejects.toThrow(PlantingUnavailable);
+      await expect(
+        suggestions.accept(gardenId, id ?? '', generateUuidV7(), 'Water Carrot', today, evidence),
+      ).rejects.toThrow(PlantingUnavailable);
+      await expect(state(id)).resolves.toEqual({ kind: 'open' });
+      await expect(suggestions.sowingPlantingOf(gardenId, carrot.id)).resolves.toMatchObject({
+        target: { plantingId: carrot.id },
+      });
+      await expect(suggestions.listGarden(gardenId)).resolves.toMatchObject({
+        suggestions: [],
+        sowing: [
+          expect.objectContaining({ target: expect.objectContaining({ plantingId: lettuce.id }) }),
+        ],
+      });
+    });
+  });
 });

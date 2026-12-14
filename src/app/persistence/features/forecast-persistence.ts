@@ -178,7 +178,8 @@ export class ForecastPersistence {
           throw new TaskUnavailable('Task ID taken.');
         }
         await requireEnabledGarden(this.database, gardenId);
-        if ((await planting.get(input.plantingId))?.gardenId !== gardenId) {
+        const target = await planting.get(input.plantingId);
+        if (target?.gardenId !== gardenId || target.clearedOn) {
           throw new PlantingUnavailable('Planting unavailable.');
         }
         if (!sameForecast(await forecast.get(gardenId), input.forecast)) {

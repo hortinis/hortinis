@@ -42,61 +42,82 @@ const growingSystems: readonly string[] = [
   'indoor_or_undercover',
 ];
 
-function monthDay(value: unknown): MonthDay {
+function monthDay(value: unknown): MonthDay | undefined {
   const { month, day } = object(value);
-  return { month: Number(month), day: Number(day) };
+  return Number.isInteger(month) && Number.isInteger(day)
+    ? { month: month as number, day: day as number }
+    : undefined;
 }
 
+function number(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/** A condition as written, or `undefined` when Hortinis cannot show it in full. */
 function condition(value: unknown): WindowCondition | undefined {
   const item = object(value);
   const guidance = text(item['guidance']);
-  if ((item['type'] === 'qualitative' || item['type'] === 'frost-risk-passed') && guidance) {
-    return { kind: 'observation', guidance, transplantOnly: item['appliesTo'] === 'transplant' };
+  if (item['type'] === 'qualitative' || item['type'] === 'frost-risk-passed') {
+    return guidance === undefined
+      ? undefined
+      : { kind: 'observation', guidance, transplantOnly: item['appliesTo'] === 'transplant' };
   }
-  const celsius = object(item['temperature'])['value'];
-  if (item['type'] === 'air-temperature-threshold' && typeof celsius === 'number') {
-    return { kind: 'air-temperature', reliablyAbove: celsius };
+  const celsius = number(object(item['temperature'])['value']);
+  if (item['type'] === 'air-temperature-threshold') {
+    return celsius === undefined ? undefined : { kind: 'air-temperature', reliablyAbove: celsius };
   }
-  if (item['type'] === 'soil-temperature-threshold') {
+  if (item['type'] !== 'soil-temperature-threshold') {
+    return undefined;
+  }
+  if (item['operator'] === 'between') {
     const range = object(item['temperatureRange']);
-    const result: WindowCondition = { kind: 'soil-temperature' };
-    if (item['operator'] === 'between') {
-      result.atLeast = Number(range['minimum']);
-      result.atMost = Number(range['maximum']);
-    } else if (typeof celsius === 'number') {
-      result[item['operator'] === 'at-most' ? 'atMost' : 'atLeast'] = celsius;
-    }
-    return result;
+    const atLeast = number(range['minimum']);
+    const atMost = number(range['maximum']);
+    return atLeast === undefined || atMost === undefined
+      ? undefined
+      : { kind: 'soil-temperature', atLeast, atMost };
   }
-  return undefined;
+  if (celsius === undefined) {
+    return undefined;
+  }
+  if (item['operator'] === 'at-least') {
+    return { kind: 'soil-temperature', atLeast: celsius };
+  }
+  return item['operator'] === 'at-most' ? { kind: 'soil-temperature', atMost: celsius } : undefined;
 }
 
 /**
- * The timing Hortinis shows: calendar days, or a conditional season. A conditional season
- * applies to its exact subject only, so it is not shown for a broader crop. Windows relative
- * to a frost date and lone temperature thresholds are left out: they need the garden's dates
- * or measurements.
+ * The timing Hortinis shows: calendar days, or a conditional season with every condition
+ * shown in full. A conditional season applies to its exact subject only, so it is not shown
+ * for a broader crop. Windows relative to a frost date and lone temperature thresholds are
+ * left out: they need the garden's dates or measurements. A window Hortinis cannot show as
+ * written is left out whole.
  */
 function timingOf(rule: CatalogRecord, broader: boolean): WindowTiming | undefined {
   const timing = object(rule['timing']);
   if (timing['type'] === 'calendar-date-window') {
-    return { kind: 'dates', start: monthDay(timing['start']), end: monthDay(timing['end']) };
+    const start = monthDay(timing['start']);
+    const end = monthDay(timing['end']);
+    return start && end ? { kind: 'dates', start, end } : undefined;
   }
-  if (timing['type'] === 'conditional-season' && !broader) {
-    const result: WindowTiming = {
-      kind: 'conditions',
-      season: String(timing['season']),
-      conditions: (Array.isArray(timing['allOf']) ? timing['allOf'] : [])
-        .map(condition)
-        .filter((item) => item !== undefined),
-    };
-    const limitations = text(timing['limitations']);
-    if (limitations !== undefined) {
-      result.limitations = limitations;
-    }
-    return result;
+  if (timing['type'] !== 'conditional-season' || broader) {
+    return undefined;
   }
-  return undefined;
+  const written = Array.isArray(timing['allOf']) ? timing['allOf'] : [];
+  const conditions = written.map(condition);
+  if (!written.length || conditions.some((item) => item === undefined)) {
+    return undefined;
+  }
+  const result: WindowTiming = {
+    kind: 'conditions',
+    season: String(timing['season']),
+    conditions: conditions as WindowCondition[],
+  };
+  const limitations = text(timing['limitations']);
+  if (limitations !== undefined) {
+    result.limitations = limitations;
+  }
+  return result;
 }
 
 /** Hortinis shows an active sowing or planting rule whose content review was not rejected. */
@@ -133,30 +154,30 @@ function order(a: CatalogWindowItem, b: CatalogWindowItem): number {
 
 /**
  * The catalog windows of the subjects, in the order given (variety, crop, broader crop). A
- * rule that another shown rule supersedes (`supersedesRuleIds`) is left out.
+ * window that another shown window supersedes (`supersedesRuleIds`) is left out; a rule that
+ * is not shown supersedes nothing.
  */
 export function catalogWindows(
   subjects: readonly SubjectRecords[],
   release: string,
 ): CatalogWindowItem[] {
-  const shown = subjects.map((subject) => ({
-    subject,
-    rules: subject.entries
+  const shown = subjects.map((subject) =>
+    subject.entries
       .filter(({ kind, record }) =>
         isShownRule(kind, record, subject.related.get(String(record['reviewId']))),
       )
-      .map(({ record }) => record),
-  }));
-  const superseded = new Set(
-    shown.flatMap(({ rules }) => rules.flatMap((rule) => strings(rule['supersedesRuleIds']))),
+      .flatMap(({ record }) => {
+        const item = toItem(subject, record, release);
+        return item ? [{ rule: record, item }] : [];
+      }),
   );
-  return shown.flatMap(({ subject, rules }) =>
-    rules
-      .filter((rule) => !superseded.has(rule.id))
-      .flatMap((rule) => {
-        const item = toItem(subject, rule, release);
-        return item ? [item] : [];
-      })
+  const superseded = new Set(
+    shown.flat().flatMap(({ rule }) => strings(rule['supersedesRuleIds'])),
+  );
+  return shown.flatMap((items) =>
+    items
+      .filter(({ rule }) => !superseded.has(rule.id))
+      .map(({ item }) => item)
       .sort(order),
   );
 }
