@@ -1,5 +1,7 @@
 import { inject, type ResourceRef, Service } from '@angular/core';
 import {
+  ClearedBeforeStart,
+  DateAfterCleared,
   PlantingPersistence,
   PlantingUnavailable,
 } from '../../persistence/features/planting-persistence';
@@ -7,7 +9,9 @@ import { GardenUnavailable, SpaceUnavailable } from '../../persistence/features/
 import { liveResource } from '../../persistence/live-resource';
 import { CLOCK } from '../../utils/clock';
 import { type CommandResult } from '../../utils/command-result';
+import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
+import { type CropProject } from '../crop-project';
 import {
   type GardenPlanting,
   type Planting,
@@ -21,10 +25,12 @@ export type PlantingFailure =
   | 'space-unavailable'
   | 'planting-unavailable'
   | 'crop-blank'
-  | 'date-in-future';
+  | 'date-in-future'
+  | 'cleared-before-start'
+  | 'date-after-cleared';
 
 /** Trims a typed name. A blank name, or a catalog choice without any name, gives `undefined`. */
-function cleanName(name: PlantName | undefined): PlantName | undefined {
+export function cleanName(name: PlantName | undefined): PlantName | undefined {
   if (name?.source === 'own') {
     const trimmed = name.name.trim();
     return trimmed ? { source: 'own', name: trimmed } : undefined;
@@ -43,6 +49,12 @@ function failureOf(error: unknown): PlantingFailure {
   if (error instanceof PlantingUnavailable) {
     return 'planting-unavailable';
   }
+  if (error instanceof ClearedBeforeStart) {
+    return 'cleared-before-start';
+  }
+  if (error instanceof DateAfterCleared) {
+    return 'date-after-cleared';
+  }
   throw error;
 }
 
@@ -55,12 +67,12 @@ export class PlantingService {
   private readonly persistence = inject(PlantingPersistence);
   private readonly clock = inject(CLOCK);
 
-  /** Live plantings of a space in creation order. */
+  /** Live plantings of a space not cleared, in creation order. */
   plantings(spaceId: () => HortinisUuid | undefined): ResourceRef<Planting[] | undefined> {
     return liveResource({ params: spaceId, query: (id) => this.persistence.listBySpace(id) });
   }
 
-  /** Live plantings of a garden with their space names, for target pickers. */
+  /** Live plantings of a garden not cleared, with their space names, for target pickers. */
   gardenPlantings(
     gardenId: () => HortinisUuid | undefined,
   ): ResourceRef<GardenPlanting[] | undefined> {
@@ -109,6 +121,35 @@ export class PlantingService {
   async remove(id: HortinisUuid): Promise<CommandResult<PlantingFailure>> {
     try {
       await this.persistence.remove(id);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, failure: failureOf(error) };
+    }
+  }
+
+  /**
+   * Clears a planting on `day`, from its sowing or planting day through today, or changes the
+   * day it was cleared. It leaves the walk, Log work, checks and the forecast; its history
+   * stays. Returns the crop projects that this makes ready.
+   */
+  async clear(
+    id: HortinisUuid,
+    day: LocalDate,
+  ): Promise<CommandResult<PlantingFailure, CropProject[]>> {
+    if (day > this.clock.today()) {
+      return { ok: false, failure: 'date-in-future' };
+    }
+    try {
+      return { ok: true, value: await this.persistence.setCleared(id, day) };
+    } catch (error) {
+      return { ok: false, failure: failureOf(error) };
+    }
+  }
+
+  /** Un-clears a planting, as deleting its Cleared history entry does. */
+  async unclear(id: HortinisUuid): Promise<CommandResult<PlantingFailure>> {
+    try {
+      await this.persistence.setCleared(id, undefined);
       return { ok: true };
     } catch (error) {
       return { ok: false, failure: failureOf(error) };

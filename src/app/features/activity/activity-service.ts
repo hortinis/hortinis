@@ -53,8 +53,9 @@ export class ActivityService {
   private readonly clock = inject(CLOCK);
 
   /**
-   * Live history of a garden: logged work, Done entries and plantings' Sown or Planted
-   * entries, with their targets named. `historyDays` orders them.
+   * Live history of a garden: logged work, Done entries and plantings' Sown or Planted and
+   * Cleared entries, with their targets named. `historyDays` orders them. A Cleared entry is
+   * changed with `PlantingService.clear` and deleted with `PlantingService.unclear`.
    */
   history(gardenId: () => HortinisUuid | undefined): ResourceRef<HistoryEntry[] | undefined> {
     return liveResource({ params: gardenId, query: (id) => this.persistence.history(id) });

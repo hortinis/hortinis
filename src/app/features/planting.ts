@@ -17,7 +17,11 @@ export type PlantName =
 
 export type PlantingStart = 'sown' | 'planted';
 
-/** A crop in the ground of a space, from its sowing or planting day. */
+/**
+ * A crop in the ground of a space, from its sowing or planting day until the day it is
+ * cleared. A cleared planting leaves the walk, Log work, checks and the forecast; its history
+ * stays.
+ */
 export interface Planting {
   id: HortinisUuid;
   gardenId: HortinisUuid;
@@ -26,6 +30,7 @@ export interface Planting {
   variety?: PlantName;
   start: PlantingStart;
   date: LocalDate;
+  cleared?: LocalDate;
 }
 
 export interface PlantingInput {

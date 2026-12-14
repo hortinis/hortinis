@@ -395,7 +395,7 @@ function toContext(context: CatalogRecord | undefined): EvidenceContext {
 }
 
 /** Catalog text kept as recorded: a non-empty string, or an English and French pair. */
-function text(value: unknown): CatalogText | undefined {
+export function text(value: unknown): CatalogText | undefined {
   if (typeof value === 'string') {
     return value;
   }
@@ -405,7 +405,7 @@ function text(value: unknown): CatalogText | undefined {
     : undefined;
 }
 
-function texts(value: unknown): CatalogText[] {
+export function texts(value: unknown): CatalogText[] {
   return array(value)
     .map(text)
     .filter((item) => item !== undefined);
@@ -415,10 +415,10 @@ function array(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
-function strings(value: unknown): string[] {
+export function strings(value: unknown): string[] {
   return array(value).filter((item) => typeof item === 'string');
 }
 
-function object(value: unknown): Readonly<Record<string, unknown>> {
+export function object(value: unknown): Readonly<Record<string, unknown>> {
   return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }

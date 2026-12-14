@@ -140,4 +140,32 @@ describe('SpaceService', () => {
 
     await expect(service.hasSpaces(garden.id)).resolves.toBe(true);
   });
+
+  it('places a space on the plan and maps each refusal', async () => {
+    const garden = await gardens.createGarden({ name: 'Home' });
+    const north = await service.createSpace(garden.id, { name: 'North bed' });
+    const west = await service.createSpace(garden.id, { name: 'West bed' });
+    if (!north.ok || !west.ok) {
+      throw new Error('Spaces not created.');
+    }
+    const place = (x: number, width = 2) =>
+      service.placeSpace(garden.id, west.value.id, { x, y: 0, width, length: 1 });
+
+    await expect(place(0)).resolves.toEqual({ ok: false, failure: 'garden-without-size' });
+    await gardens.setSize(garden.id, { width: 12, length: 8 });
+    await service.placeSpace(garden.id, north.value.id, { x: 0, y: 0, width: 2, length: 1 });
+
+    await expect(place(0, 0)).resolves.toEqual({ ok: false, failure: 'rectangle-invalid' });
+    await expect(place(10.01)).resolves.toEqual({ ok: false, failure: 'outside-garden' });
+    await expect(place(1.99)).resolves.toEqual({ ok: false, failure: 'overlap' });
+    await expect(place(2)).resolves.toEqual({
+      ok: true,
+      value: { ...west.value, rectangle: { x: 2, y: 0, width: 2, length: 1 } },
+    });
+    await expect(service.removeFromPlan(garden.id, west.value.id)).resolves.toEqual({ ok: true });
+    await expect(service.removeFromPlan(garden.id, 'missing' as HortinisUuid)).resolves.toEqual({
+      ok: false,
+      failure: 'space-unavailable',
+    });
+  });
 });

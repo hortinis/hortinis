@@ -1,6 +1,7 @@
 import { Inject, Injectable, InjectionToken } from '@angular/core';
 import Dexie, { type Table } from 'dexie';
 import type { ActivityRecord } from './features/activity-record';
+import type { CropProjectRecord } from './features/crop-project-record';
 import type { ForecastRecord, PrecautionRecord } from './features/forecast-record';
 import type { GardenRecord } from './features/garden-record';
 import type { PlantingRecord } from './features/planting-record';
@@ -32,6 +33,7 @@ export class HortinisDatabase extends Dexie {
   readonly dismissal!: Table<DismissalRecord, string>;
   readonly forecast!: Table<ForecastRecord, string>;
   readonly precaution!: Table<PrecautionRecord, string>;
+  readonly cropProject!: Table<CropProjectRecord, string>;
   readonly walkPreference!: Table<WalkPreferenceRecord, string>;
   readonly appPreference!: Table<AppPreferenceRecord, AppPreferenceRecord['id']>;
   readonly catalogImages!: Table<CatalogImage, [string, string]>;
@@ -54,6 +56,7 @@ export class HortinisDatabase extends Dexie {
       dismissal: 'id, gardenId, plantingId',
       forecast: 'gardenId',
       precaution: 'id, gardenId, plantingId, taskId',
+      cropProject: 'id, gardenId, spaceId, plantingId',
       walkPreference: 'gardenId',
       appPreference: 'id',
       catalogRecords: '[snapshotId+id], snapshotId, [snapshotId+kind], [snapshotId+subjectId]',

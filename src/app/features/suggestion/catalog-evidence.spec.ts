@@ -262,4 +262,110 @@ describe('CatalogEvidenceService', () => {
       expect(evidence.value()).toBe(shown);
     });
   });
+
+  describe('with the garden plan fixture', () => {
+    beforeEach(async () => {
+      await install(previewFixture({ gardenPlan: true }));
+    });
+
+    it('lists the windows of the variety, crop and broader crop as written', async () => {
+      const windows = await service.readWindows({
+        crop: catalog('plan_crop'),
+        variety: catalog('plan_cultivar'),
+      });
+
+      expect(windows.status).toBe('windows');
+      const items = windows.status === 'windows' ? windows.items : [];
+      expect(items.map(({ ruleId, scope }) => [ruleId, scope])).toEqual([
+        ['plan_rule_cultivar', 'variety'],
+        ['plan_rule_under_cover', 'crop'],
+        ['plan_rule_new', 'crop'],
+        ['plan_rule_outdoors', 'crop'],
+        ['plan_rule_season', 'crop'],
+        ['plan_rule_family', 'broader-crop'],
+      ]);
+      expect(items[1]).toEqual({
+        ruleId: 'plan_rule_under_cover',
+        action: 'sow_indoors_or_undercover',
+        timing: { kind: 'dates', start: { month: 3, day: 15 }, end: { month: 4, day: 16 } },
+        regions: [{ en: 'France (Bordeaux)', fr: 'France (Bordeaux)' }],
+        growingSystem: 'indoor_or_undercover',
+        qualifications: [],
+        scope: 'crop',
+        subjectId: 'plan_crop',
+        subjectNames: { en: 'Plan crop', fr: 'Culture prévue' },
+        source: {
+          label: 'GROW Edible Plant Database',
+          url: 'https://grow.example/',
+          locator: 'PlantingCalendar.xlsx!LUS!F68:G68',
+        },
+        reviewStatus: 'accepted',
+        release: '1.0.0',
+      });
+      expect(items[3]?.qualifications).toEqual([
+        { en: '2017 is a carrier year.', fr: '2017 est une année de référence.' },
+      ]);
+      expect(items[4]).toMatchObject({
+        action: 'transplant',
+        regions: [{ en: 'Saint-Étienne, Loire, France', fr: 'Saint-Étienne, Loire, France' }],
+        timing: {
+          kind: 'conditions',
+          season: 'early-summer',
+          limitations: { en: 'No latest date.', fr: 'Aucune date limite.' },
+          conditions: [
+            {
+              kind: 'observation',
+              guidance: {
+                en: 'Wait until frost risk has passed.',
+                fr: 'Attendez la fin des gelées.',
+              },
+              transplantOnly: false,
+            },
+            {
+              kind: 'observation',
+              guidance: { en: 'Harden off plants.', fr: 'Endurcissez les plants.' },
+              transplantOnly: true,
+            },
+            { kind: 'air-temperature', reliablyAbove: 12 },
+            { kind: 'soil-temperature', atLeast: 10 },
+          ],
+        },
+      });
+      expect(items[5]?.timing).toEqual({
+        kind: 'dates',
+        start: { month: 10, day: 15 },
+        end: { month: 3, day: 30 },
+      });
+    });
+
+    it('labels a crop without windows, an own crop and a missing subject', async () => {
+      await expect(service.readWindows({ crop: catalog('plant') })).resolves.toEqual({
+        status: 'no-windows',
+        release: '1.0.0',
+      });
+      await expect(service.readWindows({ crop: catalog('missing') })).resolves.toEqual({
+        status: 'no-windows',
+        release: '1.0.0',
+      });
+      await expect(service.readWindows({ crop: { source: 'own', name: 'Bean' } })).resolves.toEqual(
+        { status: 'own-crop' },
+      );
+    });
+
+    it('reads the windows live and follows a catalog change', async () => {
+      const crop = signal<EvidencePlanting | undefined>({ crop: catalog('plan_crop') });
+      const windows = TestBed.runInInjectionContext(() => service.windows(crop));
+      await settled(() => windows.value()?.status === 'windows');
+
+      await install(previewFixture({ version: '2.0.0' }));
+      await settled(() => windows.value()?.status === 'no-windows');
+      expect(windows.value()).toEqual({ status: 'no-windows', release: '2.0.0' });
+    });
+  });
+
+  it('reports no catalog windows before a catalog is installed', async () => {
+    await expect(service.readWindows({ crop: catalog('plan_crop') })).resolves.toEqual({
+      status: 'no-catalog',
+    });
+  });
 });

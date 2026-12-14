@@ -1,77 +1,51 @@
 import { inject, Service } from '@angular/core';
 import { HortinisDatabase } from '../hortinis-database';
-import { type PlantingRecord, type PlantNameRecord } from './planting-record';
+import { reopened, toCropProject } from './crop-project-persistence';
+import { type PlantingRecord, toPlanting, toPlantingRecord } from './planting-record';
 import { GardenUnavailable, SpaceUnavailable } from './space-persistence';
 import { removePlantingSuggestions } from './suggestion-links';
+import { type CropProject } from '../../features/crop-project';
+import { projectWait } from '../../features/plan/crop-project.rule';
 import {
   type GardenPlanting,
   type Planting,
   type PlantingInput,
   type PlantingUsage,
-  type PlantName,
 } from '../../features/planting';
 import { type LocalDate } from '../../utils/local-date.rule';
-import { type HortinisUuid } from '../../utils/uuid-v7';
+import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 
 /** The planting is missing or belongs to another garden. */
 export class PlantingUnavailable extends Error {}
 
-export function toPlantName(record: PlantNameRecord): PlantName {
-  return record.source === 'own'
-    ? { source: 'own', name: record.name }
-    : {
-        source: 'catalog',
-        subjectId: record.subjectId,
-        release: record.release,
-        names: { ...record.names },
-      };
-}
+/** A cleared day before the planting's sowing or planting day. */
+export class ClearedBeforeStart extends Error {}
 
-export function toPlanting(record: PlantingRecord): Planting {
-  const planting: Planting = {
-    id: record.id,
-    gardenId: record.gardenId,
-    spaceId: record.spaceId,
-    crop: toPlantName(record.crop),
-    start: record.start,
-    date: record.date as LocalDate,
-  };
-  if (record.variety) {
-    planting.variety = toPlantName(record.variety);
-  }
-  return planting;
-}
-
-function toRecord(id: HortinisUuid, gardenId: HortinisUuid, input: PlantingInput): PlantingRecord {
-  const record: PlantingRecord = {
-    id,
-    gardenId,
-    spaceId: input.spaceId,
-    crop: toPlantName(input.crop),
-    start: input.start,
-    date: input.date,
-  };
-  if (input.variety) {
-    record.variety = toPlantName(input.variety);
-  }
-  return record;
-}
+/** A planting's sowing or planting day after the day it was cleared. */
+export class DateAfterCleared extends Error {}
 
 @Service()
 export class PlantingPersistence {
   private readonly database = inject(HortinisDatabase);
 
-  /** A space's plantings in creation order, which UUIDv7 IDs give. */
+  /** A space's plantings not cleared, in creation order, which UUIDv7 IDs give. */
   async listBySpace(spaceId: HortinisUuid): Promise<Planting[]> {
     const records = await this.database.planting.where('spaceId').equals(spaceId).sortBy('id');
-    return records.map(toPlanting);
+    return records.filter(({ clearedOn }) => !clearedOn).map(toPlanting);
   }
 
-  /** A garden's plantings with their space names, by space then planting creation order. */
+  /**
+   * A garden's plantings not cleared, with their space names, by space then planting
+   * creation order.
+   */
   async listByGarden(gardenId: HortinisUuid): Promise<GardenPlanting[]> {
     const [spaces, plantings] = await Promise.all([
       this.database.space.where('gardenId').equals(gardenId).sortBy('id'),
-      this.database.planting.where('gardenId').equals(gardenId).sortBy('id'),
+      this.database.planting
+        .where('gardenId')
+        .equals(gardenId)
+        .filter(({ clearedOn }) => !clearedOn)
+        .sortBy('id'),
     ]);
     return spaces.flatMap((space) =>
       plantings
@@ -102,35 +76,106 @@ export class PlantingPersistence {
       }
       await this.requireGarden(gardenId);
       await this.requireSpace(gardenId, input.spaceId);
-      const record = toRecord(id, gardenId, input);
+      const record = toPlantingRecord(id, gardenId, input);
       await planting.add(record);
       return toPlanting(record);
     });
   }
 
-  /** Changes a planting. A new space may be any space of its garden; its work follows it. */
+  /**
+   * Changes a planting. A new space may be any space of its garden; its work follows it. A
+   * cleared planting keeps its cleared day, which its new start may not come after.
+   */
   async change(id: HortinisUuid, input: PlantingInput): Promise<Planting> {
-    const { garden, space, planting } = this.database;
-    return this.database.transaction('rw', garden, space, planting, async () => {
+    const { garden, space, planting, cropProject } = this.database;
+    return this.database.transaction('rw', garden, space, planting, cropProject, async () => {
       const existing = await planting.get(id);
       if (!existing) {
         throw new PlantingUnavailable('Planting unavailable.');
       }
       await this.requireGarden(existing.gardenId);
       await this.requireSpace(existing.gardenId, input.spaceId);
-      const record = toRecord(id, existing.gardenId, input);
+      const record = toPlantingRecord(id, existing.gardenId, input);
+      if (existing.clearedOn) {
+        if (input.date > existing.clearedOn) {
+          throw new DateAfterCleared('Date after cleared.');
+        }
+        record.clearedOn = existing.clearedOn;
+      }
+      if (existing.clearedEntryId) {
+        record.clearedEntryId = existing.clearedEntryId;
+      }
       await planting.put(record);
+      // The crop project that recorded the planting follows its day and space; a point in the
+      // old space no longer applies.
+      for (const project of await cropProject.where('plantingId').equals(id).toArray()) {
+        const followed = { ...project, recordedOn: record.date, spaceId: record.spaceId };
+        if (project.spaceId !== record.spaceId) {
+          delete followed.point;
+        }
+        await cropProject.put(followed);
+      }
       return toPlanting(record);
     });
   }
 
   /**
+   * Clears a planting on `day`, or changes its cleared day; `undefined` un-clears it. Returns
+   * the crop projects that stopped waiting with this write.
+   */
+  async setCleared(id: HortinisUuid, day: LocalDate | undefined): Promise<CropProject[]> {
+    const { garden, planting, cropProject } = this.database;
+    return this.database.transaction('rw', garden, planting, cropProject, async () => {
+      const existing = await planting.get(id);
+      if (!existing) {
+        throw new PlantingUnavailable('Planting unavailable.');
+      }
+      await this.requireGarden(existing.gardenId);
+      if (day !== undefined && day < existing.date) {
+        throw new ClearedBeforeStart('Cleared before start.');
+      }
+      const record: PlantingRecord = { ...existing };
+      delete record.clearedOn;
+      delete record.clearedEntryId;
+      if (day !== undefined) {
+        record.clearedOn = day;
+        // Orders the Cleared entry among the day's work from when it was first cleared.
+        record.clearedEntryId = existing.clearedEntryId ?? generateUuidV7();
+      }
+      const projects = (
+        await cropProject.where('gardenId').equals(existing.gardenId).sortBy('id')
+      ).map(toCropProject);
+      const before = (await planting.where('gardenId').equals(existing.gardenId).toArray()).map(
+        toPlanting,
+      );
+      const after = before.map((other) => (other.id === id ? toPlanting(record) : other));
+      await planting.put(record);
+      return projects.filter(
+        (project) =>
+          project.waitFor?.includes(id) &&
+          projectWait(project, before).kind === 'waiting' &&
+          projectWait(project, after).kind === 'ready',
+      );
+    });
+  }
+
+  /**
    * Removes a planting with its history entries, tasks, suggestions, dismissals and
-   * precautions.
+   * precautions. The crop project that recorded it is open again.
    */
   async remove(id: HortinisUuid): Promise<void> {
-    const { garden, planting, task, activity, suggestion, dismissal, precaution } = this.database;
-    const tables = [garden, planting, task, activity, suggestion, dismissal, precaution];
+    const { garden, planting, task, activity, suggestion, dismissal, precaution, cropProject } =
+      this.database;
+    const tables = [
+      garden,
+      planting,
+      task,
+      activity,
+      suggestion,
+      dismissal,
+      precaution,
+      cropProject,
+    ];
     await this.database.transaction('rw', tables, async () => {
       const existing = await planting.get(id);
       if (!existing) {
@@ -141,6 +186,9 @@ export class PlantingPersistence {
       await task.where('plantingId').equals(id).delete();
       await precaution.where('plantingId').equals(id).delete();
       await removePlantingSuggestions(this.database, id);
+      for (const project of await cropProject.where('plantingId').equals(id).toArray()) {
+        await cropProject.put(reopened(project));
+      }
       await planting.delete(id);
     });
   }

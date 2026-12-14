@@ -33,6 +33,8 @@ export interface FixtureOptions {
    * `gardenForecastRecords`.
    */
   gardenForecast?: boolean;
+  /** Adds the sowing and planting windows of the crop project form: see `gardenPlanRecords`. */
+  gardenPlan?: boolean;
 }
 
 /**
@@ -210,6 +212,213 @@ function gardenForecastRecords() {
       },
     ],
     source: [{ id: 'forecast_source', name: 'Review evidence: https://www.frost.example/crops' }],
+  };
+}
+
+/**
+ * Cultivation rules for crop projects. Plan crop, a growing type of Plan family, has a window
+ * to sow under cover and one to sow or plant outdoors for Bordeaux, a harvest window, a window
+ * relative to the last frost, a conditional season for Saint-Étienne, a rejected window and a
+ * window that a later one supersedes. Plan cultivar has its own window; Plan family has one
+ * calendar window and one conditional season, which is not shown for a broader crop.
+ */
+function gardenPlanRecords() {
+  const common = { status: 'active', evidenceReferenceIds: ['plan_evidence'] };
+  const name = (subject: string, languageTag: string, value: string) => ({
+    evidenceReferenceIds: ['plan_evidence'],
+    id: `name_${subject}_${languageTag}`,
+    subject: { type: 'plant-concept', id: subject },
+    languageTag,
+    value,
+    kind: 'common',
+    preferred: true,
+  });
+  const window = (start: [number, number], end: [number, number]) => ({
+    type: 'calendar-date-window',
+    start: { day: start[0], month: start[1] },
+    end: { day: end[0], month: end[1] },
+  });
+  const rule = (
+    id: string,
+    subject: string,
+    action: string,
+    timing: object,
+    extra: object = {},
+    type = 'plant-concept',
+  ) => ({
+    ...common,
+    id,
+    subject: { type, id: subject },
+    contextId: 'plan_outdoor',
+    action,
+    reviewId: 'content_review',
+    timing,
+    ...extra,
+  });
+  const season = {
+    type: 'conditional-season',
+    season: 'early-summer',
+    evaluation: 'local-observation-required',
+    applicability: 'exact-subject-only',
+    confidence: 'moderate',
+    limitations: { en: 'No latest date.', fr: 'Aucune date limite.' },
+    allOf: [
+      {
+        type: 'frost-risk-passed',
+        key: 'frost',
+        guidance: { en: 'Wait until frost risk has passed.', fr: 'Attendez la fin des gelées.' },
+      },
+      {
+        type: 'qualitative',
+        key: 'hardening',
+        appliesTo: 'transplant',
+        guidance: { en: 'Harden off plants.', fr: 'Endurcissez les plants.' },
+      },
+      {
+        type: 'air-temperature-threshold',
+        operator: 'reliably-above',
+        temperature: { unit: 'Cel', value: 12 },
+      },
+      {
+        type: 'soil-temperature-threshold',
+        operator: 'at-least',
+        temperature: { unit: 'Cel', value: 10 },
+      },
+    ],
+  };
+  return {
+    'plant-concept': [
+      { ...common, id: 'plan_family', kind: 'generic' },
+      { ...common, id: 'plan_crop', kind: 'growing-type', parentPlantConceptId: 'plan_family' },
+    ],
+    cultivar: [
+      {
+        ...common,
+        id: 'plan_cultivar',
+        plantConceptId: 'plan_crop',
+        denomination: 'Plan cultivar',
+      },
+    ],
+    'localized-name': [
+      name('plan_family', 'en', 'Plan family'),
+      name('plan_crop', 'en', 'Plan crop'),
+      name('plan_crop', 'fr', 'Culture prévue'),
+    ],
+    'cultivation-rule': [
+      rule('plan_rule_outdoors', 'plan_crop', 'establish_outdoors', window([15, 4], [16, 6])),
+      rule(
+        'plan_rule_under_cover',
+        'plan_crop',
+        'sow_indoors_or_undercover',
+        window([15, 3], [16, 4]),
+        {
+          contextId: 'plan_under_cover',
+        },
+      ),
+      rule('plan_rule_harvest', 'plan_crop', 'harvest', window([1, 7], [30, 9])),
+      rule('plan_rule_relative', 'plan_crop', 'transplant', {
+        type: 'relative-day-window',
+        anchor: 'last_spring_frost',
+        startOffsetDays: 7,
+        endOffsetDays: 28,
+      }),
+      rule('plan_rule_season', 'plan_crop', 'transplant', season, { contextId: 'plan_local' }),
+      rule('plan_rule_rejected', 'plan_crop', 'direct_sow', window([1, 5], [31, 5]), {
+        reviewId: 'plan_rejected_review',
+      }),
+      rule('plan_rule_old', 'plan_crop', 'direct_sow', window([1, 4], [30, 4])),
+      rule('plan_rule_new', 'plan_crop', 'direct_sow', window([10, 4], [10, 5]), {
+        supersedesRuleIds: ['plan_rule_old'],
+      }),
+      rule(
+        'plan_rule_cultivar',
+        'plan_cultivar',
+        'establish_outdoors',
+        window([1, 5], [31, 5]),
+        {},
+        'cultivar',
+      ),
+      rule(
+        'plan_rule_family',
+        'plan_family',
+        'sow_indoors_or_undercover',
+        window([15, 10], [30, 3]),
+      ),
+      rule('plan_rule_family_season', 'plan_family', 'direct_sow', season, {
+        contextId: 'plan_local',
+      }),
+    ],
+    'cultivation-context': [
+      {
+        id: 'plan_outdoor',
+        geographicScope: { type: 'specified', geographicContextIds: ['plan_bordeaux'] },
+        growingSystem: 'outdoor',
+        propagation: 'unknown',
+        observation: {
+          qualifications: [
+            { en: '2017 is a carrier year.', fr: '2017 est une année de référence.' },
+          ],
+        },
+      },
+      {
+        id: 'plan_under_cover',
+        geographicScope: { type: 'specified', geographicContextIds: ['plan_bordeaux'] },
+        growingSystem: 'indoor_or_undercover',
+        propagation: 'unknown',
+      },
+      {
+        id: 'plan_local',
+        geographicScope: { type: 'specified', geographicContextIds: ['plan_saint_etienne'] },
+        growingSystem: 'outdoor',
+        propagation: 'transplant',
+      },
+    ],
+    'geographic-context': [
+      {
+        ...common,
+        id: 'plan_bordeaux',
+        kind: 'catalog-scope',
+        name: { en: 'France (Bordeaux)', fr: 'France (Bordeaux)' },
+      },
+      {
+        ...common,
+        id: 'plan_saint_etienne',
+        kind: 'source-location',
+        name: { en: 'Saint-Étienne, Loire, France', fr: 'Saint-Étienne, Loire, France' },
+      },
+    ],
+    'evidence-reference': [
+      {
+        id: 'plan_evidence',
+        locator: 'PlantingCalendar.xlsx!LUS!F68:G68',
+        sourceRecordKey: {
+          source: {
+            sourceId: 'plan_source',
+            sourceManifestId: 'source_manifest',
+            sourceReleaseId: 'release',
+          },
+          recordId: 'plan_evidence',
+        },
+        rights: {
+          licenceId: 'licence',
+          decision: 'pending-review',
+          reason: 'Synthetic fixture',
+          reviewId: 'rights_review',
+        },
+      },
+    ],
+    source: [
+      { id: 'plan_source', name: 'GROW Edible Plant Database', homepage: 'https://grow.example/' },
+    ],
+    review: [
+      {
+        id: 'plan_rejected_review',
+        purpose: 'content',
+        status: 'rejected',
+        reviewedAt: '2026-11-17T00:00:00Z',
+        reviewerId: 'fixture_reviewer',
+      },
+    ],
   };
 }
 
@@ -511,6 +720,12 @@ export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer
   if (options.gardenForecast) {
     for (const [kind, records] of Object.entries(gardenForecastRecords())) {
       chunks[kind as keyof typeof chunks].push(...(records as never[]));
+    }
+  }
+  if (options.gardenPlan) {
+    const byKind = chunks as Record<string, unknown[]>;
+    for (const [kind, records] of Object.entries(gardenPlanRecords())) {
+      (byKind[kind] ??= []).push(...records);
     }
   }
   const files = new Map<string, Buffer>();

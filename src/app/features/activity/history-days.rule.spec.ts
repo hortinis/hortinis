@@ -31,4 +31,18 @@ describe('history days', () => {
   it('returns no days for no entries', () => {
     expect(historyDays([])).toEqual([]);
   });
+
+  it('orders a planting’s Cleared entry by when it was cleared', () => {
+    const sown = { id: '01', date: '2026-06-16' as LocalDate };
+    const before = { id: '02', date: '2026-06-16' as LocalDate };
+    const cleared = { id: '03', date: '2026-06-16' as LocalDate };
+    const after = { id: '04', date: '2026-06-16' as LocalDate };
+
+    expect(historyDays([sown, after, cleared, before])[0]?.entries).toEqual([
+      after,
+      cleared,
+      before,
+      sown,
+    ]);
+  });
 });
