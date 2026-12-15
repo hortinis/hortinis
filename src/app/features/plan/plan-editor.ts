@@ -11,7 +11,7 @@ import {
 import { AppLanguage } from '../../localization/app-language';
 import { type GardenSize } from '../garden';
 import { type Rectangle } from '../space';
-import { type PlanSpace } from './garden-plan';
+import { planMaxHeight, type PlanSpace } from './garden-plan';
 import { sizeText } from './metres.rule';
 import {
   gridStep,
@@ -26,23 +26,24 @@ import { planWidth } from './plan-width';
 const ruler = 18;
 const pad = 2;
 /** Room right of and under the garden for the size badge and the phone's corner handle. */
-const room = { corner: { right: 30, below: 52 }, eight: { right: 8, below: 30 } };
+const room = { corner: { right: 30, below: 52 }, eight: { below: 30 } };
 /** The phone's corner handle: its radius and how far it sits from the corner. */
 const handleRadius = 24;
 const handleOffset = { x: 30, y: 24 };
 /** The arrow keys move or resize 0.1 m; Shift + arrows 1 m. */
 const step = 0.1;
 /**
- * The tallest the garden is drawn, in px, so a long, narrow garden keeps the fields and Save
- * within reach.
+ * The tallest the phone editor draws the garden, in px, so a long, narrow garden keeps the
+ * fields and Save within reach.
  */
-const maxHeight = 360;
+const phoneMaxHeight = 360;
 
 const eightHandles: readonly Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
-type Drag =
-  | { kind: 'move' | 'resize'; handle: Handle; from: { x: number; y: number }; start: Rectangle }
-  | { kind: 'draw'; from: { x: number; y: number } };
+/** A drag in progress, with the pointer that started it; other pointers are ignored. */
+type Drag = { pointerId: number; from: { x: number; y: number } } & (
+  { kind: 'move' | 'resize'; handle: Handle; start: Rectangle } | { kind: 'draw' }
+);
 
 /**
  * Moves and resizes one space on the plan: drag the shape to move it, drag a handle to resize
@@ -88,12 +89,28 @@ export class PlanEditor {
   protected readonly width = planWidth(() => this.container());
   private drag: Drag | null = null;
 
-  protected readonly scale = computed(() =>
-    Math.min(
-      (this.width() - ruler - 2 * pad - room[this.handles()].right) / this.size().width,
-      maxHeight / this.size().length,
-    ),
-  );
+  /**
+   * Metres to px. On desktop it matches the read-only plan, so opening Edit plan keeps the
+   * garden's size and place; the rulers sit in the space around it. The phone leaves room for
+   * the rulers and the corner handle, and keeps the fields within reach.
+   */
+  protected readonly scale = computed(() => {
+    const { width, length } = this.size();
+    return this.handles() === 'eight'
+      ? Math.min((this.width() - 2 * pad) / width, planMaxHeight / length)
+      : Math.min(
+          (this.width() - ruler - 2 * pad - room.corner.right) / width,
+          phoneMaxHeight / length,
+        );
+  });
+  /** Where the garden's top-left corner is drawn, in px; centred on desktop like the plan. */
+  private readonly origin = computed(() => ({
+    x:
+      this.handles() === 'eight'
+        ? pad + Math.max(0, (this.width() - 2 * pad - this.size().width * this.scale()) / 2)
+        : ruler + pad,
+    y: ruler + pad,
+  }));
   protected readonly height = computed(() =>
     Math.round(ruler + this.size().length * this.scale() + 2 * pad + room[this.handles()].below),
   );
@@ -168,11 +185,16 @@ export class PlanEditor {
   });
 
   protected left(metres: number): number {
-    return ruler + pad + metres * this.scale();
+    return this.origin().x + metres * this.scale();
   }
 
   protected top(metres: number): number {
-    return ruler + pad + metres * this.scale();
+    return this.origin().y + metres * this.scale();
+  }
+
+  /** Where the left ruler's labels go, just left of the garden. */
+  protected rulerX(): number {
+    return this.origin().x - 10;
   }
 
   private toBox(rectangle: Rectangle) {
@@ -206,8 +228,8 @@ export class PlanEditor {
     const bounds = svg?.getBoundingClientRect();
     const ratio = bounds?.width ? this.width() / bounds.width : 1;
     return {
-      x: ((event.clientX - (bounds?.left ?? 0)) * ratio - ruler - pad) / this.scale(),
-      y: ((event.clientY - (bounds?.top ?? 0)) * ratio - ruler - pad) / this.scale(),
+      x: ((event.clientX - (bounds?.left ?? 0)) * ratio - this.origin().x) / this.scale(),
+      y: ((event.clientY - (bounds?.top ?? 0)) * ratio - this.origin().y) / this.scale(),
     };
   }
 
@@ -228,7 +250,13 @@ export class PlanEditor {
       return;
     }
     this.capture(event);
-    this.drag = { kind: 'move', handle: 'se', from: this.point(event), start: draft };
+    this.drag = {
+      kind: 'move',
+      handle: 'se',
+      pointerId: event.pointerId,
+      from: this.point(event),
+      start: draft,
+    };
   }
 
   protected startResize(event: PointerEvent, handle: Handle): void {
@@ -238,7 +266,13 @@ export class PlanEditor {
     }
     event.stopPropagation();
     this.capture(event);
-    this.drag = { kind: 'resize', handle, from: this.point(event), start: draft };
+    this.drag = {
+      kind: 'resize',
+      handle,
+      pointerId: event.pointerId,
+      from: this.point(event),
+      start: draft,
+    };
   }
 
   protected startDraw(event: PointerEvent): void {
@@ -246,12 +280,12 @@ export class PlanEditor {
       return;
     }
     this.capture(event);
-    this.drag = { kind: 'draw', from: this.point(event) };
+    this.drag = { kind: 'draw', pointerId: event.pointerId, from: this.point(event) };
   }
 
   protected pointerMove(event: PointerEvent): void {
     const drag = this.drag;
-    if (!drag) {
+    if (!drag || event.pointerId !== drag.pointerId) {
       return;
     }
     const at = this.point(event);
@@ -264,14 +298,18 @@ export class PlanEditor {
     this.draft.set(
       drag.kind === 'move'
         ? moveRectangle(drag.start, dx, dy, this.size(), true)
-        : resizeRectangle(drag.start, drag.handle, dx, dy, true),
+        : resizeRectangle(drag.start, drag.handle, dx, dy, this.size(), true),
     );
   }
 
-  protected pointerUp(): void {
+  /** The end of a drag: lifting or cancelling another pointer does not end it. */
+  protected pointerUp(event: PointerEvent): void {
     const drag = this.drag;
+    if (!drag || event.pointerId !== drag.pointerId) {
+      return;
+    }
     this.drag = null;
-    if (drag?.kind === 'draw' && this.draft()) {
+    if (drag.kind === 'draw' && this.draft()) {
       this.drawn.emit();
     }
   }
@@ -295,7 +333,14 @@ export class PlanEditor {
     const amount = event.shiftKey ? 1 : step;
     this.draft.set(
       event.altKey
-        ? resizeRectangle(draft, 'se', direction.x * amount, direction.y * amount, false)
+        ? resizeRectangle(
+            draft,
+            'se',
+            direction.x * amount,
+            direction.y * amount,
+            this.size(),
+            false,
+          )
         : moveRectangle(draft, direction.x * amount, direction.y * amount, this.size(), false),
     );
   }
@@ -309,7 +354,9 @@ export class PlanEditor {
     }
     event.preventDefault();
     const amount = event.shiftKey ? 1 : step;
-    this.draft.set(resizeRectangle(draft, 'se', direction.x * amount, direction.y * amount, false));
+    this.draft.set(
+      resizeRectangle(draft, 'se', direction.x * amount, direction.y * amount, this.size(), false),
+    );
   }
 
   private direction(key: string): { x: number; y: number } | undefined {

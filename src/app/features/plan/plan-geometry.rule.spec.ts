@@ -189,7 +189,10 @@ describe('editing a rectangle', () => {
   it('moves by exactly the key step, and snaps a pointer move', () => {
     expect(moveRectangle(start, 0.1, 0, garden, false)).toEqual({ ...start, x: 1.35 });
     expect(moveRectangle(start, 1, -1, garden, false)).toEqual({ ...start, x: 2.25, y: 1 });
-    expect(moveRectangle(start, 0.1, 0, garden, true)).toEqual({ ...start, x: 1.4 });
+    expect(moveRectangle(start, 0.1, 0, garden, true)).toEqual({ ...start, x: 1.35 });
+    // A pointer snaps the movement, not the position: a tiny move leaves it where it was.
+    expect(moveRectangle(start, 0.02, -0.03, garden, true)).toEqual(start);
+    expect(moveRectangle(start, 0.97, 0.04, garden, true)).toEqual({ ...start, x: 2.25 });
   });
 
   it('keeps a moved rectangle inside the garden', () => {
@@ -199,21 +202,38 @@ describe('editing a rectangle', () => {
     expect(moveRectangle({ ...start, width: 14 }, 3, 0, garden, true).x).toBe(0);
   });
 
-  it('resizes the edges a handle names, never below 0.1 m', () => {
-    expect(resizeRectangle(start, 'se', 0.1, 0.1, false)).toEqual({
+  it('resizes the edges a handle names, inside the garden and never below 0.1 m', () => {
+    expect(resizeRectangle(start, 'se', 0.1, 0.1, garden, false)).toEqual({
       ...start,
       width: 2.1,
       length: 1.1,
     });
-    expect(resizeRectangle(start, 'nw', -1, -0.5, true)).toEqual({
-      x: 0.3,
+    expect(resizeRectangle(start, 'nw', -1, -0.5, garden, true)).toEqual({
+      x: 0.25,
       y: 1.5,
-      width: 2.95,
+      width: 3,
       length: 1.5,
     });
-    expect(resizeRectangle(start, 'e', -5, 0, true)).toEqual({ ...start, width: 0.1 });
-    expect(resizeRectangle(start, 'n', 0, 5, true)).toEqual({ ...start, y: 2.9, length: 0.1 });
-    expect(resizeRectangle(start, 'w', -5, 0, true)).toEqual({ ...start, x: 0, width: 3.25 });
+    // A tiny pointer move keeps an off-grid edge where it was.
+    expect(resizeRectangle(start, 'e', 0.03, 0, garden, true)).toEqual(start);
+    expect(resizeRectangle(start, 'e', -5, 0, garden, true)).toEqual({ ...start, width: 0.1 });
+    expect(resizeRectangle(start, 'n', 0, 5, garden, true)).toEqual({
+      ...start,
+      y: 2.9,
+      length: 0.1,
+    });
+    expect(resizeRectangle(start, 'w', -5, 0, garden, true)).toEqual({
+      ...start,
+      x: 0,
+      width: 3.25,
+    });
+    // The right and bottom edges stop at the garden's edges, as a move does.
+    expect(resizeRectangle(start, 'se', 20, 20, garden, true)).toEqual({
+      ...start,
+      width: 10.75,
+      length: 6,
+    });
+    expect(resizeRectangle(start, 'e', 2, 0, garden, false)).toEqual({ ...start, width: 4 });
   });
 
   it('draws between two points in any direction, snapped and inside the garden', () => {
@@ -238,6 +258,19 @@ describe('editing a rectangle', () => {
     expect(rectangleBetween({ x: 2, y: 2 }, { x: 2.01, y: 2 }, garden)).toEqual({
       x: 2,
       y: 2,
+      width: 0.1,
+      length: 0.1,
+    });
+    // A draw from the right or bottom edge, or past it, stays inside.
+    expect(rectangleBetween({ x: 12, y: 8 }, { x: 12.5, y: 9 }, garden)).toEqual({
+      x: 11.9,
+      y: 7.9,
+      width: 0.1,
+      length: 0.1,
+    });
+    expect(rectangleBetween({ x: 6, y: 1 }, { x: 6, y: 1 }, { width: 6, length: 4 })).toEqual({
+      x: 5.9,
+      y: 1,
       width: 0.1,
       length: 0.1,
     });

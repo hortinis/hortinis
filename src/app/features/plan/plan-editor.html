@@ -10,8 +10,8 @@
     [attr.height]="height()"
     (pointerdown)="startDraw($event)"
     (pointermove)="pointerMove($event)"
-    (pointerup)="pointerUp()"
-    (pointercancel)="pointerUp()">
+    (pointerup)="pointerUp($event)"
+    (pointercancel)="pointerUp($event)">
     @let ground_ = ground();
     <rect
       class="ground"
@@ -41,7 +41,7 @@
         </text>
       }
       @for (metres of grid().labelsDown; track metres) {
-        <text class="axis" text-anchor="middle" x="8" [attr.y]="top(metres) + 3">
+        <text class="axis" text-anchor="middle" [attr.x]="rulerX()" [attr.y]="top(metres) + 3">
           {{ language.number(metres) }}
         </text>
       }

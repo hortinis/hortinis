@@ -37,8 +37,11 @@ const pad = 2;
 /** The smallest touch target in px; a smaller space gets an invisible target this size. */
 export const minimumTarget = 48;
 const fontSize = 12;
-/** The tallest the garden is drawn, in px, so a long, narrow garden stays on screen. */
-const maxHeight = 560;
+/**
+ * The tallest the garden is drawn, in px, so a long, narrow garden stays on screen. Desktop
+ * Edit plan draws it the same size.
+ */
+export const planMaxHeight = 560;
 /** A rough average character width, to decide whether a name fits. */
 const characterWidth = fontSize * 0.56;
 
@@ -88,7 +91,7 @@ export class GardenPlan {
   protected readonly width = planWidth(() => this.box());
 
   private readonly scale = computed(() =>
-    Math.min((this.width() - 2 * pad) / this.size().width, maxHeight / this.size().length),
+    Math.min((this.width() - 2 * pad) / this.size().width, planMaxHeight / this.size().length),
   );
   protected readonly height = computed(() =>
     Math.round(this.size().length * this.scale() + 2 * pad),

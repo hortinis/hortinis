@@ -336,11 +336,12 @@ describe('Plan', () => {
       expect(text(row.querySelector('.drawing-chip'))).toBe('Drawing Raspberry row');
 
       const svg = query('hortinis-plan-editor svg')!;
-      const metre = (320 - 18 - 4 - 8) / 12;
+      // Desktop Edit plan draws the 12 m garden 316 px wide from x = 2, under a 20 px ruler.
+      const metre = 316 / 12;
       const at = (type: string, x: number, y: number) =>
         svg.dispatchEvent(
           new PointerEvent(type, {
-            clientX: 20 + x * metre,
+            clientX: 2 + x * metre,
             clientY: 20 + y * metre,
             bubbles: true,
             pointerId: 1,
@@ -455,6 +456,136 @@ describe('Plan', () => {
       expect(query('.selected')).toBeNull();
       expect(all('hortinis-plan-editor g.handle')).toEqual([]);
       expect(all('hortinis-plan-editor .space--error')).toEqual([]);
+    });
+
+    it('applies an in-flight save or removal to its own garden only', async () => {
+      wide.set(true);
+      const other = await TestBed.inject(GardenService).createGarden({ name: 'Allotment' });
+      await TestBed.inject(GardenService).setSize(other.id, { width: 6, length: 4 });
+      const greenhouse = await TestBed.inject(SpaceService).createSpace(other.id, {
+        name: 'Greenhouse',
+      });
+      if (!greenhouse.ok) throw new Error(greenhouse.failure);
+      await TestBed.inject(SpaceService).placeSpace(other.id, greenhouse.value.id, {
+        x: 1,
+        y: 1,
+        width: 2,
+        length: 1,
+      });
+      const service = TestBed.inject(SpaceService);
+      let finish: (failed: boolean) => void = () => undefined;
+      vi.spyOn(service, 'placeSpace').mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = (failed) =>
+              resolve(
+                failed ? { ok: false, failure: 'overlap' } : { ok: true, value: {} as never },
+              );
+          }),
+      );
+      vi.spyOn(service, 'removeFromPlan').mockImplementationOnce(
+        () => new Promise((resolve) => setTimeout(() => resolve({ ok: true }), 50)),
+      );
+      await render();
+      const north = ids.get('North bed')!;
+      const shape = (id: string) => query(`hortinis-plan-editor g[data-space="${id}"]`)!;
+
+      // Save on Home, then switch to Allotment and choose a space there before it ends.
+      button('Edit plan')!.click();
+      await stable();
+      shape(north).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await stable();
+      key(shape(north), 'Enter');
+      await stable();
+      fixture.componentRef.setInput('gardenId', other.id);
+      await stable();
+      button('Edit plan')!.click();
+      await stable();
+      shape(greenhouse.value.id).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await stable();
+      finish(true);
+      await stable();
+
+      expect(text(query('.selected__name'))).toBe('Greenhouse');
+      expect(all('.selected .alert')).toEqual([]);
+      expect(button('Save', query('.selected')!)!.disabled).toBe(false);
+
+      // Remove on Allotment, then go back to Home before it ends: no message names it there.
+      button('Remove from plan')!.click();
+      fixture.componentRef.setInput('gardenId', gardenId);
+      await stable();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      await stable();
+      expect(document.body.querySelector('.mat-mdc-snack-bar-label')).toBeNull();
+      expect(query('.selected')).toBeNull();
+    });
+
+    it('moves no focus when Undo fails or once the gardener has moved on', async () => {
+      wide.set(true);
+      await render();
+      const patio = ids.get('Patio container')!;
+      const shape = () => query(`hortinis-plan-editor g[data-space="${patio}"]`);
+      const done = () => query<HTMLButtonElement>('[data-focus="done"]')!;
+
+      button('Edit plan')!.click();
+      await stable();
+      shape()!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await stable();
+      button('Remove from plan')!.click();
+      await until(() => !shape());
+
+      // Undo fails: the space stays off the plan and focus stays where it was.
+      done().focus();
+      vi.spyOn(TestBed.inject(SpaceService), 'placeSpace').mockResolvedValueOnce({
+        ok: false,
+        failure: 'overlap',
+      });
+      button('Undo', document.body)!.click();
+      await stable();
+      expect(text(document.body.querySelector('.mat-mdc-snack-bar-label'))).toBe('Could not undo.');
+      expect(shape()).toBeNull();
+      expect(document.activeElement).toBe(done());
+
+      // Undo works, but the gardener moves to Done before the space shows: focus stays there.
+      const north = ids.get('North bed')!;
+      const northShape = () => query(`hortinis-plan-editor g[data-space="${north}"]`);
+      northShape()!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await stable();
+      button('Remove from plan')!.click();
+      await until(() => !northShape());
+      await stable();
+      expect(document.activeElement).toBe(query(`[data-draw="${north}"]`));
+      button('Undo', document.body)!.click();
+      done().focus();
+      await until(() => !!northShape());
+      await stable();
+      expect(document.activeElement).toBe(done());
+    });
+
+    it('moves no focus after Undo once the page is gone', async () => {
+      wide.set(true);
+      await render();
+      const patio = ids.get('Patio container')!;
+
+      button('Edit plan')!.click();
+      await stable();
+      query(`hortinis-plan-editor g[data-space="${patio}"]`)!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+      await stable();
+      button('Remove from plan')!.click();
+      await until(() => !query(`hortinis-plan-editor g[data-space="${patio}"]`));
+      const undo = button('Undo', document.body)!;
+      fixture.destroy();
+      undo.click();
+      await stable();
+
+      expect((await database.space.get(patio))?.rectangle).toEqual({
+        x: 0.5,
+        y: 6.6,
+        width: 1.2,
+        length: 0.8,
+      });
     });
   });
 });

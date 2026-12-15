@@ -202,8 +202,8 @@ export function snapMetres(value: number): number {
 }
 
 /**
- * Moved by `dx` and `dy` metres and kept inside the garden when it fits. A pointer move snaps
- * to 0.1 m; a key moves by exactly its step.
+ * Moved by `dx` and `dy` metres and kept inside the garden when it fits. A pointer snaps the
+ * movement to 0.1 m, so an off-grid space keeps its offset; a key moves by exactly its step.
  */
 export function moveRectangle(
   start: Rectangle,
@@ -212,60 +212,73 @@ export function moveRectangle(
   garden: GardenSize,
   snap: boolean,
 ): Rectangle {
-  const place = snap ? snapMetres : roundMetres;
+  const by = snap ? snapMetres : roundMetres;
   const clamp = (value: number, room: number) =>
     roundMetres(Math.max(0, Math.min(value, Math.max(0, room))));
   return roundRectangle({
     ...start,
-    x: clamp(place(start.x + dx), garden.width - start.width),
-    y: clamp(place(start.y + dy), garden.length - start.length),
+    x: clamp(start.x + by(dx), garden.width - start.width),
+    y: clamp(start.y + by(dy), garden.length - start.length),
   });
 }
 
 /**
- * The edges a handle names moved by `dx` and `dy` metres, at least 0.1 m each way; left and
- * top stay at 0 or more. A pointer resize snaps to 0.1 m; a key resizes by exactly its step.
+ * The edges a handle names moved by `dx` and `dy` metres, kept inside the garden and at
+ * least 0.1 m each way. A pointer snaps the movement to 0.1 m; a key resizes by exactly its
+ * step.
  */
 export function resizeRectangle(
   start: Rectangle,
   handle: Handle,
   dx: number,
   dy: number,
+  garden: GardenSize,
   snap: boolean,
 ): Rectangle {
-  const place = snap ? snapMetres : roundMetres;
+  const by = snap ? snapMetres : roundMetres;
   let left = start.x;
   let top = start.y;
   let right = roundMetres(start.x + start.width);
   let bottom = roundMetres(start.y + start.length);
   if (handle.includes('w')) {
-    left = Math.max(0, Math.min(place(left + dx), roundMetres(right - snapStep)));
+    left = Math.max(0, Math.min(roundMetres(left + by(dx)), roundMetres(right - snapStep)));
   }
   if (handle.includes('e')) {
-    right = Math.max(place(right + dx), roundMetres(left + snapStep));
+    right = Math.max(
+      Math.min(roundMetres(right + by(dx)), garden.width),
+      roundMetres(left + snapStep),
+    );
   }
   if (handle.includes('n')) {
-    top = Math.max(0, Math.min(place(top + dy), roundMetres(bottom - snapStep)));
+    top = Math.max(0, Math.min(roundMetres(top + by(dy)), roundMetres(bottom - snapStep)));
   }
   if (handle.includes('s')) {
-    bottom = Math.max(place(bottom + dy), roundMetres(top + snapStep));
+    bottom = Math.max(
+      Math.min(roundMetres(bottom + by(dy)), garden.length),
+      roundMetres(top + snapStep),
+    );
   }
   return roundRectangle({ x: left, y: top, width: right - left, length: bottom - top });
 }
 
-/** The rectangle drawn between two points, snapped, inside the garden and at least 0.1 m. */
+/**
+ * The rectangle drawn between two points, snapped, inside the garden and at least 0.1 m: a
+ * draw that starts at the right or bottom edge grows back from it.
+ */
 export function rectangleBetween(
   from: { x: number; y: number },
   to: { x: number; y: number },
   garden: GardenSize,
 ): Rectangle {
-  const clampX = (value: number) => Math.max(0, Math.min(snapMetres(value), garden.width));
-  const clampY = (value: number) => Math.max(0, Math.min(snapMetres(value), garden.length));
-  const left = Math.min(clampX(from.x), clampX(to.x));
-  const top = Math.min(clampY(from.y), clampY(to.y));
-  const right = Math.max(clampX(from.x), clampX(to.x), roundMetres(left + snapStep));
-  const bottom = Math.max(clampY(from.y), clampY(to.y), roundMetres(top + snapStep));
-  return roundRectangle({ x: left, y: top, width: right - left, length: bottom - top });
+  const side = (a: number, b: number, limit: number) => {
+    const clamp = (value: number) => Math.max(0, Math.min(snapMetres(value), limit));
+    const start = Math.max(0, Math.min(clamp(a), clamp(b), roundMetres(limit - snapStep)));
+    const end = Math.max(clamp(a), clamp(b), roundMetres(start + snapStep));
+    return { start, size: roundMetres(end - start) };
+  };
+  const across = side(from.x, to.x, garden.width);
+  const down = side(from.y, to.y, garden.length);
+  return { x: across.start, y: down.start, width: across.size, length: down.size };
 }
 
 /**

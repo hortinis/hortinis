@@ -1,5 +1,6 @@
 import {
   afterNextRender,
+  afterRenderEffect,
   Component,
   computed,
   DOCUMENT,
@@ -166,7 +167,10 @@ export class Plan {
     source: () => this.gardenId(),
     computation: () => null,
   });
-  protected readonly editSaving = signal(false);
+  protected readonly editSaving = linkedSignal({
+    source: () => this.gardenId(),
+    computation: () => false,
+  });
   protected readonly editFailed = linkedSignal({
     source: () => this.gardenId(),
     computation: () => false,
@@ -195,6 +199,11 @@ export class Plan {
     const overlap = this.editProblems().find(({ kind }) => kind === 'overlap');
     return overlap?.kind === 'overlap' ? overlap.space.id : null;
   });
+  /** Where focus goes once the live read shows it, and what had focus when it was asked. */
+  private readonly pendingFocus = linkedSignal<
+    HortinisUuid | undefined,
+    { selectors: string[]; start: Element | null } | null
+  >({ source: () => this.gardenId(), computation: () => null });
   /** Focus moved by the page to a space; it must not choose that space again. */
   private focusing = false;
 
@@ -253,6 +262,23 @@ export class Plan {
   });
 
   constructor() {
+    // After Remove from plan or its Undo, focus goes where the live read shows the space,
+    // unless the gardener has moved focus meanwhile. It ends with the page and on a garden
+    // change.
+    afterRenderEffect(() => {
+      const pending = this.pendingFocus();
+      this.spaces();
+      if (!pending) {
+        return;
+      }
+      untracked(() => {
+        const active = this.document.activeElement;
+        const moved = !!active && active !== this.document.body && active !== pending.start;
+        if (moved || this.focus(...pending.selectors)) {
+          this.pendingFocus.set(null);
+        }
+      });
+    });
     // Syncs the router with live data that changed under the current URL (ADR-0024 exception).
     effect(() => {
       if (this.urlIsStale() && !this.creatingGarden()) {
@@ -439,20 +465,24 @@ export class Plan {
     }
     this.editSaving.set(true);
     this.editFailed.set(false);
+    let ok: boolean;
     try {
-      const result = await this.spaceService.placeSpace(gardenId, space.id, rectangle);
-      if (result.ok) {
-        this.cancelEdit();
-        this.placedMessage(space);
-        this.focusLater(`.edit [data-space="${space.id}"]`);
-        return;
-      }
-      this.editFailed.set(true);
+      ok = (await this.spaceService.placeSpace(gardenId, space.id, rectangle)).ok;
     } catch {
-      this.editFailed.set(true);
-    } finally {
-      this.editSaving.set(false);
+      ok = false;
     }
+    // The page may show another garden by now; this result is not about it.
+    if (this.gardenId() !== gardenId) {
+      return;
+    }
+    this.editSaving.set(false);
+    if (!ok) {
+      this.editFailed.set(true);
+      return;
+    }
+    this.cancelEdit();
+    this.placedMessage(space);
+    this.focusLater(`.edit [data-space="${space.id}"]`);
   }
 
   protected async removeEdited(): Promise<void> {
@@ -464,20 +494,25 @@ export class Plan {
     }
     this.editSaving.set(true);
     this.editFailed.set(false);
+    let ok: boolean;
     try {
-      const result = await this.spaceService.removeFromPlan(gardenId, space.id);
-      if (result.ok) {
-        this.cancelEdit();
-        this.removedMessage(gardenId, space, rectangle);
-        this.focusLater(`[data-draw="${space.id}"]`);
-        return;
-      }
-      this.editFailed.set(true);
+      ok = (await this.spaceService.removeFromPlan(gardenId, space.id)).ok;
     } catch {
-      this.editFailed.set(true);
-    } finally {
-      this.editSaving.set(false);
+      ok = false;
     }
+    if (this.gardenId() !== gardenId) {
+      return;
+    }
+    this.editSaving.set(false);
+    if (!ok) {
+      this.editFailed.set(true);
+      return;
+    }
+    const start = this.document.activeElement;
+    this.cancelEdit();
+    this.removedMessage(gardenId, space, rectangle);
+    // Its Draw button appears once the live read shows it off the plan.
+    this.pendingFocus.set({ selectors: [`[data-draw="${space.id}"]`], start });
   }
 
   /** Cancel: the change of the current space is dropped and focus goes back to it. */
@@ -521,18 +556,26 @@ export class Plan {
       { duration: messageDuration, panelClass: 'hortinis-snackbar' },
     );
     message.onAction().subscribe(() => {
+      const start = this.document.activeElement;
       void this.spaceService.placeSpace(gardenId, space.id, rectangle).then((result) => {
         if (!result.ok) {
           this.snackBar.open(this.language.text('undoFailed'), undefined, {
             duration: messageDuration,
             panelClass: 'hortinis-snackbar',
           });
+          return;
         }
-        // The control that removed it is gone: focus the space, back on the plan or in its row.
-        this.focusWhenShown(
-          `.edit [data-space="${space.id}"]`,
-          `[data-space-row="${space.id}"] .row__open`,
-        );
+        if (this.gardenId() === gardenId) {
+          // The control that removed it is gone: focus the space, back on the plan or in its
+          // row.
+          this.pendingFocus.set({
+            selectors: [
+              `.edit [data-space="${space.id}"]`,
+              `[data-space-row="${space.id}"] .row__open`,
+            ],
+            start,
+          });
+        }
       });
     });
   }
@@ -616,20 +659,6 @@ export class Plan {
   /** Focuses the first element found once the page has rendered its latest state. */
   private focusLater(...selectors: string[]): void {
     afterNextRender(() => this.focus(...selectors), { injector: this.injector });
-  }
-
-  /**
-   * Focuses the first element found once a live read has shown it, such as a space back on
-   * the plan after Undo. Gives up after about a second.
-   */
-  private focusWhenShown(...selectors: string[]): void {
-    let tries = 20;
-    const attempt = () => {
-      if (!this.focus(...selectors) && --tries > 0) {
-        setTimeout(attempt, 50);
-      }
-    };
-    attempt();
   }
 
   /** Focuses the first element found; `false` when none is on the page. */

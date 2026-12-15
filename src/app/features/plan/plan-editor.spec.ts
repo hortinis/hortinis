@@ -1,7 +1,7 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type Rectangle } from '../space';
-import { type PlanSpace } from './garden-plan';
+import { GardenPlan, type PlanSpace } from './garden-plan';
 import { PlanEditor } from './plan-editor';
 
 const raspberry: PlanSpace = {
@@ -19,11 +19,15 @@ const north: PlanSpace = {
 };
 
 /*
- * jsdom lays nothing out, so the editor uses its 320 px fallback width and the SVG sits at
- * the page's top-left: a metre is (320 - 18 - 4 - room) / 12 px, after the 20 px of ruler
- * and padding.
+ * jsdom lays nothing out, so the editor uses its 320 px fallback width and the SVG sits at the
+ * page's top-left. On a phone (corner handle) the 12 × 8 m garden starts after 20 px of ruler
+ * and padding, with 30 px kept right for the handle. On desktop (eight handles) it is drawn as
+ * the read-only plan is: 316 px wide from x = 2, below the 20 px of the top ruler.
  */
-const px = (metres: number, room: number) => 20 + (metres * (320 - 18 - 4 - room)) / 12;
+type Handles = 'corner' | 'eight';
+const metre = (handles: Handles) => (handles === 'corner' ? 320 - 18 - 4 - 30 : 316) / 12;
+const px = (metres: number, handles: Handles, axis: 'x' | 'y') =>
+  (axis === 'x' && handles === 'eight' ? 2 : 20) + metres * metre(handles);
 
 describe('PlanEditor', () => {
   let fixture: ComponentFixture<PlanEditor>;
@@ -66,17 +70,12 @@ describe('PlanEditor', () => {
     from: Element,
     metres: [number, number],
     by: [number, number],
-    room: number,
+    handles: Handles,
     extra: PointerEventInit = {},
   ) {
-    const [x, y] = [px(metres[0], room), px(metres[1], room)];
+    const [x, y] = [px(metres[0], handles, 'x'), px(metres[1], handles, 'y')];
     pointer(from, 'pointerdown', x, y, extra);
-    pointer(
-      svg(),
-      'pointermove',
-      x + by[0] * (px(1, room) - px(0, room)),
-      y + by[1] * (px(1, room) - px(0, room)),
-    );
+    pointer(svg(), 'pointermove', x + by[0] * metre(handles), y + by[1] * metre(handles));
     pointer(svg(), 'pointerup', 0, 0);
     await fixture.whenStable();
   }
@@ -88,17 +87,17 @@ describe('PlanEditor', () => {
   it('moves the shape by dragging it and resizes it by its corner handle, snapped to 0.1 m', async () => {
     await render('corner', { x: 5.5, y: 4.5, width: 2, length: 1 });
 
-    await drag(edited(), [6, 5], [1.04, -0.52], 30);
+    await drag(edited(), [6, 5], [1.04, -0.52], 'corner');
     expect(draft()).toEqual({ x: 6.5, y: 4, width: 2, length: 1 });
 
-    await drag(root().querySelector('g.corner')!, [8.5, 5], [2.5, -0.4], 30);
+    await drag(root().querySelector('g.corner')!, [8.5, 5], [2.5, -0.4], 'corner');
     expect(draft()).toEqual({ x: 6.5, y: 4, width: 4.5, length: 0.6 });
   });
 
   it('keeps a moved shape inside the garden', async () => {
     await render('corner', { x: 9, y: 6.5, width: 2, length: 1 });
 
-    await drag(edited(), [10, 7], [5, 5], 30);
+    await drag(edited(), [10, 7], [5, 5], 'corner');
     expect(draft()).toEqual({ x: 10, y: 7, width: 2, length: 1 });
   });
 
@@ -153,10 +152,10 @@ describe('PlanEditor', () => {
   it('resizes from any of the eight handles', async () => {
     await render('eight', { x: 2, y: 2, width: 2, length: 2 });
 
-    await drag(root().querySelector('g[data-handle="nw"]')!, [2, 2], [-1, -0.5], 8);
+    await drag(root().querySelector('g[data-handle="nw"]')!, [2, 2], [-1, -0.5], 'eight');
     expect(draft()).toEqual({ x: 1, y: 1.5, width: 3, length: 2.5 });
 
-    await drag(root().querySelector('g[data-handle="e"]')!, [4, 3], [0.5, 3], 8);
+    await drag(root().querySelector('g[data-handle="e"]')!, [4, 3], [0.5, 3], 'eight');
     expect(draft()).toEqual({ x: 1, y: 1.5, width: 3.5, length: 2.5 });
   });
 
@@ -167,7 +166,7 @@ describe('PlanEditor', () => {
     const ended: number[] = [];
     fixture.componentInstance.drawn.subscribe(() => ended.push(1));
 
-    await drag(svg(), [5.52, 4.6], [3.5, 0.6], 8);
+    await drag(svg(), [5.52, 4.6], [3.5, 0.6], 'eight');
 
     expect(draft()).toEqual({ x: 5.5, y: 4.6, width: 3.5, length: 0.6 });
     expect(ended).toEqual([1]);
@@ -188,14 +187,14 @@ describe('PlanEditor', () => {
     const start = { x: 5.5, y: 4.5, width: 2, length: 1 };
     await render('corner', start);
 
-    await drag(edited(), [6, 5], [1, 1], 30, { button: 2 });
-    await drag(root().querySelector('g.corner')!, [8.5, 5], [1, 1], 30, { isPrimary: false });
+    await drag(edited(), [6, 5], [1, 1], 'corner', { button: 2 });
+    await drag(root().querySelector('g.corner')!, [8.5, 5], [1, 1], 'corner', { isPrimary: false });
     expect(draft()).toEqual(start);
 
     await render('eight', undefined);
     fixture.componentRef.setInput('drawing', true);
     await fixture.whenStable();
-    await drag(svg(), [1, 1], [2, 2], 8, { button: 2 });
+    await drag(svg(), [1, 1], [2, 2], 'eight', { button: 2 });
     expect(draft()).toBeUndefined();
   });
 
@@ -226,5 +225,52 @@ describe('PlanEditor', () => {
     await fixture.whenStable();
 
     expect(root().querySelectorAll('.grid line').length).toBeLessThanOrEqual(2 * 41);
+  });
+
+  it('follows only the pointer that started a drag', async () => {
+    await render('corner', { x: 5.5, y: 4.5, width: 2, length: 1 });
+    const [x, y] = [px(6, 'corner', 'x'), px(5, 'corner', 'y')];
+
+    pointer(edited(), 'pointerdown', x, y);
+    // A second finger moves, lifts and is cancelled: the drag goes on.
+    pointer(svg(), 'pointermove', x + 3 * metre('corner'), y, { pointerId: 2, isPrimary: false });
+    pointer(svg(), 'pointerup', 0, 0, { pointerId: 2, isPrimary: false });
+    pointer(svg(), 'pointercancel', 0, 0, { pointerId: 2, isPrimary: false });
+    pointer(svg(), 'pointermove', x + metre('corner'), y + metre('corner'));
+    await fixture.whenStable();
+    expect(draft()).toEqual({ x: 6.5, y: 5.5, width: 2, length: 1 });
+
+    pointer(svg(), 'pointerup', 0, 0);
+    pointer(svg(), 'pointermove', x + 2 * metre('corner'), y);
+    expect(draft()).toEqual({ x: 6.5, y: 5.5, width: 2, length: 1 });
+  });
+
+  it('draws the garden on desktop at the size and place of the read-only plan', async () => {
+    const size = { width: 10, length: 8 };
+    const plan = TestBed.createComponent(GardenPlan);
+    plan.componentRef.setInput('size', size);
+    plan.componentRef.setInput('spaces', []);
+    plan.componentRef.setInput('label', 'Plan');
+    await plan.whenStable();
+    fixture = TestBed.createComponent(PlanEditor);
+    fixture.componentRef.setInput('size', size);
+    fixture.componentRef.setInput('spaces', []);
+    fixture.componentRef.setInput('label', 'Plan');
+    fixture.componentRef.setInput('handles', 'eight');
+    await fixture.whenStable();
+
+    const ground = (element: HTMLElement) => {
+      const rect = element.querySelector('.ground')!;
+      return [rect.getAttribute('x'), rect.getAttribute('width'), rect.getAttribute('height')];
+    };
+    expect(ground(root())).toEqual(ground(plan.nativeElement as HTMLElement));
+
+    // A long garden is centred, as on the read-only plan.
+    plan.componentRef.setInput('size', { width: 2, length: 20 });
+    fixture.componentRef.setInput('size', { width: 2, length: 20 });
+    await plan.whenStable();
+    await fixture.whenStable();
+    expect(ground(root())).toEqual(ground(plan.nativeElement as HTMLElement));
+    expect(Number(ground(root())[0])).toBeGreaterThan(100);
   });
 });
