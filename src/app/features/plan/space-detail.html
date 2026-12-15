@@ -1,0 +1,54 @@
+@let current = space();
+<h2 class="title" tabindex="-1" [id]="headingId()" data-focus="space">{{ current.name }}</h2>
+<p class="subtitle">{{ subtitle() }}</p>
+@if (wide()) {
+  <div class="actions actions--wide">
+    @if (size()) {
+      <button matButton="outlined" type="button" (click)="place.emit()">
+        <mat-icon svgIcon="hortinis:move" />
+        {{ language.text(current.rectangle ? 'moveOrResize' : 'putOnPlan') }}
+      </button>
+    }
+    <button matButton="outlined" type="button" (click)="openWalk.emit()">
+      <mat-icon svgIcon="hortinis:walk" />
+      {{ language.text('openInWalk') }}
+    </button>
+  </div>
+}
+<section class="growing" [attr.aria-labelledby]="headingId() + '-growing'">
+  <h3 [id]="headingId() + '-growing'">
+    {{ language.text('growingNow') }}
+    @if (plantings(); as list) {
+      <span class="count">{{ list.length }}</span>
+    }
+  </h3>
+  @if (plantings(); as list) {
+    @if (list.length) {
+      <ul class="rows">
+        @for (planting of list; track planting.id) {
+          <li class="row">
+            <span class="row__name">{{ name(planting) }}</span>
+            &ngsp;
+            <span class="row__start">{{ started(planting) }}</span>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="nothing">{{ language.text('nothingGrowing') }}</p>
+    }
+  }
+</section>
+@if (!wide()) {
+  <div class="actions">
+    @if (size()) {
+      <button matButton="outlined" type="button" (click)="place.emit()">
+        <mat-icon svgIcon="hortinis:move" />
+        {{ language.text(current.rectangle ? 'moveOrResize' : 'putOnPlan') }}
+      </button>
+    }
+    <button matButton="outlined" type="button" (click)="openWalk.emit()">
+      <mat-icon svgIcon="hortinis:walk" />
+      {{ language.text('openInWalk') }}
+    </button>
+  </div>
+}

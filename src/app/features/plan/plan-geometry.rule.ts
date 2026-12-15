@@ -185,3 +185,113 @@ export function pointInMetres(rectangle: Rectangle, point: ProjectPoint): { x: n
     y: roundMetres(rectangle.y + point.down * rectangle.length),
   };
 }
+
+/* Editing a rectangle on the plan, by pointer or keyboard. */
+
+/** Which edges a handle moves: n, e, s and w, or a corner such as `se`. */
+export type Handle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
+
+/** Pointer moves snap to 0.1 m, and no side is ever smaller than 0.1 m. */
+export const snapStep = 0.1;
+
+/** To the nearest 0.1 m, rounded through whole centimetres so no float error shifts it. */
+export function snapMetres(value: number): number {
+  const step = Math.round(snapStep * 100);
+  // `+ 0` turns -0 into 0.
+  return (Math.round(centimetres(value) / step) * step) / 100 + 0;
+}
+
+/**
+ * Moved by `dx` and `dy` metres and kept inside the garden when it fits. A pointer snaps the
+ * movement to 0.1 m, so an off-grid space keeps its offset; a key moves by exactly its step.
+ */
+export function moveRectangle(
+  start: Rectangle,
+  dx: number,
+  dy: number,
+  garden: GardenSize,
+  snap: boolean,
+): Rectangle {
+  const by = snap ? snapMetres : roundMetres;
+  const clamp = (value: number, room: number) =>
+    roundMetres(Math.max(0, Math.min(value, Math.max(0, room))));
+  return roundRectangle({
+    ...start,
+    x: clamp(start.x + by(dx), garden.width - start.width),
+    y: clamp(start.y + by(dy), garden.length - start.length),
+  });
+}
+
+/**
+ * The edges a handle names moved by `dx` and `dy` metres, kept inside the garden and at
+ * least 0.1 m each way. A pointer snaps the movement to 0.1 m; a key resizes by exactly its
+ * step.
+ */
+export function resizeRectangle(
+  start: Rectangle,
+  handle: Handle,
+  dx: number,
+  dy: number,
+  garden: GardenSize,
+  snap: boolean,
+): Rectangle {
+  const by = snap ? snapMetres : roundMetres;
+  let left = start.x;
+  let top = start.y;
+  let right = roundMetres(start.x + start.width);
+  let bottom = roundMetres(start.y + start.length);
+  if (handle.includes('w')) {
+    left = Math.max(0, Math.min(roundMetres(left + by(dx)), roundMetres(right - snapStep)));
+  }
+  if (handle.includes('e')) {
+    right = Math.max(
+      Math.min(roundMetres(right + by(dx)), garden.width),
+      roundMetres(left + snapStep),
+    );
+  }
+  if (handle.includes('n')) {
+    top = Math.max(0, Math.min(roundMetres(top + by(dy)), roundMetres(bottom - snapStep)));
+  }
+  if (handle.includes('s')) {
+    bottom = Math.max(
+      Math.min(roundMetres(bottom + by(dy)), garden.length),
+      roundMetres(top + snapStep),
+    );
+  }
+  return roundRectangle({ x: left, y: top, width: right - left, length: bottom - top });
+}
+
+/**
+ * The rectangle drawn between two points, snapped, inside the garden and at least 0.1 m: a
+ * draw that starts at the right or bottom edge grows back from it.
+ */
+export function rectangleBetween(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  garden: GardenSize,
+): Rectangle {
+  const side = (a: number, b: number, limit: number) => {
+    const clamp = (value: number) => Math.max(0, Math.min(snapMetres(value), limit));
+    const start = Math.max(0, Math.min(clamp(a), clamp(b), roundMetres(limit - snapStep)));
+    const end = Math.max(clamp(a), clamp(b), roundMetres(start + snapStep));
+    return { start, size: roundMetres(end - start) };
+  };
+  const across = side(from.x, to.x, garden.width);
+  const down = side(from.y, to.y, garden.length);
+  return { x: across.start, y: down.start, width: across.size, length: down.size };
+}
+
+/**
+ * The step between grid lines, in metres: 1 m, or the smallest of 2, 5, 10, 20, 50… that
+ * keeps at most `maxLines` lines across the longer side, however large the garden.
+ */
+export function gridStep(garden: GardenSize, maxLines = 40): number {
+  const longest = Math.max(garden.width, garden.length);
+  for (let magnitude = 1; ; magnitude *= 10) {
+    for (const step of [1, 2, 5].map((value) => value * magnitude)) {
+      if (!Number.isFinite(longest) || longest / step <= maxLines) {
+        return step;
+      }
+    }
+  }
+}

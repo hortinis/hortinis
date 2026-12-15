@@ -1,0 +1,426 @@
+@let wide = device.wide();
+@let current = state();
+<div class="plan-page">
+  <hortinis-garden-switcher
+    look="inline"
+    [gardens]="gardens() ?? []"
+    [current]="garden()"
+    (selectGarden)="selectGarden($event)"
+    (createGarden)="createGarden()"
+    (manageGardens)="manageGardens()" />
+  <h1 tabindex="-1">{{ language.text('plan') }}</h1>
+
+  @switch (current) {
+    @case ('error') {
+      <div class="empty" [class.card]="wide" role="alert">
+        <div class="empty__art empty__art--error"><mat-icon svgIcon="hortinis:error" /></div>
+        <h2>{{ language.text(gardensFailed() ? 'gardensFailed' : 'planFailed') }}</h2>
+        <button matButton="outlined" type="button" (click)="retry()">
+          <mat-icon svgIcon="hortinis:retry" />
+          {{ language.text('tryAgain') }}
+        </button>
+      </div>
+    }
+    @case ('no-garden') {
+      <div class="empty" [class.card]="wide">
+        <div class="empty__art"><mat-icon svgIcon="hortinis:plan" /></div>
+        <h2>{{ language.text('createFirstGarden') }}</h2>
+        <p>{{ language.text('planNoGardenText') }}</p>
+        <button matButton="filled" type="button" (click)="createGarden()">
+          <mat-icon svgIcon="hortinis:plus" />
+          {{ language.text('createGarden') }}
+        </button>
+      </div>
+    }
+    @case ('ready') {
+      @let gardenSize = size();
+      @let list = spaces() ?? [];
+      @let planLabel = language.text('planOf', { garden: garden()?.name ?? '' });
+      @if (wide && editing() && gardenSize) {
+        <div class="edit" tabindex="-1" (keydown.escape)="escape($event)">
+          <div class="edit-bar">
+            <mat-icon svgIcon="hortinis:move" />
+            <span class="edit-bar__title">
+              {{
+                language.text('editPlanSize', {
+                  size: sizeText(gardenSize.width, gardenSize.length),
+                })
+              }}
+            </span>
+            <button matButton type="button" (click)="openGardenSize()">
+              <mat-icon svgIcon="hortinis:edit" />
+              {{ language.text('gardenSize') }}
+            </button>
+            <button
+              matButton="filled"
+              type="button"
+              data-focus="done"
+              [disabled]="editSaving()"
+              (click)="doneEditing()">
+              <mat-icon svgIcon="hortinis:check" />
+              {{ language.text('doneEditing') }}
+            </button>
+          </div>
+          <div class="split">
+            <section class="card plan-card">
+              <hortinis-plan-editor
+                handles="eight"
+                [selectable]="true"
+                [size]="gardenSize"
+                [spaces]="list"
+                [editedId]="editedId()"
+                [draft]="draft()"
+                (draftChange)="setDraft($event)"
+                [drawing]="!!drawingId()"
+                [invalid]="editProblems().length > 0"
+                [overlapId]="overlapId()"
+                [label]="planLabel"
+                [disabled]="editSaving()"
+                (selectSpace)="edit($event)"
+                (save)="submitEdit()"
+                (drawn)="drawn()" />
+            </section>
+            <aside class="card panel inspector">
+              @if (undrawn().length) {
+                <h2 class="panel__title">{{ language.text('notOnPlan') }}</h2>
+                <p class="panel__text">{{ language.text('drawHint') }}</p>
+                <ul class="undrawn">
+                  @for (space of undrawn(); track space.id) {
+                    <li class="undrawn__row">
+                      <span class="undrawn__text">
+                        <span class="undrawn__name">{{ space.name }}</span>
+                        &ngsp;
+                        <span class="undrawn__sub">{{ growing(space) }}</span>
+                      </span>
+                      @if (drawingId() === space.id) {
+                        <span class="drawing-chip" role="status">
+                          <mat-icon svgIcon="hortinis:drag" />
+                          {{ language.text('drawingSpace', { space: space.name }) }}
+                        </span>
+                      } @else {
+                        <button
+                          matButton="outlined"
+                          type="button"
+                          [attr.data-draw]="space.id"
+                          [disabled]="editSaving()"
+                          (click)="draw(space)">
+                          {{ language.text('draw') }}
+                        </button>
+                        <button
+                          matButton
+                          type="button"
+                          [disabled]="editSaving()"
+                          (click)="edit(space)">
+                          {{ language.text('putOnPlan') }}
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+              @if (edited(); as space) {
+                @if (draft(); as rectangle) {
+                  <div class="selected">
+                    <h3 class="selected__kicker">{{ language.text('selectedSpace') }}</h3>
+                    <p class="selected__name">{{ space.name }}</p>
+                    @if (editProblemText(); as text) {
+                      <p class="alert" role="alert" tabindex="-1" #editAlert>
+                        <mat-icon svgIcon="hortinis:error" />
+                        <span>{{ text }}</span>
+                      </p>
+                    }
+                    @if (editFailed()) {
+                      <p class="alert" role="alert">
+                        <mat-icon svgIcon="hortinis:error" />
+                        <span>{{ language.text('placeSaveFailed') }}</span>
+                      </p>
+                    }
+                    <hortinis-placement-fields
+                      formId="plan-edit-fields"
+                      [disabled]="editSaving()"
+                      [rectangle]="rectangle"
+                      (rectangleChange)="setDraft($event)"
+                      (save)="saveEdit($event)" />
+                    <div class="selected__buttons">
+                      @if (space.rectangle) {
+                        <button
+                          matButton
+                          type="button"
+                          class="remove"
+                          [disabled]="editSaving()"
+                          (click)="removeEdited()">
+                          {{ language.text('removeFromPlan') }}
+                        </button>
+                      }
+                      <button
+                        matButton
+                        type="button"
+                        [disabled]="editSaving()"
+                        (click)="cancelCurrent()">
+                        {{ language.text('cancel') }}
+                      </button>
+                      <button
+                        matButton="filled"
+                        type="submit"
+                        form="plan-edit-fields"
+                        [disabled]="editSaving()">
+                        @if (editFailed()) {
+                          <mat-icon svgIcon="hortinis:retry" />
+                        }
+                        {{
+                          language.text(
+                            editSaving() ? 'saving' : editFailed() ? 'tryAgain' : 'save'
+                          )
+                        }}
+                      </button>
+                    </div>
+                  </div>
+                }
+              }
+              <section class="keys" aria-labelledby="plan-keys">
+                <h3 id="plan-keys">
+                  <mat-icon svgIcon="hortinis:keyboard" />
+                  {{ language.text('keyboard') }}
+                </h3>
+                <dl>
+                  <dt>
+                    <kbd>{{ language.text('keyTabName') }}</kbd>
+                  </dt>
+                  <dd>{{ language.text('keyTab') }}</dd>
+                  <dt>
+                    <kbd>←</kbd>
+                    <kbd>→</kbd>
+                    <kbd>↑</kbd>
+                    <kbd>↓</kbd>
+                  </dt>
+                  <dd>{{ language.text('keyArrows') }}</dd>
+                  <dt>
+                    <kbd>{{ language.text('keyShiftName') }}</kbd>
+                    +
+                    <kbd>←</kbd>
+                  </dt>
+                  <dd>{{ language.text('keyShift') }}</dd>
+                  <dt>
+                    <kbd>{{ language.text('keyAltName') }}</kbd>
+                    +
+                    <kbd>←</kbd>
+                  </dt>
+                  <dd>{{ language.text('keyAlt') }}</dd>
+                  <dt>
+                    <kbd>{{ language.text('keyEnterName') }}</kbd>
+                  </dt>
+                  <dd>{{ language.text('keyEnter') }}</dd>
+                </dl>
+              </section>
+            </aside>
+          </div>
+        </div>
+      } @else {
+        <div class="split">
+          <div class="main">
+            <section class="card plan-card" [attr.aria-label]="language.text('plan')">
+              @if (!gardenSize) {
+                <div class="size-empty">
+                  <div class="empty__art"><mat-icon svgIcon="hortinis:ruler" /></div>
+                  <h2>{{ language.text('noSizeHeading') }}</h2>
+                  <p>{{ language.text('noSizeText') }}</p>
+                  <form class="size-form" [formRoot]="sizeForm">
+                    <mat-form-field subscriptSizing="dynamic">
+                      <mat-label>{{ language.text('widthField') }}</mat-label>
+                      <input
+                        matInput
+                        inputmode="decimal"
+                        autocomplete="off"
+                        [formField]="sizeForm.width" />
+                      @for (error of sizeForm.width().errors(); track $index) {
+                        <mat-error>{{ error.message }}</mat-error>
+                      }
+                      <mat-hint>{{ language.text('leftToRight') }}</mat-hint>
+                    </mat-form-field>
+                    <mat-form-field subscriptSizing="dynamic">
+                      <mat-label>{{ language.text('lengthField') }}</mat-label>
+                      <input
+                        matInput
+                        inputmode="decimal"
+                        autocomplete="off"
+                        [formField]="sizeForm.length" />
+                      @for (error of sizeForm.length().errors(); track $index) {
+                        <mat-error>{{ error.message }}</mat-error>
+                      }
+                      <mat-hint>{{ language.text('topToBottom') }}</mat-hint>
+                    </mat-form-field>
+                    @if (sizeFailed()) {
+                      <p class="alert size-form__wide" role="alert">
+                        <mat-icon svgIcon="hortinis:error" />
+                        <span>{{ language.text('sizeSaveFailed') }}</span>
+                      </p>
+                    }
+                    <button
+                      matButton="filled"
+                      type="submit"
+                      class="size-form__wide size-form__save"
+                      [disabled]="sizeForm().submitting()">
+                      {{ language.text(sizeForm().submitting() ? 'saving' : 'saveSize') }}
+                    </button>
+                  </form>
+                </div>
+              } @else {
+                <div class="plan-top">
+                  <span class="plan-top__size">
+                    <mat-icon svgIcon="hortinis:ruler" />
+                    {{ sizeText(gardenSize.width, gardenSize.length) }}
+                  </span>
+                  <span class="plan-top__buttons">
+                    <button matButton type="button" (click)="openGardenSize()">
+                      <mat-icon svgIcon="hortinis:edit" />
+                      {{ language.text('gardenSize') }}
+                    </button>
+                    @if (wide && list.length) {
+                      <button
+                        matButton="outlined"
+                        type="button"
+                        data-focus="edit-plan"
+                        (click)="startEditing()">
+                        <mat-icon svgIcon="hortinis:move" />
+                        {{ language.text('editPlan') }}
+                      </button>
+                    }
+                  </span>
+                </div>
+                <hortinis-garden-plan
+                  [size]="gardenSize"
+                  [spaces]="list"
+                  [label]="planLabel"
+                  [selectedId]="wide ? selectedId() : null"
+                  [detail]="wide"
+                  [emptyText]="list.length && !anyDrawn() ? language.text('noDrawnHeading') : ''"
+                  (selectSpace)="openSpace($event)" />
+                @if (list.length && !anyDrawn()) {
+                  <p class="plan-note">{{ language.text('noDrawnText') }}</p>
+                }
+                @if (anyDrawn() && undrawn().length) {
+                  <p class="undrawn-bar">
+                    <mat-icon svgIcon="hortinis:info" />
+                    <span class="undrawn-bar__text">{{ undrawnText() }}</span>
+                    <button matButton type="button" (click)="showUndrawn()">
+                      {{ language.text('show') }}
+                    </button>
+                  </p>
+                }
+                @if (wide && anyDrawn()) {
+                  <p class="plan-note">{{ language.text('clickSpace') }}</p>
+                }
+              }
+            </section>
+            @if (!wide && anyDrawn()) {
+              <p class="hint">{{ language.text('tapSpace') }}</p>
+            }
+
+            @if (!list.length) {
+              <section class="card no-spaces">
+                <div class="empty__art"><mat-icon svgIcon="hortinis:bed" /></div>
+                <h2>{{ language.text('noSpacesHeading') }}</h2>
+                <p>{{ language.text('noSpacesText') }}</p>
+                <button matButton="filled" type="button" (click)="addSpace()">
+                  <mat-icon svgIcon="hortinis:plus" />
+                  {{ language.text('addSpace') }}
+                </button>
+              </section>
+            } @else {
+              <h2 class="section-title">
+                {{ language.text('spaces') }}
+                <span class="count">{{ list.length }}</span>
+              </h2>
+              @if (wide) {
+                <table class="card spaces-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ language.text('space') }}</th>
+                      <th scope="col">{{ language.text('sizeColumn') }}</th>
+                      <th scope="col">{{ language.text('growingNow') }}</th>
+                      <td></td>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (space of list; track space.id) {
+                      <tr
+                        [attr.data-space-row]="space.id"
+                        [class.selected]="space.id === selectedId()">
+                        <th scope="row">
+                          <button class="row__open" type="button" (click)="openSpace(space)">
+                            <span class="number" [class.number--undrawn]="!space.rectangle">
+                              {{ space.number }}
+                            </span>
+                            &ngsp;
+                            {{ space.name }}
+                          </button>
+                        </th>
+                        <td>{{ spaceSize(space) }}</td>
+                        <td>{{ growing(space) }}</td>
+                        <td class="action">
+                          @if (gardenSize) {
+                            <button
+                              [matButton]="space.rectangle ? 'text' : 'outlined'"
+                              type="button"
+                              (click)="place(space)">
+                              {{ language.text(space.rectangle ? 'moveOrResize' : 'putOnPlan') }}
+                            </button>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              } @else {
+                <ul class="card rows">
+                  @for (space of list; track space.id) {
+                    <li class="row" [attr.data-space-row]="space.id">
+                      <button class="row__open" type="button" (click)="openSpace(space)">
+                        <span class="number" [class.number--undrawn]="!space.rectangle">
+                          {{ space.number }}
+                        </span>
+                        &ngsp;
+                        <span class="row__text">
+                          <span class="row__name">{{ space.name }}</span>
+                          &ngsp;
+                          <span class="row__sub">{{ spaceSize(space) }}</span>
+                          &ngsp;
+                          <span class="row__sub">{{ growing(space) }}</span>
+                        </span>
+                      </button>
+                      @if (gardenSize) {
+                        <button
+                          class="row__action"
+                          [matButton]="space.rectangle ? 'text' : 'outlined'"
+                          type="button"
+                          (click)="place(space)">
+                          {{ language.text(space.rectangle ? 'moveOrResize' : 'putOnPlan') }}
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+            }
+          </div>
+          @if (wide) {
+            <aside class="card panel">
+              @if (selected(); as space) {
+                <hortinis-space-detail
+                  headingId="space-panel-heading"
+                  [wide]="true"
+                  [space]="space"
+                  [size]="gardenSize"
+                  [plantings]="selectedPlantings()"
+                  (place)="place(space)"
+                  (openWalk)="openWalk(space)" />
+              } @else {
+                <p class="panel__text">{{ language.text('clickSpace') }}</p>
+              }
+            </aside>
+          }
+        </div>
+      }
+    }
+  }
+</div>

@@ -107,6 +107,7 @@ test('switches between the phone bar and the sidebar at 760 px', async ({ page }
   await expect(sidenav.getByRole('link')).toHaveText([
     'Garden walk',
     'Tasks',
+    'Plan',
     'Activity history',
     'Gardens',
     'Internal catalog preview',

@@ -1,0 +1,53 @@
+@use 'plan-drawing' as plan;
+
+:host {
+  @include plan.colors;
+
+  display: block;
+}
+
+@include plan.svg;
+
+.box {
+  width: 100%;
+}
+
+.empty-text {
+  fill: var(--mat-sys-on-surface-variant);
+  font-size: 13px;
+}
+
+.space--selected .shape {
+  stroke: var(--plan-selected);
+  stroke-width: 3;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  padding: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.8125rem/1.125rem system-ui;
+  list-style: none;
+
+  li {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+  }
+}
+
+.swatch {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--plan-space-line);
+  border-radius: 3px;
+  background: var(--plan-space);
+
+  &--empty {
+    border-style: dashed;
+    background: var(--plan-space-empty);
+  }
+}
