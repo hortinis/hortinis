@@ -15,6 +15,8 @@ import { GardenService } from '../garden/garden-service';
 import { type Rectangle } from '../space';
 import { PlantingService } from '../planting/planting-service';
 import { SpaceService } from '../space/space-service';
+import { type CropProjectInput } from '../crop-project';
+import { CropProjectService } from './crop-project-service';
 import { Plan } from './plan';
 
 describe('Plan', () => {
@@ -237,9 +239,7 @@ describe('Plan', () => {
       wide.set(true);
       await render();
 
-      expect(text(query('.panel'))).toBe(
-        'Select a space to see what grows there and what is planned.',
-      );
+      expect(text(query('.panel h2'))).toBe('Crop projects');
       query('hortinis-garden-plan g[data-space="' + ids.get('North bed') + '"]')!.dispatchEvent(
         new MouseEvent('click', { bubbles: true }),
       );
@@ -740,6 +740,174 @@ describe('Plan', () => {
       await remove(gardenId, north);
       await until(() => document.activeElement === query(`[data-draw="${north}"]`));
       expect(document.activeElement).toBe(query(`[data-draw="${north}"]`));
+    });
+  });
+  describe('crop projects', () => {
+    async function project(
+      space: string,
+      name: string,
+      window?: [string, string],
+      extra: Partial<CropProjectInput> = {},
+    ): Promise<HortinisUuid> {
+      const id = generateUuidV7();
+      const result = await TestBed.inject(CropProjectService).create(gardenId, id, {
+        spaceId: ids.get(space)!,
+        crop: { source: 'own', name },
+        start: 'sown',
+        ...(window
+          ? { window: { start: window[0] as LocalDate, end: window[1] as LocalDate } }
+          : {}),
+        wait: false,
+        ...extra,
+      });
+      if (!result.ok) throw new Error(result.failure);
+      return id;
+    }
+
+    const groups = () =>
+      all('hortinis-project-list .group').map((group) => ({
+        heading: text(group.querySelector('h3')),
+        rows: Array.from(group.querySelectorAll('.row__open'), text),
+      }));
+
+    beforeEach(async () => {
+      await TestBed.inject(GardenService).setSize(gardenId, { width: 12, length: 8 });
+      await addSpaces('East bed', 'West bed');
+      await place('East bed', { x: 9.5, y: 0.5, width: 2, length: 7 });
+      await place('West bed', { x: 0.5, y: 2.5, width: 4, length: 3 });
+    });
+
+    it('says there is no project yet, and Plan a crop opens the form', async () => {
+      await render();
+
+      expect(text(query('#projects-heading'))).toBe('Crop projects');
+      expect(text(query('.quiet'))).toBe(
+        'No crop projects yet. Plan a crop to see it here, then on the walk and on Tasks once its window starts.',
+      );
+      button('Plan a crop', query('.fab-bar')!)!.click();
+      await until(() => text(dialog()?.querySelector('h2')) === 'Plan a crop');
+    });
+
+    it('lists projects by group with Done, and marks them on the plan', async () => {
+      await project('West bed', 'Beetroot', ['2026-04-20', '2026-05-05']);
+      await project('West bed', 'Cucumber', ['2026-05-01', '2026-05-20'], {
+        point: { across: 0.3, down: 0.5 },
+        start: 'planted',
+      });
+      await project('East bed', 'Lamb’s lettuce', ['2026-09-01', '2026-09-30']);
+      await project('East bed', 'Garlic');
+      const done = await project('East bed', 'Courgette', ['2026-04-25', '2026-05-10']);
+      await TestBed.inject(CropProjectService).record(
+        gardenId,
+        done,
+        generateUuidV7(),
+        '2026-04-28' as LocalDate,
+      );
+      await render();
+      await until(() => groups().length === 5);
+
+      expect(text(query('#projects-heading'))).toBe('Crop projects 5');
+      expect(groups()).toEqual([
+        {
+          heading: 'Overdue 1',
+          rows: ['Beetroot Sow · 20 April – 5 May · West bed Window ended Tue 5 May'],
+        },
+        {
+          heading: 'Window open 1',
+          rows: ['Cucumber Plant · 1–20 May · West bed Open until Wed 20 May'],
+        },
+        {
+          heading: 'Coming up 1',
+          rows: ['Lamb’s lettuce Sow · 1–30 September · East bed Starts Tue 1 Sept'],
+        },
+        { heading: 'No date 1', rows: ['Garlic Sow · no date · East bed'] },
+        {
+          heading: 'Done 1',
+          rows: ['Courgette Planned 25 April – 10 May · East bed Sown Tue 28 Apr'],
+        },
+      ]);
+      expect(
+        all('hortinis-garden-plan g.marker-button').map((g) => g.getAttribute('aria-label')),
+      ).toEqual(['Cucumber, Plant · 1–20 May, Open until Wed 20 May']);
+      expect(all('hortinis-garden-plan circle.marker--corner')).toHaveLength(3);
+      expect(text(query(`[data-space-row="${ids.get('West bed')}"]`))).toContain(
+        'Empty · 2 planned',
+      );
+    });
+
+    it('opens a project full screen on a phone from its row', async () => {
+      await project('West bed', 'Cucumber', ['2026-05-01', '2026-05-20']);
+      await render();
+      await until(() => !!query('[data-project]'));
+
+      query('[data-project]')!.click();
+      await until(() => text(dialog()?.querySelector('.head__name')) === 'Cucumber');
+    });
+
+    it('shows projects in the desktop side panel and a project with its actions', async () => {
+      wide.set(true);
+      const id = await project('West bed', 'Cucumber', ['2026-05-01', '2026-05-20']);
+      await render();
+      await until(() => !!query('.panel [data-project]'));
+
+      expect(text(query('#projects-panel-heading'))).toBe('Crop projects 1');
+      query(`.panel [data-project="${id}"]`)!.click();
+      await until(() => text(query('#project-panel-name')) === 'Cucumber');
+      expect(document.activeElement).toBe(query('#project-panel-name'));
+      expect(button('Record sowing', query('.panel')!)).toBeDefined();
+      expect(button('Reschedule', query('.panel')!)).toBeDefined();
+
+      query<HTMLElement>('.panel button[aria-label="More for this crop project"]')!.click();
+      await stable();
+      Array.from(document.body.querySelectorAll<HTMLElement>('[mat-menu-item]'))
+        .find((element) => text(element) === 'Delete')!
+        .click();
+      await until(() => document.activeElement === query('#projects-panel-heading'));
+      expect(text(query('.panel .quiet'))).toContain('No crop projects yet.');
+    });
+
+    it('offers no Delete for a done project in the desktop panel', async () => {
+      wide.set(true);
+      const id = await project('West bed', 'Cucumber', ['2026-05-01', '2026-05-20']);
+      await TestBed.inject(CropProjectService).record(
+        gardenId,
+        id,
+        generateUuidV7(),
+        '2026-05-11' as LocalDate,
+      );
+      await render();
+      await until(() => !!query('.panel [data-project]'));
+
+      query(`.panel [data-project="${id}"]`)!.click();
+      await until(() => text(query('#project-panel-name')) === 'Cucumber');
+      expect(query('.panel button[aria-label="More for this crop project"]')).toBeNull();
+      expect(button('Open the planting', query('.panel')!)).toBeDefined();
+    });
+
+    it('plans a crop in the space shown in the desktop panel', async () => {
+      wide.set(true);
+      await render();
+
+      query(`hortinis-garden-plan g[data-space="${ids.get('West bed')}"]`)!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+      await stable();
+      button('Plan a crop here', query('.panel')!)!.click();
+      await until(() => text(dialog()?.querySelector('h2')) === 'Plan a crop');
+      expect(text(dialog()!.querySelector('mat-select'))).toBe('West bed');
+    });
+
+    it('names projects in French', async () => {
+      TestBed.inject(AppLanguage).select('fr');
+      await project('West bed', 'Cucumber', ['2026-05-01', '2026-05-20']);
+      await render();
+      await until(() => groups().length === 1);
+
+      expect(text(query('#projects-heading'))).toBe('Projets de culture 1');
+      expect(groups()[0]!.heading).toBe('Période en cours 1');
+      expect(groups()[0]!.rows[0]).toBe(
+        'Cucumber Semer · 1–20 mai · West bed Jusqu’au mer. 20 mai',
+      );
     });
   });
 });

@@ -1,0 +1,50 @@
+@let busy = recordForm().submitting();
+<h2 mat-dialog-title>{{ language.text(recordKey) }}</h2>
+<form [formRoot]="recordForm">
+  <mat-dialog-content class="body">
+    <p class="sub">
+      {{ language.text('cropInSpace', { crop: name, space: data.view.spaceName }) }}
+    </p>
+    <hortinis-past-date-field
+      [formField]="recordForm.day"
+      [label]="language.text(sow ? 'sownOnField' : 'plantedOnField')" />
+    @if (stillThere(); as still) {
+      <p class="note">
+        <mat-icon svgIcon="hortinis:info" />
+        <span>{{ still }}</span>
+      </p>
+    }
+    <p class="note">
+      <mat-icon [svgIcon]="icon" />
+      <span>{{ summary() }}</span>
+    </p>
+    @if (gone()) {
+      <p class="alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('projectUnavailable') }}
+      </p>
+    } @else if (failed()) {
+      <p class="alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text(sow ? 'recordFailedSow' : 'recordFailedPlant') }}
+      </p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions class="actions">
+    @if (gone()) {
+      <button matButton="filled" class="save" type="button" [matDialogClose]="undefined">
+        {{ language.text('close') }}
+      </button>
+    } @else {
+      <button matButton type="button" [disabled]="busy" [matDialogClose]="undefined">
+        {{ language.text('cancel') }}
+      </button>
+      <button matButton="filled" class="save" type="submit" [disabled]="busy">
+        @if (failed() && !busy) {
+          <mat-icon svgIcon="hortinis:retry" />
+        }
+        {{ language.text(busy ? 'recording' : failed() ? 'tryAgain' : recordKey) }}
+      </button>
+    }
+  </mat-dialog-actions>
+</form>

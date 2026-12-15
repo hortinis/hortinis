@@ -1,0 +1,132 @@
+@let state = windows();
+@if (failed()) {
+  <p class="none" role="status">
+    <mat-icon svgIcon="hortinis:info" />
+    <span>{{ language.text('catalogWindowsFailed') }}</span>
+  </p>
+} @else if (!state) {
+  <p class="none" aria-live="polite">{{ language.text('readingGuidance') }}</p>
+} @else if (state.status === 'no-catalog') {
+  <p class="none">
+    <mat-icon svgIcon="hortinis:catalog-off" />
+    <span>{{ language.text('catalogNoCatalogWindows') }}</span>
+  </p>
+} @else if (state.status === 'own-crop') {
+  <p class="none">
+    <mat-icon svgIcon="hortinis:info" />
+    <span>{{ language.text('catalogOwnWindows', { crop: cropName() }) }}</span>
+  </p>
+} @else if (state.status === 'no-windows') {
+  <p class="none">
+    <mat-icon svgIcon="hortinis:book" />
+    <span>{{ language.text('catalogNoWindows', { crop: cropName() }) }}</span>
+  </p>
+} @else {
+  <section class="windows" [class.windows--collapsible]="collapsible()" [attr.aria-labelledby]="id">
+    @if (collapsible()) {
+      <h3 class="head">
+        <button
+          type="button"
+          class="toggle"
+          [id]="id"
+          [attr.aria-expanded]="open()"
+          [attr.aria-controls]="id + '-list'"
+          (click)="open.set(!open())">
+          <mat-icon svgIcon="hortinis:book" />
+          <span class="head__text">
+            {{ language.text('catalogWindowsHeading') }}
+            <span class="head__count">· {{ count() }}</span>
+          </span>
+          <mat-icon
+            class="toggle__chevron"
+            [class.toggle__chevron--open]="open()"
+            svgIcon="hortinis:chevron" />
+        </button>
+      </h3>
+    } @else {
+      <h3 class="head" [id]="id">
+        <mat-icon svgIcon="hortinis:book" />
+        <span class="head__text">
+          {{ language.text('catalogWindowsHeading') }}
+          <span class="head__count">· {{ count() }}</span>
+        </span>
+      </h3>
+    }
+    @if (!collapsible() || open()) {
+      <div class="list" [id]="id + '-list'">
+        <p class="as-written">{{ language.text('catalogAsWritten') }}</p>
+        @for (item of items(); track item.ruleId) {
+          @let who = subject(item);
+          <div class="window" [class.window--variety]="item.scope === 'variety'">
+            <p class="window__action">{{ action(item) }}</p>
+            @if (item.timing.kind === 'dates') {
+              <p class="window__when">{{ days(item.timing.start, item.timing.end) }}</p>
+            } @else {
+              <p class="window__when">{{ language.text('windowConditions') }}</p>
+              <ul class="window__conditions">
+                @for (condition of item.timing.conditions; track $index) {
+                  @let shownCondition = conditionText(condition);
+                  <li [attr.lang]="shownCondition.language">{{ shownCondition.text }}</li>
+                }
+              </ul>
+              @if (item.timing.limitations; as limitations) {
+                @let shownLimits = shown(limitations);
+                <p class="window__qual">
+                  {{ language.text('limitationsLabel') }}
+                  <span [attr.lang]="shownLimits.language">{{ shownLimits.text }}</span>
+                </p>
+              }
+            }
+            @for (qualification of item.qualifications; track $index) {
+              @let shownQualification = shown(qualification);
+              <p class="window__qual">
+                {{ language.text('qualificationLabel') }}
+                <span [attr.lang]="shownQualification.language">{{ shownQualification.text }}</span>
+              </p>
+            }
+            @if (place(item); as where) {
+              <p class="window__place">
+                <mat-icon svgIcon="hortinis:globe" />
+                <span>{{ where }}</span>
+              </p>
+            }
+            <p class="window__scope">
+              <mat-icon [svgIcon]="item.scope === 'variety' ? 'hortinis:tag' : 'hortinis:book'" />
+              <span class="window__scope-name">{{ scope(item) }}</span>
+              &ngsp;
+              <span [attr.lang]="who.language">· {{ who.text }}</span>
+            </p>
+            <p class="source">
+              @if (item.source; as source) {
+                @if (source.url) {
+                  <a
+                    class="source__link"
+                    [href]="source.url"
+                    target="_blank"
+                    rel="noopener noreferrer">
+                    {{ source.label }}
+                    <mat-icon svgIcon="hortinis:external" />
+                    <span class="cdk-visually-hidden">{{ language.text('opensOutside') }}</span>
+                  </a>
+                } @else {
+                  <span class="source__name">{{ source.label }}</span>
+                }
+              }
+              @if (item.reviewStatus === 'accepted') {
+                <span class="badge">
+                  <mat-icon svgIcon="hortinis:shield" />
+                  {{ language.text('curatorAccepted') }}
+                </span>
+              } @else if (item.reviewStatus === 'unreviewed') {
+                <span class="badge">{{ language.text('notReviewed') }}</span>
+              }
+              <span class="source__release">
+                {{ language.text('catalogRelease', { release: item.release }) }}
+              </span>
+            </p>
+          </div>
+        }
+      </div>
+    }
+  </section>
+}

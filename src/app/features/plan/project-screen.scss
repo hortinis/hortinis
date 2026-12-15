@@ -1,0 +1,14 @@
+@use '../planting/planting-form/sheet-dialog';
+
+.reschedule {
+  min-height: 52px;
+  border-radius: 26px;
+
+  @media (min-width: 760px) {
+    min-height: 48px;
+  }
+}
+
+.danger {
+  color: var(--mat-sys-error);
+}

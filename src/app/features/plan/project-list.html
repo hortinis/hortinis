@@ -1,0 +1,43 @@
+@for (group of groups(); track group.key) {
+  <div class="group">
+    @if (!flat()) {
+      <h3 class="group__head" [class.group__head--overdue]="group.key === 'overdue'">
+        {{ language.text(group.label) }}
+        <span class="group__count">{{ language.number(group.views.length) }}</span>
+      </h3>
+    }
+    <ul class="rows">
+      @for (view of group.views; track view.project.id) {
+        @let chip = chipOf(view);
+        <li class="row" [class.row--selected]="selectedId() === view.project.id">
+          <button
+            type="button"
+            class="row__open"
+            [attr.data-project]="view.project.id"
+            [attr.aria-current]="selectedId() === view.project.id ? 'true' : null"
+            (click)="open.emit(view)">
+            <span
+              class="pic"
+              [class.pic--done]="chip?.kind === 'done'"
+              [class.pic--waiting]="chip?.kind === 'waiting'">
+              <mat-icon [svgIcon]="icon(view)" />
+            </span>
+            <span class="row__text">
+              <span class="row__name">{{ name(view) }}</span>
+              &ngsp;
+              <span class="row__line">{{ line(view) }}</span>
+              @if (chip) {
+                &ngsp;
+                <span [class]="'chip chip--' + chip.kind">
+                  <mat-icon [svgIcon]="'hortinis:' + chip.icon" />
+                  {{ chip.text }}
+                </span>
+              }
+            </span>
+            <mat-icon class="row__chevron" svgIcon="hortinis:chevron-right" />
+          </button>
+        </li>
+      }
+    </ul>
+  </div>
+}

@@ -1,7 +1,7 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { AppLanguage } from '../../localization/app-language';
 import { type HortinisUuid } from '../../utils/uuid-v7';
-import { GardenPlan, type PlanSpace } from './garden-plan';
+import { GardenPlan, type PlanSpace, type ProjectMarker } from './garden-plan';
 
 const space = (number: number, name: string, extra: Partial<PlanSpace> = {}): PlanSpace => ({
   id: `space-${number}` as HortinisUuid,
@@ -61,7 +61,7 @@ describe('GardenPlan', () => {
     ]);
     expect(shapes().every((g) => g.getAttribute('role') === 'button')).toBe(true);
     expect(shape('space-2').classList).toContain('space--empty');
-    expect(legend()).toEqual(['Growing now', 'Empty']);
+    expect(legend()).toEqual(['Growing now', 'Empty', 'Planned crop', 'Waiting']);
   });
 
   it('gives a tiny space a target of at least 48 px', async () => {
@@ -109,7 +109,7 @@ describe('GardenPlan', () => {
 
     expect(shape('space-1').getAttribute('aria-label')).toBe('Espace 1 : East bed, 4 en culture');
     expect(shape('space-2').getAttribute('aria-label')).toBe('Espace 2 : Patio container, Vide');
-    expect(legend()).toEqual(['En culture', 'Vide']);
+    expect(legend()).toEqual(['En culture', 'Vide', 'Culture prévue', 'En attente']);
   });
 
   it('keeps a long, narrow garden on screen', async () => {
@@ -120,6 +120,76 @@ describe('GardenPlan', () => {
     const ground = root().querySelector('.ground')!;
     const x = Number(ground.getAttribute('x'));
     expect(x + Number(ground.getAttribute('width')) / 2).toBeCloseTo(160);
+  });
+
+  describe('project markers', () => {
+    const marker = (
+      projectId: string,
+      spaceId: string,
+      extra: Partial<ProjectMarker> = {},
+    ): ProjectMarker => ({
+      projectId: projectId as HortinisUuid,
+      spaceId: spaceId as HortinisUuid,
+      state: 'planned',
+      label: projectId,
+      sow: true,
+      ...extra,
+    });
+
+    it('marks a point with a button that opens its project, dashed when waiting', async () => {
+      await render({
+        markers: [
+          marker('Cucumber, Plant · 1–20 May', 'space-5', {
+            point: { across: 0.3, down: 0.5 },
+            sow: false,
+          }),
+          marker('Beetroot', 'space-5', {
+            point: { across: 0.7, down: 0.5 },
+            state: 'waiting',
+          }),
+        ],
+      });
+      let opened: string | undefined;
+      fixture.componentInstance.openProject.subscribe((id) => (opened = id));
+
+      const buttons = Array.from(root().querySelectorAll<SVGGElement>('g.marker-button'));
+      expect(buttons.map((g) => g.getAttribute('aria-label'))).toEqual([
+        'Cucumber, Plant · 1–20 May',
+        'Beetroot',
+      ]);
+      expect(buttons.every((g) => g.getAttribute('role') === 'button')).toBe(true);
+      expect(buttons[1]!.querySelector('.marker')!.classList).toContain('marker--waiting');
+      buttons[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(opened).toBe('Cucumber, Plant · 1–20 May');
+    });
+
+    it('marks a project without a point in its space corner, with a red ring when overdue', async () => {
+      await render({ markers: [marker('Leek', 'space-1', { state: 'overdue' })] });
+
+      const corner = root().querySelector('circle.marker--corner')!;
+      expect(corner.getAttribute('aria-hidden')).toBe('true');
+      expect(corner.classList).toContain('marker--overdue');
+      expect(root().querySelector('g.marker-button')).toBeNull();
+    });
+
+    it('hides the markers of a space not on the plan, and of a space too small for a corner one', async () => {
+      await render({
+        markers: [
+          marker('Basil', 'space-3', { point: { across: 0.5, down: 0.5 } }),
+          marker('Chives', 'space-2'),
+        ],
+      });
+
+      expect(root().querySelectorAll('.marker')).toHaveLength(0);
+    });
+
+    it('names the planned projects of a space', async () => {
+      await render({ spaces: [{ ...spaces[0]!, planned: 2 }] });
+
+      expect(shape('space-1').getAttribute('aria-label')).toBe(
+        'Space 1: East bed, 4 growing, 2 planned',
+      );
+    });
   });
 
   afterEach(() => {

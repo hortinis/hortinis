@@ -85,6 +85,12 @@
                         {{ link }}
                       </span>
                     }
+                    @if (fromProject(entry)) {
+                      <span class="link link--table link--project">
+                        <mat-icon svgIcon="hortinis:project" />
+                        {{ language.text('fromProject') }}
+                      </span>
+                    }
                   </td>
                   <td>{{ target(entry) }}</td>
                   <td class="table__water">{{ litres(entry) }}</td>
@@ -137,6 +143,13 @@
                         {{ linked }}
                       </span>
                     }
+                    @if (fromProject(entry)) {
+                      &ngsp;
+                      <span class="link link--project">
+                        <mat-icon svgIcon="hortinis:project" />
+                        {{ language.text('fromProject') }}
+                      </span>
+                    }
                     @if (entryNote) {
                       <span class="note">{{ entryNote }}</span>
                     }
@@ -184,6 +197,21 @@
       @if (note) {
         <p class="menu-note" id="entry-menu-note">{{ language.text(note) }}</p>
       }
+    } @else if (entry.type === 'planting-cleared') {
+      <button mat-menu-item type="button" (click)="changeCleared(entry)">
+        <mat-icon svgIcon="hortinis:calendar" />
+        {{ language.text('changeDate') }}
+      </button>
+      <button
+        mat-menu-item
+        class="danger"
+        type="button"
+        aria-describedby="entry-menu-note"
+        (click)="deleteCleared(entry)">
+        <mat-icon svgIcon="hortinis:delete" />
+        {{ language.text('deleteEntry') }}
+      </button>
+      <p class="menu-note" id="entry-menu-note">{{ backNote(entry) }}</p>
     } @else {
       <button
         mat-menu-item

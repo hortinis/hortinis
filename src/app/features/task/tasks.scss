@@ -1,6 +1,7 @@
 @use '@angular/material' as mat;
 @use '../forecast/forecast';
 @use '../suggestion/suggestion';
+@use '../plan/project-chips' as project;
 
 // Sizes follow the approved Garden walk milestone 2 design (work/designs/garden-walk-m2).
 $wide: '(min-width: 760px)';
@@ -409,4 +410,50 @@ h1 {
 
 .panel--suggestion h2 {
   margin: 0 0 2px;
+}
+
+@include project.parts;
+
+.project {
+  align-items: center;
+
+  &__icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    margin: 0 4px 0 8px;
+    border-radius: 16px;
+    background: light-dark(#f6e8cc, #4f412a);
+    color: light-dark(#573d0f, #f4dfba);
+
+    mat-icon {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  &__tag {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    margin-top: 2px;
+    color: light-dark(#573d0f, #f4dfba);
+    font: 500 0.75rem/1rem system-ui;
+
+    mat-icon {
+      flex: none;
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  &__chevron {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin-left: auto;
+    color: var(--mat-sys-on-surface-variant);
+  }
 }

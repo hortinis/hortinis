@@ -24,3 +24,19 @@ export function sheetDialogConfig<D>(wide: boolean, data: D): MatDialogConfig<D>
         maxHeight: '100%',
       };
 }
+
+/**
+ * A short dialog: a sheet at the bottom of a phone screen, a small dialog on a larger one.
+ * Garden size, Record, Reschedule and Clear use it.
+ */
+export function shortDialogConfig<D>(wide: boolean, data: D): MatDialogConfig<D> {
+  return {
+    data,
+    autoFocus: 'first-heading',
+    panelClass: wide ? 'hortinis-dialog' : ['hortinis-dialog', 'hortinis-bottom-dialog'],
+    width: wide ? '480px' : '100vw',
+    maxWidth: wide ? undefined : '100vw',
+    maxHeight: 'calc(100dvh - 48px)',
+    position: wide ? undefined : { bottom: '0' },
+  };
+}

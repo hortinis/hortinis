@@ -1,0 +1,69 @@
+<div class="sheet">
+  <div class="sheet__head">
+    <button
+      matIconButton
+      type="button"
+      [attr.aria-label]="language.text('back')"
+      [matDialogClose]="undefined">
+      <mat-icon svgIcon="hortinis:back" />
+    </button>
+    <h2 mat-dialog-title>{{ language.text('pointTitle', { space: data.space.name }) }}</h2>
+  </div>
+  <mat-dialog-content class="sheet__body">
+    <p class="how">
+      <mat-icon svgIcon="hortinis:pin" />
+      <span>{{ language.text('pointHow') }}</span>
+    </p>
+    <div class="box">
+      <hortinis-garden-plan
+        [size]="data.size"
+        [spaces]="data.spaces"
+        [label]="language.text('pointTitle', { space: data.space.name })"
+        [selectedId]="data.space.id"
+        [zoomTo]="data.space.id"
+        [interactive]="false"
+        [picking]="true"
+        [point]="metres() ?? null"
+        (pick)="picked($event)" />
+    </div>
+    <div class="fields">
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ language.text('fromLeft') }}</mat-label>
+        <input
+          matInput
+          inputmode="decimal"
+          autocomplete="off"
+          [value]="left()"
+          (input)="left.set($any($event.target).value)" />
+      </mat-form-field>
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ language.text('fromTop') }}</mat-label>
+        <input
+          matInput
+          inputmode="decimal"
+          autocomplete="off"
+          [value]="top()"
+          (input)="top.set($any($event.target).value)" />
+      </mat-form-field>
+    </div>
+    @if (outside()) {
+      <p class="error" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('pointOutside', { space: data.space.name }) }}
+      </p>
+    } @else {
+      <p class="hint">{{ inside() }}</p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions class="sheet__foot">
+    <div class="sheet__buttons">
+      <button matButton type="button" class="whole" (click)="wholeSpace()">
+        {{ language.text('wholeSpaceButton') }}
+      </button>
+      <button matButton="filled" class="sheet__submit" type="button" (click)="use()">
+        <mat-icon svgIcon="hortinis:check" />
+        {{ language.text('usePoint') }}
+      </button>
+    </div>
+  </mat-dialog-actions>
+</div>

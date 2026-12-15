@@ -22,6 +22,7 @@ import { type Garden } from '../garden';
 import { GardenService } from '../garden/garden-service';
 import { type Planting } from '../planting';
 import { PlantingService } from '../planting/planting-service';
+import { CropProjectService } from '../plan/crop-project-service';
 import { type Space } from '../space';
 import { SpaceService } from '../space/space-service';
 import { TaskService } from '../task/task-service';
@@ -458,6 +459,80 @@ describe('History', () => {
       await until(() => !!entry('Checked soil near the roots: Moist'), 'entry');
       await click(more('Checked soil near the roots: Moist'));
       expect(menuNote()).toBe('The suggestion it closed can open again.');
+    });
+
+    describe('cleared plantings', () => {
+      beforeEach(async () => {
+        await TestBed.inject(PlantingService).clear(basil.id, '2026-06-15' as LocalDate);
+      });
+
+      it('shows the Cleared entry and changes its day', async () => {
+        await open();
+
+        await until(() => !!entry('Cleared'), 'Cleared entry');
+        expect(text(entry('Cleared'))).toBe('Cleared Basil · Patio container');
+        await click(more('Cleared'));
+        expect(menuItems()).toEqual(['Change date', 'Delete entry']);
+        expect(menuNote()).toBe('Basil goes back to Patio container');
+
+        await click(menuItem('Change date'));
+        await until(() => text(dialog()?.querySelector('h2')) === 'Clear Basil', 'Clear sheet');
+        await click(all('button', dialog()!).find((element) => text(element) === 'Today'));
+        await click(all('button', dialog()!).find((element) => text(element) === 'Save'));
+        await until(
+          () => days()[0]?.heading === 'Today · Tuesday 16 June' && !!entry('Cleared'),
+          'Cleared entry moved to today',
+        );
+      });
+
+      it('puts the planting back on Delete entry, and Undo clears it again', async () => {
+        await open();
+        await until(() => !!entry('Cleared'), 'Cleared entry');
+
+        await click(more('Cleared'));
+        await click(menuItem('Delete entry'));
+        await until(() => !entry('Cleared'), 'entry gone');
+        await until(() => snackBar() === 'Basil is back in Patio container. Undo', 'message');
+        const plantings = TestBed.runInInjectionContext(() =>
+          TestBed.inject(PlantingService).plantings(() => patio.id),
+        );
+        await until(() => plantings.value()?.length === 1, 'Basil back in the walk');
+
+        await click(snackButton());
+        await until(() => !!entry('Cleared'), 'Cleared again');
+        await until(() => plantings.value()?.length === 0, 'Basil left the walk again');
+      });
+    });
+
+    it('marks a Sown entry that a crop project recorded', async () => {
+      const id = generateUuidV7();
+      await TestBed.inject(CropProjectService).create(garden.id, id, {
+        spaceId: bed.id,
+        crop: { source: 'own', name: 'Garlic' },
+        start: 'sown',
+        wait: false,
+      });
+      await TestBed.inject(CropProjectService).record(
+        garden.id,
+        id,
+        generateUuidV7(),
+        '2026-06-16' as LocalDate,
+      );
+      await open();
+
+      await until(() => !!entry('Sown Garlic'), 'Sown entry');
+      expect(text(entry('Sown Garlic'))).toBe('Sown Garlic · East bed From a crop project');
+    });
+
+    it('names the Cleared entry in French', async () => {
+      TestBed.inject(AppLanguage).select('fr');
+      await TestBed.inject(PlantingService).clear(basil.id, '2026-06-15' as LocalDate);
+      await open();
+
+      await until(() => !!entry('Terminée'), 'Cleared entry');
+      await click(more('Terminée'));
+      expect(menuItems()).toEqual(['Changer la date', 'Supprimer l’entrée']);
+      TestBed.inject(AppLanguage).select('en');
     });
   });
 

@@ -43,6 +43,10 @@ import { ForecastService } from '../forecast/forecast-service';
 import { precautionWarning } from '../forecast/forecast.rule';
 import { GardenSwitcher } from '../garden/garden-switcher/garden-switcher';
 import { plantNameText } from '../planting/crop-search.rule';
+import { type ProjectView } from '../crop-project';
+import { CropProjectService } from '../plan/crop-project-service';
+import { ProjectDialogs } from '../plan/project-dialogs';
+import { projectChip, projectName, startIcon, windowText } from '../plan/project-text';
 import { PlantingService } from '../planting/planting-service';
 import { SpaceService } from '../space/space-service';
 import { type Dismissal, type Suggestion } from '../suggestion';
@@ -123,6 +127,7 @@ interface TickedTask {
 export class Tasks {
   protected readonly language = inject(AppLanguage);
   protected readonly device = inject(Device);
+  private readonly projectDialogs = inject(ProjectDialogs);
 
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
@@ -161,6 +166,7 @@ export class Tasks {
   protected readonly plantings = computed(() =>
     this.plantingsResource.hasValue() ? (this.plantingsResource.value() ?? []) : [],
   );
+  private readonly projectsRead = inject(CropProjectService).projects(() => this.gardenId());
   private readonly liveTasks = computed(() =>
     this.tasksResource.hasValue() ? this.tasksResource.value() : undefined,
   );
@@ -186,7 +192,10 @@ export class Tasks {
     return new Set(ticked?.done ? [ticked.task.id] : []);
   });
 
-  /** The open tasks with the one just ticked, in their groups; empty groups are left out. */
+  /**
+   * The open tasks with the one just ticked, and the crop projects not done, in their groups;
+   * empty groups are left out. A project sits under Today for its whole window.
+   */
   protected readonly groups = computed(() => {
     const tasks = [...(this.liveTasks() ?? [])];
     const ticked = this.ticked();
@@ -194,9 +203,15 @@ export class Tasks {
       tasks.push(ticked.task);
     }
     const groups = groupTasks(tasks, this.today());
+    const projects = this.projectsRead.value()?.groups;
     return groupOrder
-      .map(({ key, label }) => ({ key, label, tasks: groups[key] }))
-      .filter(({ tasks }) => tasks.length > 0);
+      .map(({ key, label }) => ({
+        key,
+        label,
+        tasks: groups[key],
+        projects: projects?.[key] ?? [],
+      }))
+      .filter(({ tasks, projects }) => tasks.length + projects.length > 0);
   });
 
   /** The task the desktop panel changes; the panel adds a task while this is `null`. */
@@ -328,6 +343,7 @@ export class Tasks {
       !!this.suggestionsResource.error() ||
       !!this.spacesResource.error() ||
       !!this.plantingsResource.error() ||
+      !!this.projectsRead.error() ||
       this.correctionFailed(),
   );
 
@@ -354,7 +370,11 @@ export class Tasks {
     if (!this.gardenId()) {
       return 'no-garden';
     }
-    if (this.liveTasks() === undefined || !this.suggestionsResource.hasValue()) {
+    if (
+      this.liveTasks() === undefined ||
+      !this.suggestionsResource.hasValue() ||
+      !this.projectsRead.hasValue()
+    ) {
       return 'loading';
     }
     return this.groups().length || this.suggestions().open.length ? 'tasks' : 'empty';
@@ -915,10 +935,46 @@ export class Tasks {
       this.suggestionsResource,
       this.spacesResource,
       this.plantingsResource,
+      this.projectsRead,
     ]) {
       if (read.error()) {
         read.reload();
       }
+    }
+  }
+
+  /** "Sow: Beetroot · Detroit 2". */
+  protected projectTitle(view: ProjectView): string {
+    return this.language.text(view.project.start === 'sown' ? 'sowCrop' : 'plantCrop', {
+      crop: projectName(view.project, this.language),
+    });
+  }
+
+  /** The window, or No date. */
+  protected projectWindow(view: ProjectView): string {
+    return windowText(view.project.window, this.language, this.today());
+  }
+
+  /** Waiting, Ready or Window ended; an open or coming window shows its days instead. */
+  protected projectChip(view: ProjectView) {
+    const chip = projectChip(view, this.language, this.today());
+    return chip && ['waiting', 'ready', 'overdue'].includes(chip.kind) ? chip : undefined;
+  }
+
+  protected projectIcon(view: ProjectView): string {
+    return startIcon(view.project);
+  }
+
+  /** A project row: full screen on a phone, the Plan page's side panel on desktop. */
+  protected async openProject(view: ProjectView): Promise<void> {
+    const gardenId = this.gardenId();
+    if (!gardenId) {
+      return;
+    }
+    if (this.device.wide()) {
+      await this.router.navigate(['/plan', gardenId], { state: { project: view.project.id } });
+    } else {
+      await this.projectDialogs.open(gardenId, view.project.id);
     }
   }
 }

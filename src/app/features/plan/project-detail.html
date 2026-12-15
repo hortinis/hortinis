@@ -1,0 +1,87 @@
+@let current = project();
+@let status = view().status;
+<div class="head" [class.head--done]="!!current.recorded">
+  <p class="head__kicker">
+    <mat-icon svgIcon="hortinis:project" />
+    {{ language.text('cropProject') }}
+  </p>
+  <p class="head__name" tabindex="-1" data-focus="project" [id]="headingId()">{{ name() }}</p>
+  <p class="head__sub">
+    {{ language.text(sow() ? 'sowAction' : 'plantAction') }} · {{ view().spaceName }}
+  </p>
+</div>
+
+@if (current.recorded; as recorded) {
+  <p class="recorded">
+    <mat-icon svgIcon="hortinis:check" />
+    <span>{{ language.text(sow() ? 'sownOn' : 'plantedOn', { date: day(recorded.on) }) }}</span>
+  </p>
+} @else if (waiting(); as names) {
+  <div class="box box--waiting">
+    <mat-icon svgIcon="hortinis:wait" />
+    <div>
+      <p class="box__title">{{ language.text('waitingFor', { list: names.join(', ') }) }}</p>
+      <p>{{ language.text('waitBox', { list: waitingList(), space: view().spaceName }) }}</p>
+      <button matButton type="button" class="box__link" (click)="openSpace.emit()">
+        {{ language.text('openSpaceToClear', { space: view().spaceName }) }}
+        <mat-icon iconPositionEnd svgIcon="hortinis:chevron-right" />
+      </button>
+    </div>
+  </div>
+} @else if (status.wait.kind === 'ready') {
+  <p class="box box--ready">
+    <mat-icon svgIcon="hortinis:check" />
+    <span>{{ language.text('readyBox', { space: view().spaceName }) }}</span>
+  </p>
+} @else if (status.timing === 'overdue' && current.window) {
+  <p class="box box--late">
+    <mat-icon svgIcon="hortinis:error" />
+    <span>{{ language.text('lateBox', { date: day(current.window.end) }) }}</span>
+  </p>
+}
+
+<dl class="facts">
+  <dt>{{ language.text('plannedWindow') }}</dt>
+  <dd>
+    <span class="facts__window" tabindex="-1" data-focus="window">{{ windowLine() }}</span>
+    @for (line of earlier(); track $index) {
+      <span class="moved">
+        <mat-icon svgIcon="hortinis:moved" />
+        {{ line }}
+      </span>
+    }
+  </dd>
+  @if (current.recorded; as recorded) {
+    <dt>{{ language.text(sow() ? 'actualSown' : 'actualPlanted') }}</dt>
+    <dd class="facts__actual">{{ day(recorded.on) }}</dd>
+  } @else {
+    <dt>{{ language.text('toDo') }}</dt>
+    <dd>{{ language.text(sow() ? 'sowAction' : 'plantAction') }}</dd>
+  }
+  <dt>{{ language.text('whereLabel') }}</dt>
+  <dd>
+    {{ view().spaceName }}
+    <span class="facts__sub">{{ pointLine() }}</span>
+  </dd>
+</dl>
+
+@if (space()?.rectangle && size(); as gardenSize) {
+  <div class="map">
+    <hortinis-garden-plan
+      [size]="gardenSize"
+      [spaces]="spaces()"
+      [label]="view().spaceName"
+      [selectedId]="current.spaceId"
+      [zoomTo]="current.spaceId"
+      [interactive]="false"
+      [markers]="markers()" />
+  </div>
+}
+
+@if (windows()?.status === 'windows' || windowsFailed()) {
+  <hortinis-catalog-windows
+    [collapsible]="true"
+    [windows]="windows()"
+    [failed]="windowsFailed()"
+    [cropName]="name()" />
+}
