@@ -303,4 +303,30 @@ describe('PlanEditor', () => {
     expect(saved).toEqual([]);
     expect(draft()).toEqual(start);
   });
+
+  it('ends a running drag when a save starts or the space is cleared', async () => {
+    await render('corner', { x: 5.5, y: 4.5, width: 2, length: 1 });
+    const [x, y] = [px(6, 'corner', 'x'), px(5, 'corner', 'y')];
+
+    pointer(edited(), 'pointerdown', x, y);
+    pointer(svg(), 'pointermove', x + metre('corner'), y);
+    expect(draft()).toEqual({ x: 6.5, y: 4.5, width: 2, length: 1 });
+    fixture.componentRef.setInput('disabled', true);
+    await fixture.whenStable();
+    pointer(svg(), 'pointermove', x + 3 * metre('corner'), y);
+    // Once the save is over, the old drag does not come back.
+    fixture.componentRef.setInput('disabled', false);
+    await fixture.whenStable();
+    pointer(svg(), 'pointermove', x + 2 * metre('corner'), y);
+    expect(draft()).toEqual({ x: 6.5, y: 4.5, width: 2, length: 1 });
+
+    // The space is cleared, as after a save: the next move sets no draft.
+    pointer(edited(), 'pointerdown', x + metre('corner'), y);
+    fixture.componentRef.setInput('editedId', null);
+    fixture.componentInstance.draft.set(undefined);
+    await fixture.whenStable();
+    pointer(svg(), 'pointermove', x + 2 * metre('corner'), y);
+    expect(draft()).toBeUndefined();
+    expect(root().querySelector('.size-badge')).toBeNull();
+  });
 });

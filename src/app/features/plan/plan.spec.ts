@@ -9,9 +9,11 @@ import { AppLanguage } from '../../localization/app-language';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { CLOCK, fixedClock } from '../../utils/clock';
 import { Device } from '../../utils/device';
-import { type HortinisUuid } from '../../utils/uuid-v7';
+import { type LocalDate } from '../../utils/local-date.rule';
+import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 import { GardenService } from '../garden/garden-service';
 import { type Rectangle } from '../space';
+import { PlantingService } from '../planting/planting-service';
 import { SpaceService } from '../space/space-service';
 import { Plan } from './plan';
 
@@ -700,6 +702,44 @@ describe('Plan', () => {
         width: 1.2,
         length: 0.8,
       });
+    });
+
+    it('waits for the space itself to leave the plan before focusing its Draw button', async () => {
+      wide.set(true);
+      await render();
+      const north = ids.get('North bed')!;
+      const service = TestBed.inject(SpaceService);
+      const remove = service.removeFromPlan.bind(service);
+      // The write is reported done, but the space table changes only later.
+      vi.spyOn(service, 'removeFromPlan').mockResolvedValueOnce({ ok: true });
+
+      button('Edit plan')!.click();
+      await stable();
+      query(`hortinis-plan-editor g[data-space="${north}"]`)!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+      await stable();
+      button('Remove from plan')!.click();
+      await stable();
+      expect(query(`[data-draw="${north}"]`)).toBeNull();
+
+      // Another live update comes first: a planting in East bed changes the spaces listed.
+      await TestBed.inject(PlantingService).add(gardenId, generateUuidV7(), {
+        spaceId: ids.get('East bed')!,
+        crop: { source: 'own', name: 'Leek' },
+        start: 'sown',
+        date: '2026-05-01' as LocalDate,
+      });
+      const east = () =>
+        query(`hortinis-plan-editor g[data-space="${ids.get('East bed')}"]`)?.getAttribute(
+          'aria-label',
+        );
+      await until(() => east() === 'Space 1: East bed, 1 growing');
+      expect(east()).toBe('Space 1: East bed, 1 growing');
+
+      await remove(gardenId, north);
+      await until(() => document.activeElement === query(`[data-draw="${north}"]`));
+      expect(document.activeElement).toBe(query(`[data-draw="${north}"]`));
     });
   });
 });

@@ -260,4 +260,28 @@ describe('PlaceSpace', () => {
     await stable();
     expect(result).toEqual({ kind: 'placed' });
   });
+
+  it('keeps focus in the field Enter was pressed in while saving and after a failure', async () => {
+    let finish: () => void = () => undefined;
+    vi.spyOn(TestBed.inject(SpaceService), 'placeSpace').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ ok: false, failure: 'space-unavailable' });
+        }),
+    );
+    await open('Raspberry row');
+    const width = inputs()[2]!;
+    width.focus();
+
+    dialog().querySelector('form')!.requestSubmit();
+    await stable();
+    expect(inputs().every((input) => input.readOnly)).toBe(true);
+    expect(document.activeElement).toBe(width);
+
+    finish();
+    await stable();
+    expect(alert()).toBe('Could not save the position. Your measurements are kept.');
+    expect(inputs().some((input) => input.readOnly)).toBe(false);
+    expect(document.activeElement).toBe(width);
+  });
 });

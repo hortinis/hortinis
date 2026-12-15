@@ -1,5 +1,5 @@
 import { Component, inject, input, linkedSignal, model, output } from '@angular/core';
-import { type FieldTree, FormField, FormRoot, form } from '@angular/forms/signals';
+import { type FieldTree, FormField, FormRoot, form, readonly } from '@angular/forms/signals';
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { AppLanguage } from '../../localization/app-language';
@@ -96,9 +96,16 @@ export class PlacementFields {
     },
   });
 
-  protected readonly placementForm = form(this.texts, {
-    submission: { action: async (tree) => this.submit(tree) },
-  });
+  /** Read-only during a save, so focus stays in the field the gardener pressed Enter in. */
+  protected readonly placementForm = form(
+    this.texts,
+    (path) => {
+      for (const field of fields) {
+        readonly(path[field], () => this.disabled());
+      }
+    },
+    { submission: { action: async (tree) => this.submit(tree) } },
+  );
 
   /** Typing a valid set of measurements moves the shape. */
   protected typed(field: Field, event: Event): void {

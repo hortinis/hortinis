@@ -300,6 +300,11 @@ export class PlanEditor {
     if (!drag || event.pointerId !== drag.pointerId) {
       return;
     }
+    // A save started or the space was cleared during the drag: the drag ends here.
+    if (this.disabled() || !this.editedId()) {
+      this.drag = null;
+      return;
+    }
     const at = this.point(event);
     if (drag.kind === 'draw') {
       this.draft.set(rectangleBetween(drag.from, at, this.size()));

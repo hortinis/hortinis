@@ -200,14 +200,14 @@ export class Plan {
   });
   /**
    * Where focus goes once the live read shows a space's change: the selectors to try, the
-   * space, the spaces listed when it was asked and what had focus before the write.
+   * space, whether it was on the plan before the write, and what had focus then.
    */
   private readonly pendingFocus = linkedSignal<
     HortinisUuid | undefined,
     {
       selectors: string[];
       spaceId: HortinisUuid;
-      spaces: PlanSpace[] | undefined;
+      drawn: boolean;
       start: Element | null;
     } | null
   >({ source: () => this.gardenId(), computation: () => null });
@@ -273,8 +273,8 @@ export class Plan {
   constructor() {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     // After Remove from plan or its Undo, focus goes where the live read shows the space. It
-    // waits for one live update at most, and gives up if the gardener has moved focus or the
-    // space is gone.
+    // waits until the space's own change shows, and gives up if the gardener has moved focus
+    // or the space is gone.
     afterRenderEffect(() => {
       const pending = this.pendingFocus();
       const spaces = this.spaces();
@@ -284,8 +284,10 @@ export class Plan {
       untracked(() => {
         const active = this.document.activeElement;
         const moved = !!active && active !== this.document.body && active !== pending.start;
-        const listed = spaces?.some(({ id }) => id === pending.spaceId);
-        if (moved || !listed || this.focus(...pending.selectors) || spaces !== pending.spaces) {
+        const space = spaces?.find(({ id }) => id === pending.spaceId);
+        // The live read has shown its change once it is on or off the plan, unlike before.
+        const shown = !space || !!space.rectangle !== pending.drawn;
+        if (moved || this.focus(...pending.selectors) || shown) {
           this.pendingFocus.set(null);
         }
       });
@@ -508,7 +510,6 @@ export class Plan {
       return;
     }
     const start = this.document.activeElement;
-    const spaces = this.spaces();
     this.editSaving.set(true);
     this.editFailed.set(false);
     let ok: boolean;
@@ -533,7 +534,7 @@ export class Plan {
     this.pendingFocus.set({
       selectors: [`[data-draw="${space.id}"]`],
       spaceId: space.id,
-      spaces,
+      drawn: true,
       start,
     });
   }
@@ -596,7 +597,6 @@ export class Plan {
     rectangle: Rectangle,
   ): Promise<void> {
     const start = this.document.activeElement;
-    const spaces = this.spaces();
     let ok: boolean;
     try {
       ok = (await this.spaceService.placeSpace(gardenId, space.id, rectangle)).ok;
@@ -618,7 +618,7 @@ export class Plan {
           `[data-space-row="${space.id}"] .row__open`,
         ],
         spaceId: space.id,
-        spaces,
+        drawn: false,
         start,
       });
     }
