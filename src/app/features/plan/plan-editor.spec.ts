@@ -20,14 +20,14 @@ const north: PlanSpace = {
 
 /*
  * jsdom lays nothing out, so the editor uses its 320 px fallback width and the SVG sits at the
- * page's top-left. On a phone (corner handle) the 12 × 8 m garden starts after 20 px of ruler
- * and padding, with 30 px kept right for the handle. On desktop (eight handles) it is drawn as
- * the read-only plan is: 316 px wide from x = 2, below the 20 px of the top ruler.
+ * page's top-left. The 12 × 8 m garden starts after the rulers, at x = 28 and y = 20. A metre
+ * is 260 / 12 px on a phone, which keeps 30 px right for the corner handle, and 282 / 12 px on
+ * desktop, which keeps 8 px for the handles.
  */
 type Handles = 'corner' | 'eight';
-const metre = (handles: Handles) => (handles === 'corner' ? 320 - 18 - 4 - 30 : 316) / 12;
+const metre = (handles: Handles) => (handles === 'corner' ? 260 : 282) / 12;
 const px = (metres: number, handles: Handles, axis: 'x' | 'y') =>
-  (axis === 'x' && handles === 'eight' ? 2 : 20) + metres * metre(handles);
+  (axis === 'x' ? 28 : 20) + metres * metre(handles);
 
 describe('PlanEditor', () => {
   let fixture: ComponentFixture<PlanEditor>;
@@ -245,7 +245,7 @@ describe('PlanEditor', () => {
     expect(draft()).toEqual({ x: 6.5, y: 5.5, width: 2, length: 1 });
   });
 
-  it('draws the garden on desktop at the size and place of the read-only plan', async () => {
+  it('draws the garden on desktop close to the read-only plan, with room for the rulers', async () => {
     const size = { width: 10, length: 8 };
     const plan = TestBed.createComponent(GardenPlan);
     plan.componentRef.setInput('size', size);
@@ -261,16 +261,46 @@ describe('PlanEditor', () => {
 
     const ground = (element: HTMLElement) => {
       const rect = element.querySelector('.ground')!;
-      return [rect.getAttribute('x'), rect.getAttribute('width'), rect.getAttribute('height')];
+      const [x, width] = [Number(rect.getAttribute('x')), Number(rect.getAttribute('width'))];
+      return { x, width, centre: x + width / 2 };
     };
-    expect(ground(root())).toEqual(ground(plan.nativeElement as HTMLElement));
+    const editor = ground(root());
+    const view = ground(plan.nativeElement as HTMLElement);
+    expect(view.width - editor.width).toBeLessThanOrEqual(36);
+    expect(Math.abs(view.centre - editor.centre)).toBeLessThanOrEqual(14);
 
-    // A long garden is centred, as on the read-only plan.
-    plan.componentRef.setInput('size', { width: 2, length: 20 });
-    fixture.componentRef.setInput('size', { width: 2, length: 20 });
+    // A long garden is centred, as on the read-only plan, with its ruler labels left of it.
+    plan.componentRef.setInput('size', { width: 2, length: 200 });
+    fixture.componentRef.setInput('size', { width: 2, length: 200 });
     await plan.whenStable();
     await fixture.whenStable();
-    expect(ground(root())).toEqual(ground(plan.nativeElement as HTMLElement));
-    expect(Number(ground(root())[0])).toBeGreaterThan(100);
+    expect(
+      Math.abs(ground(root()).centre - ground(plan.nativeElement as HTMLElement).centre),
+    ).toBeLessThanOrEqual(14);
+    const labels = Array.from(root().querySelectorAll('.axis[text-anchor="end"]'));
+    expect(labels.map((label) => label.textContent?.trim()).at(-1)).toBe('200');
+    expect(labels.every((label) => Number(label.getAttribute('x')) < ground(root()).x)).toBe(true);
+  });
+
+  it('blocks choosing, keys and drags while a save is under way', async () => {
+    const start = { x: 5.5, y: 4.5, width: 2, length: 1 };
+    await render('eight', start);
+    fixture.componentRef.setInput('selectable', true);
+    fixture.componentRef.setInput('disabled', true);
+    await fixture.whenStable();
+    const chosen: string[] = [];
+    const saved: number[] = [];
+    fixture.componentInstance.selectSpace.subscribe(({ name }) => chosen.push(name));
+    fixture.componentInstance.save.subscribe(() => saved.push(1));
+
+    root().querySelector('g[data-space="n"]')!.dispatchEvent(new FocusEvent('focus'));
+    key(edited(), 'ArrowRight');
+    key(edited(), 'Enter');
+    await drag(edited(), [6, 5], [1, 1], 'eight');
+    await drag(root().querySelector('g[data-handle="se"]')!, [7.5, 5.5], [1, 1], 'eight');
+
+    expect(chosen).toEqual([]);
+    expect(saved).toEqual([]);
+    expect(draft()).toEqual(start);
   });
 });

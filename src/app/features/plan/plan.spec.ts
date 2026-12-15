@@ -336,12 +336,12 @@ describe('Plan', () => {
       expect(text(row.querySelector('.drawing-chip'))).toBe('Drawing Raspberry row');
 
       const svg = query('hortinis-plan-editor svg')!;
-      // Desktop Edit plan draws the 12 m garden 316 px wide from x = 2, under a 20 px ruler.
-      const metre = 316 / 12;
+      // Desktop Edit plan draws the 12 m garden 282 px wide from x = 28, under a 20 px ruler.
+      const metre = 282 / 12;
       const at = (type: string, x: number, y: number) =>
         svg.dispatchEvent(
           new PointerEvent(type, {
-            clientX: 2 + x * metre,
+            clientX: 28 + x * metre,
             clientY: 20 + y * metre,
             bubbles: true,
             pointerId: 1,
@@ -458,66 +458,180 @@ describe('Plan', () => {
       expect(all('hortinis-plan-editor .space--error')).toEqual([]);
     });
 
-    it('applies an in-flight save or removal to its own garden only', async () => {
+    /** Holds the next write until `finish` is called, with `ok` or a failure. */
+    function holdWrite(method: 'placeSpace' | 'removeFromPlan') {
+      let finish: (ok: boolean) => void = () => undefined;
+      const service = TestBed.inject(SpaceService) as unknown as Record<
+        typeof method,
+        (...args: unknown[]) => Promise<unknown>
+      >;
+      vi.spyOn(service, method).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = (ok) =>
+              resolve(ok ? { ok: true, value: {} } : { ok: false, failure: 'space-unavailable' });
+          }),
+      );
+      return (ok: boolean) => finish(ok);
+    }
+
+    async function editShape(id: string): Promise<SVGGElement> {
+      const shape = query<SVGGElement>(`hortinis-plan-editor g[data-space="${id}"]`)!;
+      shape.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await stable();
+      return shape;
+    }
+
+    it('blocks the editor while a save runs, so no other space can be chosen', async () => {
+      wide.set(true);
+      await render();
+      const north = ids.get('North bed')!;
+      const finish = holdWrite('placeSpace');
+
+      button('Edit plan')!.click();
+      await stable();
+      key(await editShape(north), 'Enter');
+      await stable();
+
+      expect(button('Saving…', query('.selected')!)!.disabled).toBe(true);
+      expect(button('Done')!.disabled).toBe(true);
+      expect(button('Draw')!.disabled).toBe(true);
+      expect(all('.selected fieldset').every((set) => (set as HTMLFieldSetElement).disabled)).toBe(
+        true,
+      );
+      await editShape(ids.get('East bed')!);
+      key(query('.edit')!, 'Escape');
+      await stable();
+      expect(text(query('.selected__name'))).toBe('North bed');
+
+      finish(false);
+      await stable();
+      expect(text(query('.selected .alert'))).toBe(
+        'Could not save the position. Your measurements are kept.',
+      );
+      expect(button('Try again', query('.selected')!)!.disabled).toBe(false);
+    });
+
+    it('keeps a save that ends after a garden switch away from the garden shown', async () => {
       wide.set(true);
       const other = await TestBed.inject(GardenService).createGarden({ name: 'Allotment' });
       await TestBed.inject(GardenService).setSize(other.id, { width: 6, length: 4 });
-      const greenhouse = await TestBed.inject(SpaceService).createSpace(other.id, {
-        name: 'Greenhouse',
-      });
-      if (!greenhouse.ok) throw new Error(greenhouse.failure);
-      await TestBed.inject(SpaceService).placeSpace(other.id, greenhouse.value.id, {
-        x: 1,
-        y: 1,
-        width: 2,
-        length: 1,
-      });
-      const service = TestBed.inject(SpaceService);
-      let finish: (failed: boolean) => void = () => undefined;
-      vi.spyOn(service, 'placeSpace').mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = (failed) =>
-              resolve(
-                failed ? { ok: false, failure: 'overlap' } : { ok: true, value: {} as never },
-              );
-          }),
-      );
-      vi.spyOn(service, 'removeFromPlan').mockImplementationOnce(
-        () => new Promise((resolve) => setTimeout(() => resolve({ ok: true }), 50)),
-      );
       await render();
       const north = ids.get('North bed')!;
-      const shape = (id: string) => query(`hortinis-plan-editor g[data-space="${id}"]`)!;
+      const finish = holdWrite('placeSpace');
 
-      // Save on Home, then switch to Allotment and choose a space there before it ends.
       button('Edit plan')!.click();
       await stable();
-      shape(north).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      key(await editShape(north), 'Enter');
       await stable();
-      key(shape(north), 'Enter');
-      await stable();
+      // Home, then Allotment, then Home again while the write runs.
       fixture.componentRef.setInput('gardenId', other.id);
       await stable();
+      fixture.componentRef.setInput('gardenId', gardenId);
+      await stable();
       button('Edit plan')!.click();
       await stable();
-      shape(greenhouse.value.id).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(query('.selected')).toBeNull();
+      // The editor stays blocked until the first write ends.
+      await editShape(north);
+      expect(query('.selected')).toBeNull();
+
+      finish(true);
+      await stable();
+      expect(text(document.body.querySelector('.mat-mdc-snack-bar-label'))).toBe(
+        'North bed is on the plan.',
+      );
+      expect(query('.selected')).toBeNull();
+      await editShape(north);
+      expect(text(query('.selected__name'))).toBe('North bed');
+    });
+
+    it('still offers Undo for a removal that ends after a garden switch', async () => {
+      wide.set(true);
+      const other = await TestBed.inject(GardenService).createGarden({ name: 'Allotment' });
+      await TestBed.inject(GardenService).setSize(other.id, { width: 6, length: 4 });
+      await render();
+      const patio = ids.get('Patio container')!;
+      const finish = holdWrite('removeFromPlan');
+
+      button('Edit plan')!.click();
+      await stable();
+      await editShape(patio);
+      button('Remove from plan')!.click();
+      await stable();
+      fixture.componentRef.setInput('gardenId', other.id);
       await stable();
       finish(true);
       await stable();
 
-      expect(text(query('.selected__name'))).toBe('Greenhouse');
-      expect(all('.selected .alert')).toEqual([]);
-      expect(button('Save', query('.selected')!)!.disabled).toBe(false);
-
-      // Remove on Allotment, then go back to Home before it ends: no message names it there.
-      button('Remove from plan')!.click();
-      fixture.componentRef.setInput('gardenId', gardenId);
-      await stable();
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      await stable();
-      expect(document.body.querySelector('.mat-mdc-snack-bar-label')).toBeNull();
+      expect(text(document.body.querySelector('.mat-mdc-snack-bar-label'))).toBe(
+        'Patio container removed from the plan. It stays in the walk. Undo',
+      );
       expect(query('.selected')).toBeNull();
+    });
+
+    it('changes nothing on a page left during a save', async () => {
+      wide.set(true);
+      await render();
+      const finish = holdWrite('placeSpace');
+
+      button('Edit plan')!.click();
+      await stable();
+      key(await editShape(ids.get('North bed')!), 'Enter');
+      await stable();
+      fixture.destroy();
+      finish(true);
+      await stable();
+
+      expect(text(document.body.querySelector('.mat-mdc-snack-bar-label'))).toBe(
+        'North bed is on the plan.',
+      );
+    });
+
+    it('keeps focus the gardener moved during a removal, and stops waiting after one update', async () => {
+      wide.set(true);
+      await render();
+      const north = ids.get('North bed')!;
+      const finish = holdWrite('removeFromPlan');
+
+      button('Edit plan')!.click();
+      await stable();
+      await editShape(north);
+      button('Remove from plan')!.click();
+      await stable();
+      // Focus moves to Garden size while the write runs: it stays there.
+      const size = button('Garden size', query('.edit-bar')!)!;
+      size.focus();
+      finish(true);
+      await until(() => !!query(`[data-draw="${north}"]`));
+      await stable();
+      expect(document.activeElement).toBe(size);
+
+      // Leaving Edit plan and coming back later does not pull focus to its Draw button.
+      button('Done')!.click();
+      await stable();
+      button('Edit plan')!.click();
+      await stable();
+      expect(document.activeElement).toBe(query('.edit'));
+    });
+
+    it('says Undo failed when putting the space back throws', async () => {
+      wide.set(true);
+      await render();
+      const patio = ids.get('Patio container')!;
+
+      button('Edit plan')!.click();
+      await stable();
+      await editShape(patio);
+      button('Remove from plan')!.click();
+      await until(() => !query(`hortinis-plan-editor g[data-space="${patio}"]`));
+      vi.spyOn(TestBed.inject(SpaceService), 'placeSpace').mockRejectedValueOnce(
+        new Error('quota'),
+      );
+      button('Undo', document.body)!.click();
+      await stable();
+
+      expect(text(document.body.querySelector('.mat-mdc-snack-bar-label'))).toBe('Could not undo.');
     });
 
     it('moves no focus when Undo fails or once the gardener has moved on', async () => {

@@ -22,11 +22,14 @@ import {
 } from './plan-geometry.rule';
 import { planWidth } from './plan-width';
 
-/** Room for the rulers at the top and left, in px. */
-const ruler = 18;
+/** Room for the rulers, in px: the top one, and the left one wide enough for "100". */
+const ruler = { top: 18, left: 26 };
 const pad = 2;
-/** Room right of and under the garden for the size badge and the phone's corner handle. */
-const room = { corner: { right: 30, below: 52 }, eight: { below: 30 } };
+/**
+ * Room right of and under the garden for the handles, the size badge and the phone's corner
+ * handle, in px.
+ */
+const room = { corner: { right: 30, below: 52 }, eight: { right: 8, below: 30 } };
 /** The phone's corner handle: its radius and how far it sits from the corner. */
 const handleRadius = 24;
 const handleOffset = { x: 30, y: 24 };
@@ -77,6 +80,8 @@ export class PlanEditor {
   /** The space the draft overlaps, outlined in red. */
   readonly overlapId = input<string | null>(null);
   readonly label = input.required<string>();
+  /** A save or removal is under way: nothing can be chosen, moved or resized meanwhile. */
+  readonly disabled = input(false);
 
   readonly selectSpace = output<PlanSpace>();
   /** Enter on the shape. */
@@ -90,29 +95,33 @@ export class PlanEditor {
   private drag: Drag | null = null;
 
   /**
-   * Metres to px. On desktop it matches the read-only plan, so opening Edit plan keeps the
-   * garden's size and place; the rulers sit in the space around it. The phone leaves room for
-   * the rulers and the corner handle, and keeps the fields within reach.
+   * Metres to px, after the room for the rulers and handles. On desktop the garden is drawn
+   * as close as that allows to the read-only plan, centred, so opening Edit plan barely moves
+   * it. The phone keeps a lower height, so the fields stay within reach.
    */
   protected readonly scale = computed(() => {
     const { width, length } = this.size();
-    return this.handles() === 'eight'
-      ? Math.min((this.width() - 2 * pad) / width, planMaxHeight / length)
-      : Math.min(
-          (this.width() - ruler - 2 * pad - room.corner.right) / width,
-          phoneMaxHeight / length,
-        );
+    const maxHeight = this.handles() === 'eight' ? planMaxHeight : phoneMaxHeight;
+    return Math.min(this.room() / width, maxHeight / length);
   });
-  /** Where the garden's top-left corner is drawn, in px; centred on desktop like the plan. */
+  /** The width left for the garden, in px. */
+  private readonly room = computed(
+    () => this.width() - ruler.left - 2 * pad - room[this.handles()].right,
+  );
+  /** Where the garden's top-left corner is drawn, in px. */
   private readonly origin = computed(() => ({
     x:
-      this.handles() === 'eight'
-        ? pad + Math.max(0, (this.width() - 2 * pad - this.size().width * this.scale()) / 2)
-        : ruler + pad,
-    y: ruler + pad,
+      ruler.left +
+      pad +
+      (this.handles() === 'eight'
+        ? Math.max(0, (this.room() - this.size().width * this.scale()) / 2)
+        : 0),
+    y: ruler.top + pad,
   }));
   protected readonly height = computed(() =>
-    Math.round(ruler + this.size().length * this.scale() + 2 * pad + room[this.handles()].below),
+    Math.round(
+      ruler.top + this.size().length * this.scale() + 2 * pad + room[this.handles()].below,
+    ),
   );
   protected readonly ground = computed(() => ({
     x: this.left(0),
@@ -192,9 +201,9 @@ export class PlanEditor {
     return this.origin().y + metres * this.scale();
   }
 
-  /** Where the left ruler's labels go, just left of the garden. */
+  /** Where the left ruler's labels end, just left of the garden. */
   protected rulerX(): number {
-    return this.origin().x - 10;
+    return this.origin().x - 4;
   }
 
   private toBox(rectangle: Rectangle) {
@@ -217,7 +226,7 @@ export class PlanEditor {
   }
 
   protected choose(space: PlanSpace, edited: boolean): void {
-    if (this.selectable() && !edited) {
+    if (this.selectable() && !edited && !this.disabled()) {
       this.selectSpace.emit(space);
     }
   }
@@ -233,9 +242,12 @@ export class PlanEditor {
     };
   }
 
-  /** Only the main button of the first pointer drags: not a right-click or a second finger. */
+  /**
+   * Only the main button of the first pointer drags, not a right-click or a second finger,
+   * and nothing drags during a save.
+   */
   private primary(event: PointerEvent): boolean {
-    return event.isPrimary && event.button === 0;
+    return event.isPrimary && event.button === 0 && !this.disabled();
   }
 
   private capture(event: PointerEvent): void {
@@ -317,7 +329,7 @@ export class PlanEditor {
   /** Arrows move, Shift + arrows move 1 m, Alt + arrows resize, Enter saves. */
   protected shapeKey(event: KeyboardEvent, edited: boolean): void {
     const draft = this.draft();
-    if (!edited || !draft) {
+    if (!edited || !draft || this.disabled()) {
       return;
     }
     if (event.key === 'Enter') {
@@ -349,7 +361,7 @@ export class PlanEditor {
   protected handleKey(event: KeyboardEvent): void {
     const draft = this.draft();
     const direction = this.direction(event.key);
-    if (!draft || !direction) {
+    if (!draft || !direction || this.disabled()) {
       return;
     }
     event.preventDefault();

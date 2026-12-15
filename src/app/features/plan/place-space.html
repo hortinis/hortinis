@@ -27,6 +27,7 @@
         [invalid]="problems().length > 0"
         [overlapId]="overlapId()"
         [label]="language.text('placeTitle', { space: data.space.name })"
+        [disabled]="busy"
         (save)="submitFields()" />
     </div>
     @if (problemText(); as text) {
@@ -43,6 +44,7 @@
     }
     <hortinis-placement-fields
       [formId]="formId"
+      [disabled]="busy"
       [rectangle]="draft()"
       (rectangleChange)="draft.set($event)"
       (save)="save($event)" />

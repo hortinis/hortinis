@@ -3,6 +3,7 @@ import {
   afterRenderEffect,
   Component,
   computed,
+  DestroyRef,
   DOCUMENT,
   effect,
   type ElementRef,
@@ -167,10 +168,8 @@ export class Plan {
     source: () => this.gardenId(),
     computation: () => null,
   });
-  protected readonly editSaving = linkedSignal({
-    source: () => this.gardenId(),
-    computation: () => false,
-  });
+  /** A save or removal is under way; the editor is blocked until it ends. */
+  protected readonly editSaving = signal(false);
   protected readonly editFailed = linkedSignal({
     source: () => this.gardenId(),
     computation: () => false,
@@ -199,11 +198,21 @@ export class Plan {
     const overlap = this.editProblems().find(({ kind }) => kind === 'overlap');
     return overlap?.kind === 'overlap' ? overlap.space.id : null;
   });
-  /** Where focus goes once the live read shows it, and what had focus when it was asked. */
+  /**
+   * Where focus goes once the live read shows a space's change: the selectors to try, the
+   * space, the spaces listed when it was asked and what had focus before the write.
+   */
   private readonly pendingFocus = linkedSignal<
     HortinisUuid | undefined,
-    { selectors: string[]; start: Element | null } | null
+    {
+      selectors: string[];
+      spaceId: HortinisUuid;
+      spaces: PlanSpace[] | undefined;
+      start: Element | null;
+    } | null
   >({ source: () => this.gardenId(), computation: () => null });
+  /** Set once the page is gone: a write that ends later changes nothing on it. */
+  private destroyed = false;
   /** Focus moved by the page to a space; it must not choose that space again. */
   private focusing = false;
 
@@ -262,19 +271,21 @@ export class Plan {
   });
 
   constructor() {
-    // After Remove from plan or its Undo, focus goes where the live read shows the space,
-    // unless the gardener has moved focus meanwhile. It ends with the page and on a garden
-    // change.
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    // After Remove from plan or its Undo, focus goes where the live read shows the space. It
+    // waits for one live update at most, and gives up if the gardener has moved focus or the
+    // space is gone.
     afterRenderEffect(() => {
       const pending = this.pendingFocus();
-      this.spaces();
+      const spaces = this.spaces();
       if (!pending) {
         return;
       }
       untracked(() => {
         const active = this.document.activeElement;
         const moved = !!active && active !== this.document.body && active !== pending.start;
-        if (moved || this.focus(...pending.selectors)) {
+        const listed = spaces?.some(({ id }) => id === pending.spaceId);
+        if (moved || !listed || this.focus(...pending.selectors) || spaces !== pending.spaces) {
           this.pendingFocus.set(null);
         }
       });
@@ -424,7 +435,7 @@ export class Plan {
 
   /** Chooses the space to place: its rectangle, or a free spot for one not on the plan. */
   protected edit(space: PlanSpace): void {
-    if (this.focusing || this.editedId() === space.id) {
+    if (this.focusing || this.editSaving() || this.editedId() === space.id) {
       return;
     }
     this.editedId.set(space.id);
@@ -434,6 +445,9 @@ export class Plan {
   }
 
   protected draw(space: PlanSpace): void {
+    if (this.editSaving()) {
+      return;
+    }
     this.editedId.set(space.id);
     this.draft.set(undefined);
     this.drawingId.set(space.id);
@@ -471,17 +485,18 @@ export class Plan {
     } catch {
       ok = false;
     }
-    // The page may show another garden by now; this result is not about it.
-    if (this.gardenId() !== gardenId) {
+    this.editSaving.set(false);
+    if (ok) {
+      this.placedMessage(space);
+    }
+    if (!this.stillEditing(gardenId, space.id)) {
       return;
     }
-    this.editSaving.set(false);
     if (!ok) {
       this.editFailed.set(true);
       return;
     }
     this.cancelEdit();
-    this.placedMessage(space);
     this.focusLater(`.edit [data-space="${space.id}"]`);
   }
 
@@ -492,6 +507,8 @@ export class Plan {
     if (!gardenId || !space || !rectangle || this.editSaving()) {
       return;
     }
+    const start = this.document.activeElement;
+    const spaces = this.spaces();
     this.editSaving.set(true);
     this.editFailed.set(false);
     let ok: boolean;
@@ -500,19 +517,30 @@ export class Plan {
     } catch {
       ok = false;
     }
-    if (this.gardenId() !== gardenId) {
+    this.editSaving.set(false);
+    if (ok) {
+      this.removedMessage(gardenId, space, rectangle);
+    }
+    if (!this.stillEditing(gardenId, space.id)) {
       return;
     }
-    this.editSaving.set(false);
     if (!ok) {
       this.editFailed.set(true);
       return;
     }
-    const start = this.document.activeElement;
     this.cancelEdit();
-    this.removedMessage(gardenId, space, rectangle);
     // Its Draw button appears once the live read shows it off the plan.
-    this.pendingFocus.set({ selectors: [`[data-draw="${space.id}"]`], start });
+    this.pendingFocus.set({
+      selectors: [`[data-draw="${space.id}"]`],
+      spaceId: space.id,
+      spaces,
+      start,
+    });
+  }
+
+  /** Whether the page still shows the garden and the space a write began with. */
+  private stillEditing(gardenId: HortinisUuid, spaceId: HortinisUuid): boolean {
+    return !this.destroyed && this.gardenId() === gardenId && this.editedId() === spaceId;
   }
 
   /** Cancel: the change of the current space is dropped and focus goes back to it. */
@@ -527,6 +555,9 @@ export class Plan {
   /** Escape: the first press cancels the current space's change, a second leaves Edit plan. */
   protected escape(event: Event): void {
     event.preventDefault();
+    if (this.editSaving()) {
+      return;
+    }
     if (this.editedId() || this.drawingId()) {
       this.cancelCurrent();
     } else {
@@ -555,29 +586,42 @@ export class Plan {
       this.language.text('undo'),
       { duration: messageDuration, panelClass: 'hortinis-snackbar' },
     );
-    message.onAction().subscribe(() => {
-      const start = this.document.activeElement;
-      void this.spaceService.placeSpace(gardenId, space.id, rectangle).then((result) => {
-        if (!result.ok) {
-          this.snackBar.open(this.language.text('undoFailed'), undefined, {
-            duration: messageDuration,
-            panelClass: 'hortinis-snackbar',
-          });
-          return;
-        }
-        if (this.gardenId() === gardenId) {
-          // The control that removed it is gone: focus the space, back on the plan or in its
-          // row.
-          this.pendingFocus.set({
-            selectors: [
-              `.edit [data-space="${space.id}"]`,
-              `[data-space-row="${space.id}"] .row__open`,
-            ],
-            start,
-          });
-        }
+    message.onAction().subscribe(() => void this.undoRemove(gardenId, space, rectangle));
+  }
+
+  /** Puts a space back where it was; focus follows it once the plan shows it again. */
+  private async undoRemove(
+    gardenId: HortinisUuid,
+    space: PlanSpace,
+    rectangle: Rectangle,
+  ): Promise<void> {
+    const start = this.document.activeElement;
+    const spaces = this.spaces();
+    let ok: boolean;
+    try {
+      ok = (await this.spaceService.placeSpace(gardenId, space.id, rectangle)).ok;
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      this.snackBar.open(this.language.text('undoFailed'), undefined, {
+        duration: messageDuration,
+        panelClass: 'hortinis-snackbar',
       });
-    });
+      return;
+    }
+    if (!this.destroyed && this.gardenId() === gardenId) {
+      // The control that removed it is gone: focus the space, on the plan or in its row.
+      this.pendingFocus.set({
+        selectors: [
+          `.edit [data-space="${space.id}"]`,
+          `[data-space-row="${space.id}"] .row__open`,
+        ],
+        spaceId: space.id,
+        spaces,
+        start,
+      });
+    }
   }
 
   // The size form of a garden without a size

@@ -66,6 +66,8 @@ export class PlacementFields {
   readonly rectangle = model.required<Rectangle>();
   /** The `id` of the form element, for the Save button's `form` attribute. */
   readonly formId = input.required<string>();
+  /** A save is under way: the fields cannot change. */
+  readonly disabled = input(false);
   readonly save = output<Rectangle>();
 
   protected readonly labels: Record<Field, MessageKey> = {

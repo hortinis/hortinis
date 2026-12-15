@@ -51,7 +51,12 @@
               <mat-icon svgIcon="hortinis:edit" />
               {{ language.text('gardenSize') }}
             </button>
-            <button matButton="filled" type="button" data-focus="done" (click)="doneEditing()">
+            <button
+              matButton="filled"
+              type="button"
+              data-focus="done"
+              [disabled]="editSaving()"
+              (click)="doneEditing()">
               <mat-icon svgIcon="hortinis:check" />
               {{ language.text('doneEditing') }}
             </button>
@@ -70,6 +75,7 @@
                 [invalid]="editProblems().length > 0"
                 [overlapId]="overlapId()"
                 [label]="planLabel"
+                [disabled]="editSaving()"
                 (selectSpace)="edit($event)"
                 (save)="submitEdit()"
                 (drawn)="drawn()" />
@@ -96,10 +102,15 @@
                           matButton="outlined"
                           type="button"
                           [attr.data-draw]="space.id"
+                          [disabled]="editSaving()"
                           (click)="draw(space)">
                           {{ language.text('draw') }}
                         </button>
-                        <button matButton type="button" (click)="edit(space)">
+                        <button
+                          matButton
+                          type="button"
+                          [disabled]="editSaving()"
+                          (click)="edit(space)">
                           {{ language.text('putOnPlan') }}
                         </button>
                       }
@@ -126,6 +137,7 @@
                     }
                     <hortinis-placement-fields
                       formId="plan-edit-fields"
+                      [disabled]="editSaving()"
                       [rectangle]="rectangle"
                       (rectangleChange)="setDraft($event)"
                       (save)="saveEdit($event)" />

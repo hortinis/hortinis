@@ -41,7 +41,7 @@
         </text>
       }
       @for (metres of grid().labelsDown; track metres) {
-        <text class="axis" text-anchor="middle" [attr.x]="rulerX()" [attr.y]="top(metres) + 3">
+        <text class="axis" text-anchor="end" [attr.x]="rulerX()" [attr.y]="top(metres) + 3">
           {{ language.number(metres) }}
         </text>
       }

@@ -144,14 +144,15 @@ describe('PlaceSpace', () => {
     await stable();
     expect(await stored(spaces[2]!.id)).toEqual(target);
 
-    // By pointer: the editor's 320 px fallback width gives (320 - 52) / 12 px a metre.
+    // By pointer: the editor's 320 px fallback width, less 26 px of left ruler, 4 of padding
+    // and 30 for the handle, gives 260 / 12 px a metre, from x = 28 and y = 20.
     await TestBed.inject(SpaceService).removeFromPlan(gardenId, spaces[2]!.id);
     await open('Raspberry row', start);
-    const metre = (320 - 52) / 12;
+    const metre = 260 / 12;
     const at = (x: number, y: number, type: string, element: Element) =>
       element.dispatchEvent(
         new PointerEvent(type, {
-          clientX: 20 + x * metre,
+          clientX: 28 + x * metre,
           clientY: 20 + y * metre,
           bubbles: true,
           pointerId: 1,
