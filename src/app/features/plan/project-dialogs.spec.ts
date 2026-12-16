@@ -315,6 +315,30 @@ describe('ProjectDialogs', () => {
       expect(await plantingCount()).toBe(1);
     });
 
+    it('keeps a planting recorded in another tab, and offers no Undo for it', async () => {
+      const id = await project();
+      const stale = await view(id);
+      const first = generateUuidV7();
+      await TestBed.inject(CropProjectService).record(
+        gardenId,
+        id,
+        first,
+        '2026-05-11' as LocalDate,
+      );
+      const recorded = TestBed.inject(ProjectDialogs).record(gardenId, stale);
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+
+      button('Record sowing')!.click();
+      expect((await recorded)?.id).toBe(first);
+      await until(
+        () =>
+          snackBar() ===
+          'French bean · Contender was already recorded in North bed. Nothing was added.',
+      );
+      expect(document.body.querySelector('mat-snack-bar-container button')).toBeNull();
+      expect(await plantingCount()).toBe(2);
+    });
+
     it('keeps the day after a failed write and records on Try again', async () => {
       const id = await project();
       const service = TestBed.inject(CropProjectService);

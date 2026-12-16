@@ -101,6 +101,8 @@ export class SpaceWork {
   private readonly focusTaskId = signal<HortinisUuid | null>(null);
   /** A planting whose row takes focus once the walk shows it. */
   private readonly focusPlantingId = signal<HortinisUuid | null>(null);
+  /** A project leaving Planned here, and the rows after and before it, nearest first. */
+  private readonly leavingProject = signal<{ id: HortinisUuid; next: HortinisUuid[] } | null>(null);
   /** A new planting whose row takes focus once the live read shows it. */
   private readonly newPlantingId = signal<HortinisUuid | null>(null);
   /** A project whose Record button takes focus once the walk shows it. */
@@ -162,6 +164,23 @@ export class SpaceWork {
       }
     });
     afterRenderEffect(() => {
+      const leaving = this.leavingProject();
+      const planned = this.planned();
+      if (!leaving || planned.some(({ project }) => project.id === leaving.id)) {
+        return;
+      }
+      this.leavingProject.set(null);
+      const host = this.host.nativeElement;
+      const next = leaving.next
+        .map((id) => host.querySelector<HTMLElement>(`[data-project="${id}"]`))
+        .find((element) => !!element);
+      if (next) {
+        next.focus();
+      } else {
+        this.focusPlantings();
+      }
+    });
+    afterRenderEffect(() => {
       const id = this.newPlantingId();
       if (id && this.plantings()?.some((planting) => planting.id === id)) {
         this.newPlantingId.set(null);
@@ -214,6 +233,18 @@ export class SpaceWork {
     if (active?.value === id) {
       this.leavingTaskId.set(id);
     }
+  }
+
+  /**
+   * Once a deleted or recorded project leaves Planned here, moves focus to the next project,
+   * or the previous one, or Plantings. `ids` is the list as it was when the project opened.
+   */
+  projectLeft(id: HortinisUuid, ids: readonly HortinisUuid[]): void {
+    const index = ids.indexOf(id);
+    this.leavingProject.set({
+      id,
+      next: [...ids.slice(index + 1), ...ids.slice(0, Math.max(index, 0)).reverse()],
+    });
   }
 
   /** Moves focus to a planting just added, once the walk shows its row. */

@@ -1241,6 +1241,30 @@ describe('Walk', () => {
         await until(() => document.activeElement === row('Lettuce'), 'focus on Lettuce');
       });
 
+      it('moves focus to the next planned project after deleting one from its screen', async () => {
+        const garlic = await project('Garlic', ['2026-12-01', '2026-12-20']);
+        const leek = await project('Leek', ['2026-12-02', '2026-12-20']);
+        await visit(patio);
+        await until(() => lines('.project').length === 2, 'planned projects');
+
+        card().querySelector<HTMLElement>(`[data-project="${garlic}"]`)!.click();
+        await until(
+          () => body().querySelector('hortinis-project-screen .head__name') !== null,
+          'screen',
+        );
+        labelled('More for this crop project').click();
+        await until(() => body().querySelector('.mat-mdc-menu-item') !== null, 'menu');
+        Array.from(body().querySelectorAll<HTMLElement>('.mat-mdc-menu-item'))
+          .find((item) => item.textContent?.trim() === 'Delete')!
+          .click();
+
+        await until(() => lines('.project').length === 1, 'Garlic gone');
+        await until(
+          () => document.activeElement === card().querySelector(`[data-project="${leek}"]`),
+          'focus on Leek',
+        );
+      });
+
       it('records a planned project from the card, and focus moves to the new planting', async () => {
         await project('Garlic', ['2026-12-01', '2026-12-20']);
         await visit(patio);

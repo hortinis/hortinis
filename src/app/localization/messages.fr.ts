@@ -783,6 +783,7 @@ export const french: Record<MessageKey, string> = {
   moreProjectsOne: '{count} autre projet de culture',
   moreProjectsOther: '{count} autres projets de culture',
   dateAfterCleared: 'Choisissez le {date} ou un jour avant : elle a été terminée ce jour-là.',
+  alreadyRecorded: 'Déjà noté dans {space} : {crop}. Rien n’a été ajouté.',
   catalogWindowsHeading: 'Ce que dit le catalogue',
   catalogAsWritten:
     'Affiché tel quel, pour les régions indiquées. Hortinis ne les compare ni à votre jardin ni à vos dates.',

@@ -15,7 +15,7 @@ import { CropProjectService } from './crop-project-service';
 import { type ProjectFormData } from './project-form';
 import { type ProjectScreenData } from './project-screen';
 import { projectName, windowText } from './project-text';
-import { type RecordProjectData } from './record-project';
+import { type RecordProjectData, type RecordProjectResult } from './record-project';
 import { type RescheduleProjectData } from './reschedule-project';
 
 /** How long a message stays, in milliseconds. */
@@ -98,8 +98,9 @@ export class ProjectDialogs {
   }
 
   /**
-   * Record sowing or planting; resolves with the new planting. Its message has Undo, which
-   * removes the planting and reopens the project; `undone` runs once it has.
+   * Record sowing or planting; resolves with the planting. When the dialog added it, its
+   * message has Undo, which removes the planting and reopens the project; `undone` runs once
+   * it has. A project already recorded keeps its planting and says so, without Undo.
    */
   async record(
     gardenId: HortinisUuid,
@@ -107,13 +108,26 @@ export class ProjectDialogs {
     undone?: () => void,
   ): Promise<Planting | undefined> {
     const { RecordProject: component } = await import('./record-project');
-    const ref = this.dialog.open<InstanceType<typeof component>, RecordProjectData, Planting>(
-      component,
-      this.short({ gardenId, view }),
-    );
-    const planting = await firstValueFrom(ref.afterClosed());
-    if (!planting) {
+    const ref = this.dialog.open<
+      InstanceType<typeof component>,
+      RecordProjectData,
+      RecordProjectResult
+    >(component, this.short({ gardenId, view }));
+    const result = await firstValueFrom(ref.afterClosed());
+    if (!result) {
       return undefined;
+    }
+    const { planting, added } = result;
+    if (!added) {
+      this.snackBar.open(
+        this.language.text('alreadyRecorded', {
+          crop: projectName(view.project, this.language),
+          space: view.spaceName,
+        }),
+        undefined,
+        { duration: messageDuration, panelClass: 'hortinis-snackbar' },
+      );
+      return planting;
     }
     const text = this.language.text(planting.start === 'sown' ? 'sownSnack' : 'plantedSnack', {
       crop: projectName(view.project, this.language),
@@ -124,8 +138,8 @@ export class ProjectDialogs {
       panelClass: 'hortinis-snackbar',
     });
     message.onAction().subscribe(() => {
-      void this.plantings.remove(planting.id).then((result) => {
-        if (result.ok) {
+      void this.plantings.remove(planting.id).then((removed) => {
+        if (removed.ok) {
           undone?.();
         } else {
           this.message('undoFailed');

@@ -212,6 +212,11 @@ describe('GardenPlan', () => {
         ).toBeGreaterThanOrEqual(left);
       }
 
+      // A tap on them goes through to the space, which opens.
+      for (const element of [corners[0]!, more]) {
+        expect(getComputedStyle(element).pointerEvents).toBe('none');
+      }
+
       TestBed.inject(AppLanguage).select('fr');
       await fixture.whenStable();
       expect(root().querySelector('g.marker-more')!.getAttribute('aria-label')).toBe(

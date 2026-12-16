@@ -26,6 +26,12 @@ export interface RecordProjectData {
   readonly view: ProjectView;
 }
 
+/** The planting, and whether this dialog added it or the project was already recorded. */
+export interface RecordProjectResult {
+  readonly planting: Planting;
+  readonly added: boolean;
+}
+
 /**
  * Record sowing or Record planting: the day, today or before, adds the real planting in the
  * project's space and makes the project done. Repeated taps write once.
@@ -39,7 +45,8 @@ export interface RecordProjectData {
 export class RecordProject {
   protected readonly language = inject(AppLanguage);
   protected readonly data = inject<RecordProjectData>(MAT_DIALOG_DATA);
-  private readonly dialogRef = inject<MatDialogRef<RecordProject, Planting>>(MatDialogRef);
+  private readonly dialogRef =
+    inject<MatDialogRef<RecordProject, RecordProjectResult>>(MatDialogRef);
   private readonly projects = inject(CropProjectService);
   private readonly today = inject(Today).date;
 
@@ -76,7 +83,11 @@ export class RecordProject {
               this.model().day,
             );
             if (result.ok) {
-              this.dialogRef.close(result.value);
+              // Recorded already, here or in another tab, it returns that planting instead.
+              this.dialogRef.close({
+                planting: result.value,
+                added: result.value.id === this.plantingId,
+              });
             } else if (result.failure === 'date-in-future') {
               return {
                 kind: result.failure,

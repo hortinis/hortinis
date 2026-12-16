@@ -486,7 +486,13 @@ export class Walk {
     if (this.device.wide()) {
       await this.router.navigate(['/plan', gardenId], { state: { project: view.project.id } });
     } else {
-      await this.projectDialogs.open(gardenId, view.project.id);
+      const shown = this.planned().map(({ project }) => project.id);
+      const deleted = (await this.projectDialogs.open(gardenId, view.project.id)) === 'deleted';
+      // Deleted or recorded there, it leaves Planned here: focus moves to the next row.
+      const recorded = !this.planned().some(({ project }) => project.id === view.project.id);
+      if (deleted || recorded) {
+        this.spaceWork()?.projectLeft(view.project.id, shown);
+      }
     }
   }
 

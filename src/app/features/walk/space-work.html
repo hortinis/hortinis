@@ -93,7 +93,11 @@
         @let chip = projectChip(view);
         @let waiting = chip?.kind === 'waiting';
         <li class="project" [class.project--waiting]="waiting">
-          <button type="button" class="project__open" (click)="openProject.emit(view)">
+          <button
+            type="button"
+            class="project__open"
+            [attr.data-project]="view.project.id"
+            (click)="openProject.emit(view)">
             <span class="pic" [class.pic--waiting]="waiting">
               <mat-icon [svgIcon]="projectIcon(view)" />
             </span>

@@ -85,6 +85,9 @@ const groupOrder: readonly { key: keyof TaskGroups<Task>; label: MessageKey }[] 
   { key: 'noDate', label: 'noDate' },
 ];
 
+/** The selector of a project's row. */
+const projectRow = (id: string) => `[data-project="${id}"]`;
+
 /** What takes focus once it is shown. */
 type FocusTarget =
   | { part: 'check' | 'row'; id: HortinisUuid }
@@ -323,6 +326,8 @@ export class Tasks {
    * desktop panel's heading.
    */
   private readonly focusTarget = signal<FocusTarget | null>(null);
+  /** A project leaving the list, and the rows after and before it, nearest first. */
+  private readonly leavingProject = signal<{ id: HortinisUuid; next: string[] } | null>(null);
   /** The Done message on screen and the task it names. */
   private undoMessage: { taskId: HortinisUuid; ref: MatSnackBarRef<TextOnlySnackBar> } | null =
     null;
@@ -381,6 +386,21 @@ export class Tasks {
   });
 
   constructor() {
+    // Once a project deleted or recorded from its screen leaves the list, focus moves to the
+    // next row, the previous one, or the heading.
+    afterRenderEffect(() => {
+      const leaving = this.leavingProject();
+      const rows = this.rowSelectors();
+      if (!leaving || rows.includes(projectRow(leaving.id))) {
+        return;
+      }
+      this.leavingProject.set(null);
+      const next = leaving.next
+        .map((selector) => this.document.querySelector<HTMLElement>(`${selector} .task__open`))
+        .find((element) => !!element);
+      (next ?? this.heading().nativeElement).focus();
+    });
+
     // Syncs the router with live data that changed under the current URL (ADR-0024 exception).
     effect(() => {
       if (this.urlIsStale() && !this.creatingGarden()) {
@@ -973,8 +993,27 @@ export class Tasks {
     }
     if (this.device.wide()) {
       await this.router.navigate(['/plan', gardenId], { state: { project: view.project.id } });
-    } else {
-      await this.projectDialogs.open(gardenId, view.project.id);
+      return;
     }
+    const rows = this.rowSelectors();
+    const deleted = (await this.projectDialogs.open(gardenId, view.project.id)) === 'deleted';
+    const recorded = !!this.projectsRead
+      .value()
+      ?.done.some(({ project }) => project.id === view.project.id);
+    if (deleted || recorded) {
+      const index = rows.indexOf(projectRow(view.project.id));
+      this.leavingProject.set({
+        id: view.project.id,
+        next: [...rows.slice(index + 1), ...rows.slice(0, Math.max(index, 0)).reverse()],
+      });
+    }
+  }
+
+  /** The rows in the order shown: each group's projects, then its tasks. */
+  private rowSelectors(): string[] {
+    return this.groups().flatMap(({ projects, tasks }) => [
+      ...projects.map(({ project }) => projectRow(project.id)),
+      ...tasks.map(({ id }) => `[data-task="${id}"]`),
+    ]);
   }
 }

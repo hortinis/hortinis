@@ -116,6 +116,12 @@
   }
 }
 
+// Corner markers sit on their space; a tap there opens the space.
+.marker--corner,
+.marker-more {
+  pointer-events: none;
+}
+
 .marker-more__text {
   fill: var(--plan-marker-icon);
   font-weight: 700;

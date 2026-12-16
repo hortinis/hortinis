@@ -726,6 +726,40 @@ describe('Tasks', () => {
       expect(text(dialog()!.querySelector('h2'))).toBe('Crop project');
     });
 
+    it('moves focus to the next row after deleting or recording from the project screen', async () => {
+      const garlic = await project('Garlic', ['2026-06-10', '2026-06-20']);
+      const leek = await project('Leek', ['2026-06-11', '2026-06-20']);
+      await task('Water the seedlings', '2026-06-16', { kind: 'space', spaceId: patio.id });
+      await open();
+      await until(() => !!page().querySelector(`[data-project="${garlic}"] .task__open`), 'rows');
+      const opener = (id: string) =>
+        page().querySelector<HTMLElement>(`[data-project="${id}"] .task__open`)!;
+
+      // Delete Garlic from its screen: focus goes to Leek's row.
+      await click(opener(garlic));
+      await until(() => text(dialog()?.querySelector('.head__name')) === 'Garlic', 'screen');
+      await click(
+        dialog()!.querySelector<HTMLElement>('button[aria-label="More for this crop project"]')!,
+      );
+      await click(
+        all('.mat-mdc-menu-panel [mat-menu-item]').find((item) => text(item) === 'Delete'),
+      );
+      await until(() => document.activeElement === opener(leek), 'focus on Leek');
+
+      // Record Leek from its screen and close it: focus goes to the task row.
+      await click(opener(leek));
+      await until(() => text(dialog()?.querySelector('.head__name')) === 'Leek', 'screen');
+      await click(button('Record sowing', dialog()!));
+      await until(() => !!text(all('mat-dialog-container').at(-1)?.querySelector('h2')), 'sheet');
+      await click(button('Record sowing', all('mat-dialog-container').at(-1)!));
+      await until(() => !!dialog()?.querySelector('.recorded'), 'done');
+      await click(dialog()!.querySelector<HTMLElement>('.sheet__head button')!);
+      await until(
+        () => document.activeElement === row('Water the seedlings')?.querySelector('.task__open'),
+        'focus on the task',
+      );
+    });
+
     it('opens a project in the Plan page side panel on desktop', async () => {
       wide.set(true);
       await project('Garlic', ['2026-06-10', '2026-06-20']);
