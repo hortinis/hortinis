@@ -137,10 +137,13 @@ export class PlantingDialogs {
     const crop = plantingText(planting, language);
     const ready = result.ready.map((project) => plantingText(project, language));
     const text = ready.length
-      ? this.language.text('clearedReady', {
-          crop,
-          project: new Intl.ListFormat(language, { type: 'conjunction' }).format(ready),
-        })
+      ? this.language.text(
+          this.language.plural(ready.length, 'clearedReadyOne', 'clearedReadyOther'),
+          {
+            crop,
+            project: new Intl.ListFormat(language, { type: 'conjunction' }).format(ready),
+          },
+        )
       : this.language.text('clearedSnack', { crop });
     const message = this.snackBar.open(text, this.language.text('undo'), {
       duration: undoDuration,

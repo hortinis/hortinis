@@ -402,7 +402,7 @@ export class ProjectForm {
       spaceId: model.spaceId as HortinisUuid,
       crop: model.names.crop ?? { source: 'own', name: model.names.cropText },
       start: model.start,
-      wait: model.wait,
+      wait: model.wait && !this.waitDisabled(),
     };
     const variety = model.names.variety ?? {
       source: 'own' as const,

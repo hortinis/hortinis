@@ -373,8 +373,19 @@ export class Plan {
     });
     afterRenderEffect(() => {
       const id = this.pendingProjectFocus();
-      this.projects();
-      if (id && untracked(() => this.focus(`[data-project="${id}"]`))) {
+      const projects = this.projects();
+      if (!id || !projects) {
+        return;
+      }
+      const shown = [...this.openProjects(), ...projects.done].some(
+        ({ project }) => project.id === id,
+      );
+      // Once the live read has the project, its row takes focus, or the panel's heading when
+      // the panel does not list it (a space panel showing another space).
+      if (
+        untracked(() => this.focus(`[data-project="${id}"]`)) ||
+        (shown && untracked(() => this.focus(...this.panelHeadings())))
+      ) {
         this.pendingProjectFocus.set(null);
       }
     });
@@ -450,7 +461,23 @@ export class Plan {
       this.focusLater('#project-panel-name');
       return;
     }
-    await this.projectDialogs.open(gardenId, projectId);
+    const rows = [...this.openProjects(), ...(this.projects()?.done ?? [])].map(
+      ({ project }) => project.id,
+    );
+    const index = rows.indexOf(projectId);
+    const next = rows[index + 1] ?? rows[index - 1];
+    if ((await this.projectDialogs.open(gardenId, projectId)) === 'deleted') {
+      // Its row is gone: focus the next project row, or Crop projects.
+      this.focusLater(...(next ? [`[data-project="${next}"]`] : []), '#projects-heading');
+    }
+  }
+
+  /** The heading of what the page lists: the side panel's on desktop, Crop projects on a phone. */
+  private panelHeadings(): string[] {
+    if (!this.device.wide()) {
+      return ['#projects-heading'];
+    }
+    return this.selectedId() ? ['#space-panel-heading'] : ['#projects-panel-heading'];
   }
 
   /** Plan a crop, in a space when given; focus then goes to its row. */
@@ -502,18 +529,23 @@ export class Plan {
     }
   }
 
-  /** Deletes at once; focus goes to the next project row, or to Crop projects. */
+  /** Deletes at once; focus goes to the next row the panel lists, or to its heading. */
   protected async deleteProject(view: ProjectView): Promise<void> {
     const gardenId = this.gardenId();
     if (!gardenId) {
       return;
     }
-    const rows = this.openProjects().map(({ project }) => project.id);
+    // The panel goes back to what it showed: the selected space's projects, or them all.
+    const rows = (
+      this.selectedId()
+        ? this.selectedProjects()
+        : [...this.openProjects(), ...(this.projects()?.done ?? [])]
+    ).map(({ project }) => project.id);
     const index = rows.indexOf(view.project.id);
     const next = rows[index + 1] ?? rows[index - 1];
     if (await this.projectDialogs.delete(gardenId, view)) {
       this.selectedProjectId.set(null);
-      this.focusLater(...(next ? [`[data-project="${next}"]`] : []), '#projects-panel-heading');
+      this.focusLater(...(next ? [`[data-project="${next}"]`] : []), ...this.panelHeadings());
     }
   }
 

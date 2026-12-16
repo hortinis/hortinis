@@ -780,6 +780,8 @@ export const french: Record<MessageKey, string> = {
     'Les jours où vous comptez le faire. Dès le début, le projet apparaît dans le tour et les tâches.',
   catalogWindowCountOne: '{count} période',
   catalogWindowCountOther: '{count} périodes',
+  moreProjectsOne: '{count} autre projet de culture',
+  moreProjectsOther: '{count} autres projets de culture',
   catalogWindowsHeading: 'Ce que dit le catalogue',
   catalogAsWritten:
     'Affiché tel quel, pour les régions indiquées. Hortinis ne les compare ni à votre jardin ni à vos dates.',
@@ -886,7 +888,8 @@ export const french: Record<MessageKey, string> = {
   clearHidesTaskOne: 'Sa tâche ouverte quitte les tâches tant qu’elle est terminée.',
   clearHidesTaskOther: 'Ses {count} tâches ouvertes quittent les tâches tant qu’elle est terminée.',
   clearedSnack: 'Terminée : {crop}.',
-  clearedReady: 'Terminée : {crop}. Prêt : {project}.',
+  clearedReadyOne: 'Terminée : {crop}. Prêt : {project}.',
+  clearedReadyOther: 'Terminée : {crop}. Prêts : {project}.',
   clearFailed: 'Impossible de terminer la plantation. Rien n’a été enregistré.',
   clearing: 'Enregistrement…',
   cleared: 'Terminée',

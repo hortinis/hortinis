@@ -448,7 +448,7 @@ export class Walk {
   protected async clearPlanting(planting: Planting): Promise<void> {
     const space = this.selected();
     const result = await this.plantingDialogs.clear(planting, space?.name ?? '', () =>
-      this.spaceWork()?.focusPlanting(planting.id),
+      this.spaceWork()?.focusNewPlanting(planting.id),
     );
     if (!result) {
       return;

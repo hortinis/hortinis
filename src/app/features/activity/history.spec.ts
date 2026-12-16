@@ -486,8 +486,15 @@ describe('History', () => {
       });
 
       it('puts the planting back on Delete entry, and Undo clears it again', async () => {
+        await log({
+          work: { kind: 'weeding' },
+          target: { kind: 'space', spaceId: patio.id },
+          date: '2026-06-15',
+        });
         await open();
         await until(() => !!entry('Cleared'), 'Cleared entry');
+        const order = () => all('[data-entry]', page()).map((row) => row.dataset['entry']);
+        const before = order();
 
         await click(more('Cleared'));
         await click(menuItem('Delete entry'));
@@ -501,6 +508,9 @@ describe('History', () => {
         await click(snackButton());
         await until(() => !!entry('Cleared'), 'Cleared again');
         await until(() => plantings.value()?.length === 0, 'Basil left the walk again');
+        // The entry comes back with its ID, in its place, and its ⋮ has focus again.
+        expect(order()).toEqual(before);
+        await until(() => document.activeElement === more('Cleared'), 'focus on its ⋮');
       });
     });
 

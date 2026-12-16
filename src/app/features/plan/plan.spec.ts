@@ -17,6 +17,7 @@ import { PlantingService } from '../planting/planting-service';
 import { SpaceService } from '../space/space-service';
 import { type CropProjectInput } from '../crop-project';
 import { CropProjectService } from './crop-project-service';
+import { ProjectDialogs } from './project-dialogs';
 import { Plan } from './plan';
 
 describe('Plan', () => {
@@ -895,6 +896,85 @@ describe('Plan', () => {
       button('Plan a crop here', query('.panel')!)!.click();
       await until(() => text(dialog()?.querySelector('h2')) === 'Plan a crop');
       expect(text(dialog()!.querySelector('mat-select'))).toBe('West bed');
+    });
+
+    async function deleteShownProject(): Promise<void> {
+      query<HTMLElement>('.panel button[aria-label="More for this crop project"]')!.click();
+      await stable();
+      Array.from(document.body.querySelectorAll<HTMLElement>('[mat-menu-item]'))
+        .find((element) => text(element) === 'Delete')!
+        .click();
+    }
+
+    it('focuses the next project the space panel lists after deleting one opened there', async () => {
+      wide.set(true);
+      await project('East bed', 'Garlic');
+      const cucumber = await project('West bed', 'Cucumber', ['2026-05-01', '2026-05-20']);
+      const beet = await project('West bed', 'Beetroot', ['2026-05-02', '2026-05-21']);
+      await render();
+
+      query(`hortinis-garden-plan g[data-space="${ids.get('West bed')}"]`)!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+      await until(() => !!query(`.panel [data-project="${cucumber}"]`));
+      query(`.panel [data-project="${cucumber}"]`)!.click();
+      await until(() => text(query('#project-panel-name')) === 'Cucumber');
+      await deleteShownProject();
+      await until(() => document.activeElement === query(`.panel [data-project="${beet}"]`));
+
+      // The last one left: focus goes to the space panel's heading.
+      query(`.panel [data-project="${beet}"]`)!.click();
+      await until(() => text(query('#project-panel-name')) === 'Beetroot');
+      await deleteShownProject();
+      await until(() => document.activeElement === query('#space-panel-heading'));
+    });
+
+    it('focuses the space panel heading when a crop is planned in another space', async () => {
+      wide.set(true);
+      await render();
+      vi.spyOn(TestBed.inject(ProjectDialogs), 'form').mockImplementation(async () => {
+        const id = await project('East bed', 'Garlic');
+        return {
+          id,
+          gardenId,
+          spaceId: ids.get('East bed')!,
+          crop: { source: 'own', name: 'Garlic' },
+          start: 'sown',
+          earlierWindows: [],
+        };
+      });
+      query(`hortinis-garden-plan g[data-space="${ids.get('West bed')}"]`)!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+      await stable();
+
+      const planHere = button('Plan a crop here', query('.panel')!)!;
+      planHere.focus();
+      planHere.click();
+      await until(() => document.activeElement === query('#space-panel-heading'));
+      // Nothing keeps waiting to move focus later.
+      query<HTMLElement>('h1')!.focus();
+      await project('West bed', 'Onion');
+      await stable();
+      expect(document.activeElement).toBe(query('h1'));
+    });
+
+    it('focuses the next project row after deleting from the phone project screen', async () => {
+      const cucumber = await project('West bed', 'Cucumber', ['2026-05-01', '2026-05-20']);
+      const garlic = await project('East bed', 'Garlic');
+      await render();
+      await until(() => !!query(`[data-project="${cucumber}"]`));
+
+      query(`[data-project="${cucumber}"]`)!.click();
+      await until(() => text(dialog()?.querySelector('.head__name')) === 'Cucumber');
+      dialog()!
+        .querySelector<HTMLElement>('button[aria-label="More for this crop project"]')!
+        .click();
+      await stable();
+      Array.from(document.body.querySelectorAll<HTMLElement>('[mat-menu-item]'))
+        .find((element) => text(element) === 'Delete')!
+        .click();
+      await until(() => document.activeElement === query(`[data-project="${garlic}"]`));
     });
 
     it('names projects in French', async () => {

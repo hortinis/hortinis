@@ -1219,6 +1219,28 @@ describe('Walk', () => {
         );
       });
 
+      it('puts focus back on the planting after Undo of Clear', async () => {
+        await plant(patio, 'Basil');
+        await plant(patio, 'Lettuce');
+        await visit(patio);
+        await until(() => lines('.planting').length === 2, 'plantings shown');
+
+        await menuItem('Lettuce', 'Clear');
+        await until(
+          () => !!body().querySelector('hortinis-clear-planting h2')?.textContent,
+          'sheet',
+        );
+        Array.from(body().querySelectorAll<HTMLButtonElement>('hortinis-clear-planting button'))
+          .find((element) => element.textContent?.trim() === 'Clear')!
+          .click();
+        await until(() => lines('.planting').length === 1, 'Lettuce gone');
+        await until(() => snackBar() === 'Lettuce cleared. Undo', 'message');
+
+        undoButton().click();
+        await until(() => lines('.planting').length === 2, 'Lettuce back');
+        await until(() => document.activeElement === row('Lettuce'), 'focus on Lettuce');
+      });
+
       it('records a planned project from the card, and focus moves to the new planting', async () => {
         await project('Garlic', ['2026-12-01', '2026-12-20']);
         await visit(patio);

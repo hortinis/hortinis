@@ -48,7 +48,7 @@ export interface ProjectScreenData {
 export class ProjectScreen {
   protected readonly language = inject(AppLanguage);
   protected readonly data = inject<ProjectScreenData>(MAT_DIALOG_DATA);
-  private readonly dialogRef = inject<MatDialogRef<ProjectScreen>>(MatDialogRef);
+  private readonly dialogRef = inject<MatDialogRef<ProjectScreen, 'deleted'>>(MatDialogRef);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
 

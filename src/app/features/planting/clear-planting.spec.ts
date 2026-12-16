@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { ApplicationRef, signal } from '@angular/core';
+import { ApplicationRef, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
@@ -148,6 +148,49 @@ describe('Clear planting', () => {
 
     expect((await cleared)?.ready).toHaveLength(1);
     await until(() => text(snackBar()) === 'Spinach cleared. French bean is ready. Undo');
+  });
+
+  it('says when several crop projects are ready, in English and French', async () => {
+    for (const name of ['French bean', 'Radish']) {
+      await TestBed.inject(CropProjectService).create(gardenId, generateUuidV7(), {
+        spaceId,
+        crop: { source: 'own', name },
+        start: 'sown',
+        wait: true,
+      });
+    }
+    await open();
+    button('Clear')!.click();
+    await cleared;
+    await until(
+      () => text(snackBar()) === 'Spinach cleared. French bean and Radish are ready. Undo',
+    );
+
+    button('Undo', snackBar()!)!.click();
+    await until(async () => (await stored())?.clearedOn === undefined);
+    TestBed.inject(AppLanguage).select('fr');
+    await open();
+    button('Terminer')!.click();
+    await cleared;
+    await until(
+      () => text(snackBar()) === 'Terminée : Spinach. Prêts : French bean et Radish. Annuler',
+    );
+  });
+
+  it('refuses a day after today', async () => {
+    await open();
+    const sheet = TestBed.inject(MatDialog).openDialogs[0]!.componentInstance as unknown as {
+      model: WritableSignal<{ day: LocalDate }>;
+    };
+    sheet.model.set({ day: '2026-05-13' as LocalDate });
+    await stable();
+    button('Clear')!.click();
+    await stable();
+
+    // The calendar offers no later day; a day set otherwise is refused and nothing is written.
+    expect(dialog()).not.toBeNull();
+    expect(text(dialog()!.querySelector('h2'))).toBe('Clear Spinach');
+    expect((await stored())?.clearedOn).toBeUndefined();
   });
 
   it('changes the day of a cleared planting, and Undo goes back to the day it had', async () => {

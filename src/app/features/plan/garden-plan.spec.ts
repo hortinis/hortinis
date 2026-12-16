@@ -190,6 +190,55 @@ describe('GardenPlan', () => {
         'Space 1: East bed, 4 growing, 2 planned',
       );
     });
+
+    it('stops corner markers at a narrow space’s left edge and counts the rest', async () => {
+      const bed = space(1, 'Bed', { rectangle: { x: 1, y: 0.5, width: 1, length: 0.6 } });
+      await render({
+        size: { width: 4, length: 2 },
+        spaces: [bed],
+        markers: Array.from({ length: 6 }, (_, index) => marker(`Crop ${index}`, 'space-1')),
+      });
+
+      const box = shape('space-1').querySelector('.shape')!;
+      const left = Number(box.getAttribute('x'));
+      const corners = Array.from(root().querySelectorAll('circle.marker--corner'));
+      const more = root().querySelector('g.marker-more')!;
+      expect(corners).toHaveLength(2);
+      expect(more.getAttribute('aria-label')).toBe('4 more crop projects');
+      expect(text(more)).toBe('+4');
+      for (const circle of [...corners, more.querySelector('circle')!]) {
+        expect(
+          Number(circle.getAttribute('cx')) - Number(circle.getAttribute('r')),
+        ).toBeGreaterThanOrEqual(left);
+      }
+
+      TestBed.inject(AppLanguage).select('fr');
+      await fixture.whenStable();
+      expect(root().querySelector('g.marker-more')!.getAttribute('aria-label')).toBe(
+        '4 autres projets de culture',
+      );
+    });
+  });
+
+  describe('picking a point', () => {
+    const press = (type: string, x: number, y: number) =>
+      root()
+        .querySelector('svg')!
+        .dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true }));
+
+    it('picks on a tap, not when the press moves as a scroll does', async () => {
+      await render({ picking: true, interactive: false });
+      const picked: { x: number; y: number }[] = [];
+      fixture.componentInstance.pick.subscribe((point) => picked.push(point));
+
+      press('pointerdown', 100, 100);
+      press('pointerup', 100, 160);
+      expect(picked).toEqual([]);
+
+      press('pointerdown', 100, 100);
+      press('pointerup', 102, 101);
+      expect(picked).toHaveLength(1);
+    });
   });
 
   afterEach(() => {

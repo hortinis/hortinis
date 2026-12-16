@@ -55,8 +55,8 @@ export class ProjectDialogs {
     return project;
   }
 
-  /** The project full screen, on a phone. */
-  async open(gardenId: HortinisUuid, projectId: HortinisUuid): Promise<void> {
+  /** The project full screen, on a phone; resolves `'deleted'` when it was deleted there. */
+  async open(gardenId: HortinisUuid, projectId: HortinisUuid): Promise<'deleted' | undefined> {
     const { ProjectScreen: component } = await import('./project-screen');
     const data: ProjectScreenData = {
       gardenId,
@@ -66,11 +66,14 @@ export class ProjectDialogs {
       reschedule: (view) => this.reschedule(gardenId, view),
       record: (view) => this.record(gardenId, view),
     };
-    const ref = this.dialog.open<InstanceType<typeof component>, ProjectScreenData>(component, {
-      ...sheetDialogConfig(false, data),
-      autoFocus: 'first-heading',
-    });
-    await firstValueFrom(ref.afterClosed());
+    const ref = this.dialog.open<InstanceType<typeof component>, ProjectScreenData, 'deleted'>(
+      component,
+      {
+        ...sheetDialogConfig(false, data),
+        autoFocus: 'first-heading',
+      },
+    );
+    return firstValueFrom(ref.afterClosed());
   }
 
   /** Reschedule; resolves with the project once its window changed. */

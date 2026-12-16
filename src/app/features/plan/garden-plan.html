@@ -5,7 +5,8 @@
     role="group"
     [class.plan--picking]="picking()"
     [class.plan--zoomed]="!!zoomTo()"
-    (pointerdown)="picked($event)"
+    (pointerdown)="pressed($event)"
+    (pointerup)="picked($event)"
     [attr.aria-label]="label()"
     [attr.viewBox]="'0 0 ' + width() + ' ' + height()"
     [attr.width]="width()"
@@ -97,6 +98,21 @@
         [attr.cx]="shape.x"
         [attr.cy]="shape.y"
         [attr.r]="shape.r" />
+    }
+    @for (shape of markerShapes().more; track shape.spaceId) {
+      <g class="marker-more" role="img" [attr.aria-label]="shape.label">
+        <circle class="marker" [attr.cx]="shape.x" [attr.cy]="shape.y" [attr.r]="shape.r" />
+        <text
+          class="marker-more__text"
+          aria-hidden="true"
+          text-anchor="middle"
+          dominant-baseline="central"
+          [attr.x]="shape.x"
+          [attr.y]="shape.y"
+          [attr.font-size]="shape.r">
+          +{{ shape.count }}
+        </text>
+      </g>
     }
     @for (shape of markerShapes().pointed; track shape.marker.projectId) {
       <g

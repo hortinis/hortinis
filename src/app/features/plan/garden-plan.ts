@@ -47,6 +47,16 @@ interface MarkerShape {
   r: number;
 }
 
+/** The "+3" marker standing for a space's corner markers that do not fit. */
+interface MoreShape {
+  spaceId: string;
+  count: number;
+  label: string;
+  x: number;
+  y: number;
+  r: number;
+}
+
 /** The icons inside a marker, from `public/icons/navigation/` (24 × 24). */
 export const sowPath =
   'M3.5 19.5h17M12 19.5v-5M12 14.5c-3 0-4.5-1.8-4.5-4.3 3 0 4.5 1.8 4.5 4.3Zm0 0c0-2.5 1.5-4.3 4.5-4.3 0 2.5-1.5 4.3-4.5 4.3Z';
@@ -60,6 +70,8 @@ export function drawnSpaces(spaces: readonly PlanSpace[], except?: string): Draw
   );
 }
 
+/** How far in px a press may move and still pick a point; more is a scroll. */
+const tapSlop = 8;
 /** Space around the garden, in px, so outlines are not cut. */
 const pad = 2;
 /** The smallest touch target in px; a smaller space gets an invisible target this size. */
@@ -176,7 +188,8 @@ export class GardenPlan {
     const s = this.scale();
     const pointed: MarkerShape[] = [];
     const corner: MarkerShape[] = [];
-    const inCorner = new Map<string, number>();
+    const more: MoreShape[] = [];
+    const inCorner = new Map<HortinisUuid, ProjectMarker[]>();
     for (const marker of this.markers()) {
       const rectangle = rectangles.get(marker.spaceId);
       if (!rectangle) {
@@ -185,24 +198,43 @@ export class GardenPlan {
       if (marker.point) {
         const { x, y } = pointInMetres(rectangle, marker.point);
         pointed.push({ marker, x: this.x(x), y: this.y(y), r: this.zoomTo() ? 13 : 11 });
-        continue;
+      } else {
+        inCorner.set(marker.spaceId, [...(inCorner.get(marker.spaceId) ?? []), marker]);
       }
+    }
+    for (const [spaceId, markers] of inCorner) {
+      const rectangle = rectangles.get(spaceId)!;
       const width = rectangle.width * s;
       const height = rectangle.length * s;
       const r = Math.min(8, height / 2 - 2);
       if (width < minimumTarget || r < 4) {
         continue;
       }
-      const index = inCorner.get(marker.spaceId) ?? 0;
-      inCorner.set(marker.spaceId, index + 1);
-      corner.push({
-        marker,
-        x: this.x(rectangle.x) + width - r - 4 - index * (2 * r + 4),
+      // Markers run right to left from the corner and stop before the space's left edge; a
+      // "+n" marker stands for the rest.
+      const step = 2 * r + 4;
+      const fits = Math.max(1, Math.floor((width - 4) / step));
+      const shown = markers.length > fits ? fits - 1 : markers.length;
+      const at = (index: number) => ({
+        x: this.x(rectangle.x) + width - r - 4 - index * step,
         y: this.y(rectangle.y) + height - r - 4,
         r,
       });
+      markers.slice(0, shown).forEach((marker, index) => corner.push({ marker, ...at(index) }));
+      const rest = markers.length - shown;
+      if (rest > 0) {
+        more.push({
+          spaceId,
+          count: rest,
+          label: this.language.text(
+            this.language.plural(rest, 'moreProjectsOne', 'moreProjectsOther'),
+            { count: this.language.number(rest) },
+          ),
+          ...at(shown),
+        });
+      }
     }
-    return { pointed, corner };
+    return { pointed, corner, more };
   });
 
   protected readonly pointShape = computed(() => {
@@ -218,10 +250,24 @@ export class GardenPlan {
     return pad + (metres - this.view().y) * this.scale();
   }
 
+  /** Where a press began; a press that moves is a scroll, not a pick. */
+  private press: { x: number; y: number } | null = null;
+
+  protected pressed(event: MouseEvent): void {
+    this.press = { x: event.clientX, y: event.clientY };
+  }
+
   /** A tap while picking: the point under it, in metres to the centimetre. */
   protected picked(event: MouseEvent): void {
     const svg = this.svg()?.nativeElement;
-    if (!this.picking() || !svg) {
+    const press = this.press;
+    this.press = null;
+    if (
+      !this.picking() ||
+      !svg ||
+      !press ||
+      Math.hypot(event.clientX - press.x, event.clientY - press.y) > tapSlop
+    ) {
       return;
     }
     const box = svg.getBoundingClientRect();

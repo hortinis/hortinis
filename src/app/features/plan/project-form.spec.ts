@@ -209,6 +209,27 @@ describe('ProjectForm', () => {
     expect((result as CropProject).waitFor).toHaveLength(2);
   });
 
+  it('saves no wait once the space is empty and its switch is off', async () => {
+    await open({ spaceId: north });
+    query<HTMLElement>('mat-slide-toggle button')!.click();
+    await stable();
+    await type(query<HTMLInputElement>('hortinis-crop-fields input')!, 'French bean');
+    query<HTMLInputElement>('.no-date input')!.click();
+
+    // Another tab clears what grows there while the form is open.
+    const plantings = TestBed.inject(PlantingService);
+    const read = TestBed.runInInjectionContext(() => plantings.plantings(() => north));
+    await until(() => (read.value()?.length ?? 0) === 2);
+    for (const planting of read.value()!) {
+      await plantings.clear(planting.id, '2026-05-12' as LocalDate);
+    }
+    await until(() => query('mat-slide-toggle button')?.hasAttribute('disabled') === true);
+
+    button('Save project')!.click();
+    await until(() => result !== 'open');
+    expect((result as CropProject).waitFor).toBeUndefined();
+  });
+
   it('offers a point only on a drawn space, and Wait is off for an empty one', async () => {
     await open({ spaceId: west });
 

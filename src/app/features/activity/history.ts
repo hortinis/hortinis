@@ -114,6 +114,8 @@ export class History {
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   /** An entry whose ⋮ takes focus once it is shown. */
   private readonly focusEntryId = signal<HortinisUuid | null>(null);
+  /** A planting whose Cleared entry's ⋮ takes focus once it is shown, whatever its ID. */
+  private readonly focusClearedOf = signal<HortinisUuid | null>(null);
 
   protected readonly gardensFailed = this.currentGarden.failed;
   /** Replacing a stale URL failed; showing another garden clears it. */
@@ -162,6 +164,18 @@ export class History {
       }
     });
 
+    afterRenderEffect(() => {
+      const plantingId = this.focusClearedOf();
+      const entry = this.days()
+        ?.flatMap((day) => day.entries)
+        .find(
+          (shown) => shown.type === 'planting-cleared' && shown.target.plantingId === plantingId,
+        );
+      if (plantingId && entry) {
+        this.focusClearedOf.set(null);
+        this.focusEntryId.set(entry.id);
+      }
+    });
     // Runs again when the entries change, since an entry may appear only once the live list has it.
     afterRenderEffect(() => {
       const id = this.focusEntryId();
@@ -329,7 +343,7 @@ export class History {
     );
     message.onAction().subscribe(() => {
       void this.write(entry.id, () => this.plantings.clear(plantingId, entry.date)).then(
-        (undone) => (undone.ok ? this.focusEntryId.set(entry.id) : this.message('undoFailed')),
+        (undone) => (undone.ok ? this.focusClearedOf.set(plantingId) : this.message('undoFailed')),
       );
     });
     await firstValueFrom(message.afterDismissed());

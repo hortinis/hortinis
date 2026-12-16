@@ -758,6 +758,8 @@ export const english = {
   windowHint: 'The days you mean to do it. From the start it shows on the walk and on Tasks.',
   catalogWindowCountOne: '{count} window',
   catalogWindowCountOther: '{count} windows',
+  moreProjectsOne: '{count} more crop project',
+  moreProjectsOther: '{count} more crop projects',
   catalogWindowsHeading: 'What the catalog says',
   catalogAsWritten:
     'Shown as written, for the regions named. Hortinis doesn’t compare them with your garden or your dates.',
@@ -859,7 +861,8 @@ export const english = {
   clearHidesTaskOne: 'Its open task leaves Tasks while it is cleared.',
   clearHidesTaskOther: 'Its {count} open tasks leave Tasks while it is cleared.',
   clearedSnack: '{crop} cleared.',
-  clearedReady: '{crop} cleared. {project} is ready.',
+  clearedReadyOne: '{crop} cleared. {project} is ready.',
+  clearedReadyOther: '{crop} cleared. {project} are ready.',
   clearFailed: 'Could not clear the planting. Nothing was saved.',
   clearing: 'Clearing…',
   cleared: 'Cleared',

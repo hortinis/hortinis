@@ -136,10 +136,10 @@ export class PlantingPersistence {
       }
       const record: PlantingRecord = { ...existing };
       delete record.clearedOn;
-      delete record.clearedEntryId;
       if (day !== undefined) {
         record.clearedOn = day;
-        // Orders the Cleared entry among the day's work from when it was first cleared.
+        // Orders the Cleared entry among the day's work from when it was first cleared. An
+        // un-cleared planting keeps it, so clearing it again (Undo) restores the same entry.
         record.clearedEntryId = existing.clearedEntryId ?? generateUuidV7();
       }
       const projects = (

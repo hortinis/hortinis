@@ -281,8 +281,15 @@ describe('PlantingPersistence', () => {
       // Its own ID, kept when the day changes, orders it from when it was first cleared.
       expect(history[2]?.id).not.toBe(planting.id);
       expect(history[2]!.id > history[0]!.id).toBe(true);
+      const clearedId = history[2]!.id;
       await plantings.setCleared(planting.id, undefined);
       await expect(activities.history(gardenId)).resolves.toHaveLength(2);
+
+      // Clearing it again, as Undo of Delete entry does, restores the same entry in its place.
+      await plantings.setCleared(planting.id, '2026-06-10' as LocalDate);
+      const restored = await activities.history(gardenId);
+      expect(restored.map(({ id }) => id)).toEqual(history.map(({ id }) => id));
+      expect(restored[2]?.id).toBe(clearedId);
     });
 
     it('refuses a day before the planting and a missing planting', async () => {
