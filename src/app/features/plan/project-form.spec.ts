@@ -242,6 +242,23 @@ describe('ProjectForm', () => {
     );
   });
 
+  it('draws what grows in each space on the point chooser’s plan', async () => {
+    await TestBed.inject(SpaceService).placeSpace(gardenId, north, {
+      x: 1,
+      y: 1,
+      width: 3,
+      length: 1.5,
+    });
+    await open({ spaceId: west });
+    button('Choose point')!.click();
+    await until(() => !!document.body.querySelector('hortinis-project-point g.space'));
+
+    const shape = (id: string) =>
+      document.body.querySelector(`hortinis-project-point g.space[data-space="${id}"]`)!;
+    expect(shape(north).classList).not.toContain('space--empty');
+    expect(shape(west).classList).toContain('space--empty');
+  });
+
   it('writes once when Save is tapped twice', async () => {
     await open({ spaceId: west });
     await type(query<HTMLInputElement>('hortinis-crop-fields input')!, 'Broad bean');

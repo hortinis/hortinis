@@ -17,7 +17,8 @@
     <hortinis-planting-fields
       [fields]="plantingForm"
       [catalog]="catalogState()"
-      [spaces]="spaces()" />
+      [spaces]="spaces()"
+      [lastDay]="cleared" />
   </mat-dialog-content>
   <mat-dialog-actions class="sheet__foot">
     @if (gone(); as gone) {

@@ -285,11 +285,33 @@ describe('PlantingPersistence', () => {
       await plantings.setCleared(planting.id, undefined);
       await expect(activities.history(gardenId)).resolves.toHaveLength(2);
 
-      // Clearing it again, as Undo of Delete entry does, restores the same entry in its place.
-      await plantings.setCleared(planting.id, '2026-06-10' as LocalDate);
+      // Undo of Delete entry clears it again with its entry, which comes back in its place.
+      await plantings.setCleared(planting.id, '2026-06-10' as LocalDate, clearedId);
       const restored = await activities.history(gardenId);
       expect(restored.map(({ id }) => id)).toEqual(history.map(({ id }) => id));
       expect(restored[2]?.id).toBe(clearedId);
+    });
+
+    it('gives a later clear a new entry, after the work logged before it that day', async () => {
+      const planting = await plantings.add(gardenId, generateUuidV7(), basil(bedId));
+      await plantings.setCleared(planting.id, today);
+      const [, first] = await activities.history(gardenId);
+      await plantings.setCleared(planting.id, undefined);
+
+      const weeding = generateUuidV7();
+      await activities.log({
+        id: weeding,
+        gardenId,
+        work: { kind: 'weeding' },
+        target: { kind: 'space', spaceId: bedId },
+        date: today,
+      });
+      await plantings.setCleared(planting.id, today);
+      const history = await activities.history(gardenId);
+
+      const cleared = history.find(({ type }) => type === 'planting-cleared')!;
+      expect(cleared.id).not.toBe(first?.id);
+      expect(cleared.id > weeding).toBe(true);
     });
 
     it('refuses a day before the planting and a missing planting', async () => {

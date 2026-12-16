@@ -96,7 +96,10 @@ export function projectChip(
       kind: 'waiting',
       icon: 'wait',
       text: language.text('waitingFor', {
-        list: status.wait.plantings.map((p) => plantingText(p, language.language())).join(', '),
+        list: listText(
+          status.wait.plantings.map((p) => plantingText(p, language.language())),
+          language,
+        ),
       }),
     };
   }

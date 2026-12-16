@@ -73,15 +73,22 @@ export function plantingText(
   return planting.variety ? `${crop} · ${plantNameText(planting.variety, language).text}` : crop;
 }
 
-/** A crop is required, Sown or Planted has no default, and the day is not in the future. */
-export function plantingSchema(today: () => LocalDate) {
+/**
+ * A crop is required, Sown or Planted has no default, and the day is not in the future nor,
+ * for a cleared planting, after its cleared day.
+ */
+export function plantingSchema(today: () => LocalDate, cleared?: LocalDate) {
   return schema<PlantingModel>((planting) => {
     validate(planting.cropText, ({ value }) =>
       value().trim() ? undefined : { kind: 'crop-blank' },
     );
     validate(planting.start, ({ value }) => (value() ? undefined : { kind: 'start-required' }));
     validate(planting.date, ({ value }) =>
-      value() > today() ? { kind: 'date-in-future' } : undefined,
+      value() > today()
+        ? { kind: 'date-in-future' }
+        : cleared && value() > cleared
+          ? { kind: 'date-after-cleared' }
+          : undefined,
     );
   });
 }
@@ -91,7 +98,7 @@ export function plantingFieldError(failure: PlantingFailure, fields: FieldTree<P
   if (failure === 'crop-blank') {
     return { kind: failure, fieldTree: fields.cropText };
   }
-  if (failure === 'date-in-future') {
+  if (failure === 'date-in-future' || failure === 'date-after-cleared') {
     return { kind: failure, fieldTree: fields.date };
   }
   return undefined;

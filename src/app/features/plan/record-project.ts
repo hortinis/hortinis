@@ -1,5 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { form, FormField, FormRoot, schema, validate } from '@angular/forms/signals';
+import {
+  form,
+  FormField,
+  FormRoot,
+  schema,
+  validate,
+  type ValidationError,
+} from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -58,7 +65,7 @@ export class RecordProject {
     }),
     {
       submission: {
-        action: async () => {
+        action: async (fields): Promise<ValidationError.WithOptionalFieldTree | undefined> => {
           this.failed.set(false);
           this.dialogRef.disableClose = true;
           try {
@@ -71,7 +78,11 @@ export class RecordProject {
             if (result.ok) {
               this.dialogRef.close(result.value);
             } else if (result.failure === 'date-in-future') {
-              this.failed.set(true);
+              return {
+                kind: result.failure,
+                fieldTree: fields.day,
+                message: this.language.text('dateInFuture'),
+              };
             } else {
               this.gone.set(true);
             }

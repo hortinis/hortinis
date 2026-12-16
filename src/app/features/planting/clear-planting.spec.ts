@@ -188,8 +188,9 @@ describe('Clear planting', () => {
     await stable();
 
     // The calendar offers no later day; a day set otherwise is refused and nothing is written.
-    expect(dialog()).not.toBeNull();
-    expect(text(dialog()!.querySelector('h2'))).toBe('Clear Spinach');
+    expect(text(dialog()!.querySelector('mat-error'))).toBe(
+      'Choose a day from Mon 2 March (its start) to today.',
+    );
     expect((await stored())?.clearedOn).toBeUndefined();
   });
 

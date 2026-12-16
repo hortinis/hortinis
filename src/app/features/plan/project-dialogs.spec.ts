@@ -221,14 +221,40 @@ describe('ProjectDialogs', () => {
       expect(snackBar()).toBe('Crop project deleted.');
     });
 
-    it('reads in French', async () => {
+    it('reads in French, joining the plantings it waits for as French does', async () => {
       TestBed.inject(AppLanguage).select('fr');
+      await TestBed.inject(PlantingService).add(gardenId, generateUuidV7(), {
+        spaceId: north,
+        crop: { source: 'own', name: 'Radish' },
+        start: 'sown',
+        date: '2026-03-02' as LocalDate,
+      });
       await openScreen(await project({ wait: true }));
 
       expect(text(top().querySelector('h2'))).toBe('Projet de culture');
-      expect(text(top().querySelector('.box__title'))).toBe('En attente de : Spinach');
+      expect(text(top().querySelector('.box__title'))).toBe('En attente de : Spinach et Radish');
       expect(button('Noter le semis')).toBeDefined();
       expect(button('Déplacer la période')).toBeDefined();
+    });
+  });
+
+  describe('Delete', () => {
+    it('says a done project could not be deleted, and lets an unexpected error through', async () => {
+      const id = await project();
+      await TestBed.inject(CropProjectService).record(
+        gardenId,
+        id,
+        generateUuidV7(),
+        '2026-05-11' as LocalDate,
+      );
+      const dialogs = TestBed.inject(ProjectDialogs);
+      await expect(dialogs.delete(gardenId, await view(id))).resolves.toBe(false);
+      await until(() => snackBar() === 'Could not delete the project.');
+
+      vi.spyOn(TestBed.inject(CropProjectService), 'delete').mockRejectedValueOnce(
+        new Error('bug'),
+      );
+      await expect(dialogs.delete(gardenId, await view(id))).rejects.toThrow('bug');
     });
   });
 
@@ -303,6 +329,23 @@ describe('ProjectDialogs', () => {
       );
       button('Try again')!.click();
       expect((await recorded)?.date).toBe('2026-05-12');
+    });
+
+    it('shows a refused future day under the day field', async () => {
+      const id = await project();
+      vi.spyOn(TestBed.inject(CropProjectService), 'record').mockResolvedValueOnce({
+        ok: false,
+        failure: 'date-in-future',
+      });
+      void TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+
+      button('Record sowing')!.click();
+      await until(() => !!top().querySelector('mat-error'));
+      expect(text(top().querySelector('hortinis-past-date-field mat-error'))).toBe(
+        'Choose today or an earlier day.',
+      );
+      expect(top().querySelector('.alert')).toBeNull();
     });
 
     it('says what stays in the space when recording while waiting', async () => {

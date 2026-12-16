@@ -20,7 +20,7 @@
   <div class="box box--waiting">
     <mat-icon svgIcon="hortinis:wait" />
     <div>
-      <p class="box__title">{{ language.text('waitingFor', { list: names.join(', ') }) }}</p>
+      <p class="box__title">{{ language.text('waitingFor', { list: waitingList() }) }}</p>
       <p>{{ language.text('waitBox', { list: waitingList(), space: view().spaceName }) }}</p>
       <button matButton type="button" class="box__link" (click)="openSpace.emit()">
         {{ language.text('openSpaceToClear', { space: view().spaceName }) }}

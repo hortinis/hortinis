@@ -121,15 +121,22 @@ export class ProjectForm {
     this.catalogResource.hasValue() ? this.catalogResource.value() : undefined,
   );
   private readonly spacesResource = inject(SpaceService).spaces(() => this.data.gardenId);
-  protected readonly spaces = computed<PlanSpace[]>(() =>
-    (this.spacesResource.hasValue() ? this.spacesResource.value() : []).map((space, index) => ({
-      id: space.id,
-      name: space.name,
-      number: index + 1,
-      rectangle: space.rectangle,
-      growing: 0,
-    })),
+  private readonly gardenPlantings = inject(PlantingService).gardenPlantings(
+    () => this.data.gardenId,
   );
+  /** The garden's spaces with what grows in each, for the point chooser's plan. */
+  protected readonly spaces = computed<PlanSpace[]>(() => {
+    const plantings = this.gardenPlantings.hasValue() ? (this.gardenPlantings.value() ?? []) : [];
+    return (this.spacesResource.hasValue() ? this.spacesResource.value() : []).map(
+      (space, index) => ({
+        id: space.id,
+        name: space.name,
+        number: index + 1,
+        rectangle: space.rectangle,
+        growing: plantings.filter(({ planting }) => planting.spaceId === space.id).length,
+      }),
+    );
+  });
   private readonly gardens = inject(CurrentGarden).list;
   protected readonly gardenSize = computed(
     () => this.gardens()?.find(({ id }) => id === this.data.gardenId)?.size,
@@ -226,7 +233,10 @@ export class ProjectForm {
       const wait = projectWait(kept, this.spacePlantings());
       return wait.kind === 'waiting'
         ? this.language.text('waitingFor', {
-            list: wait.plantings.map((p) => plantingText(p, this.language.language())).join(', '),
+            list: listText(
+              wait.plantings.map((p) => plantingText(p, this.language.language())),
+              this.language,
+            ),
           })
         : this.language.text('readyBox', { space: space.name });
     }

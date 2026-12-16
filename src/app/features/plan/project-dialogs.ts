@@ -137,13 +137,9 @@ export class ProjectDialogs {
 
   /** Deletes a project not done, at once; resolves with whether it is gone. */
   async delete(gardenId: HortinisUuid, view: ProjectView): Promise<boolean> {
-    let gone: boolean;
-    try {
-      const result = await this.projects.delete(gardenId, view.project.id);
-      gone = result.ok || result.failure === 'project-unavailable';
-    } catch {
-      gone = false;
-    }
+    const result = await this.projects.delete(gardenId, view.project.id);
+    // A project another tab already deleted is gone all the same.
+    const gone = result.ok || result.failure === 'project-unavailable';
     this.message(gone ? 'projectDeleted' : 'projectDeleteFailed');
     return gone;
   }

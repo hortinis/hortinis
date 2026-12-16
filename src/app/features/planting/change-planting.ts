@@ -70,7 +70,9 @@ export class ChangePlanting {
   protected readonly spaceGone = signal(false);
 
   private readonly model = signal(plantingModel(this.data.planting, this.language.language()));
-  protected readonly plantingForm = form(this.model, plantingSchema(this.today), {
+  /** A cleared planting starts on or before its cleared day. */
+  protected readonly cleared = this.data.planting.cleared;
+  protected readonly plantingForm = form(this.model, plantingSchema(this.today, this.cleared), {
     submission: {
       action: async (fields) => {
         this.failed.set(false);

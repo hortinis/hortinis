@@ -693,7 +693,7 @@ describe('Tasks', () => {
           heading: 'Today 3',
           rows: [
             'Sow: Garlic Patio container · 10–20 June Crop project',
-            'Sow: Broad bean Patio container · 12–30 June Crop project Waiting for: Basil, Tomato · Sun Gold',
+            'Sow: Broad bean Patio container · 12–30 June Crop project Waiting for: Basil and Tomato · Sun Gold',
             'Water the seedlings Patio container',
           ],
         },

@@ -159,7 +159,7 @@ describe('SpaceSheet', () => {
     const planned = dialog().querySelector('.planned')!;
     expect(text(planned.querySelector('h3'))).toBe('Planned here 1');
     expect(text(planned.querySelector('.row__open'))).toBe(
-      'French bean Sow · 10–31 May Waiting for: Spinach, Radish',
+      'French bean Sow · 10–31 May Waiting for: Spinach and Radish',
     );
     planned.querySelector<HTMLElement>('.row__open')!.click();
     await stable();
@@ -170,7 +170,9 @@ describe('SpaceSheet', () => {
     await open();
 
     dialog().querySelector<HTMLElement>('button[aria-label="Clear Spinach"]')!.click();
-    await until(() => document.body.querySelectorAll('mat-dialog-container').length === 2);
+    await until(
+      () => !!text(document.body.querySelectorAll('mat-dialog-container')[1]?.querySelector('h2')),
+    );
     const clearDialog = document.body.querySelectorAll('mat-dialog-container')[1]!;
     expect(text(clearDialog.querySelector('h2'))).toBe('Clear Spinach');
     Array.from(clearDialog.querySelectorAll<HTMLButtonElement>('button'))

@@ -760,6 +760,7 @@ export const english = {
   catalogWindowCountOther: '{count} windows',
   moreProjectsOne: '{count} more crop project',
   moreProjectsOther: '{count} more crop projects',
+  dateAfterCleared: 'Choose {date} or an earlier day: it was cleared then.',
   catalogWindowsHeading: 'What the catalog says',
   catalogAsWritten:
     'Shown as written, for the regions named. Hortinis doesn’t compare them with your garden or your dates.',

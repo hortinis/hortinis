@@ -18,7 +18,11 @@
   </p>
 }
 
-<hortinis-past-date-field class="date" [formField]="f.date" [label]="dateLabel()" />
+<hortinis-past-date-field
+  class="date"
+  [formField]="f.date"
+  [label]="dateLabel()"
+  [lastDay]="lastDay()" />
 
 @if (spaces(); as spaces) {
   <mat-form-field class="field" subscriptSizing="dynamic">

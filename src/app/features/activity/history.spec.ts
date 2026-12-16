@@ -534,6 +534,35 @@ describe('History', () => {
       expect(text(entry('Sown Garlic'))).toBe('Sown Garlic · East bed From a crop project');
     });
 
+    it('keeps a cleared planting’s day on or before its cleared day when changed', async () => {
+      await TestBed.inject(PlantingService).clear(basil.id, '2026-06-15' as LocalDate);
+      await open();
+      await until(() => !!entry('Sown'), 'Sown entry');
+
+      await click(more('Sown'));
+      await click(menuItem('Change the planting'));
+      await until(() => text(dialog()?.querySelector('h2')) === 'Change planting', 'dialog');
+      const shortcut = (name: string) =>
+        all('hortinis-past-date-field .shortcut', dialog()!).find(
+          (element) => text(element) === name,
+        ) as HTMLButtonElement;
+      // Cleared on 15 June: Yesterday is that day, and Today comes after it.
+      expect(shortcut('Today').disabled).toBe(true);
+      expect(shortcut('Yesterday').disabled).toBe(false);
+
+      // A day after it, as from another tab, is a field error on the date, not a dead end.
+      vi.spyOn(TestBed.inject(PlantingService), 'change').mockResolvedValueOnce({
+        ok: false,
+        failure: 'date-after-cleared',
+      });
+      await click(dialog()!.querySelector<HTMLElement>('button[type="submit"]')!);
+      await until(() => !!dialog()?.querySelector('mat-error'), 'error');
+      expect(text(dialog()!.querySelector('hortinis-past-date-field mat-error'))).toBe(
+        'Choose 15 June or an earlier day: it was cleared then.',
+      );
+      expect(dialog()!.querySelector('[role="alert"]')).toBeNull();
+    });
+
     it('names the Cleared entry in French', async () => {
       TestBed.inject(AppLanguage).select('fr');
       await TestBed.inject(PlantingService).clear(basil.id, '2026-06-15' as LocalDate);

@@ -6,6 +6,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatOption } from '@angular/material/core';
 import { MatSelect } from '@angular/material/select';
 import { AppLanguage } from '../../../localization/app-language';
+import { type LocalDate } from '../../../utils/local-date.rule';
 import { type Space } from '../../space';
 import { type CropCatalogState } from '../crop-catalog';
 import { CropFields } from './crop-fields';
@@ -44,6 +45,8 @@ export class PlantingFields {
   readonly catalog = input<CropCatalogState>();
   /** The garden's spaces, offered when a planting may move. */
   readonly spaces = input<readonly Space[]>();
+  /** A cleared planting's cleared day, the latest its date may be. */
+  readonly lastDay = input<LocalDate>();
 
   protected readonly startLabelId = `planting-start-${nextId++}`;
   private readonly cropFields = viewChild.required(CropFields);

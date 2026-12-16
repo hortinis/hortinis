@@ -342,7 +342,7 @@ export class History {
       { duration: messageDuration, panelClass: 'hortinis-snackbar' },
     );
     message.onAction().subscribe(() => {
-      void this.write(entry.id, () => this.plantings.clear(plantingId, entry.date)).then(
+      void this.write(entry.id, () => this.plantings.clear(plantingId, entry.date, entry.id)).then(
         (undone) => (undone.ok ? this.focusClearedOf.set(plantingId) : this.message('undoFailed')),
       );
     });
@@ -443,6 +443,10 @@ export class History {
       return;
     }
     const { plantingId, spaceId, spaceName, crop, variety } = entry.target;
+    // A cleared planting keeps its start on or before its cleared day.
+    const cleared = (this.historyResource.value() ?? []).find(
+      (other) => other.type === 'planting-cleared' && other.target.plantingId === plantingId,
+    )?.date;
     const planting: Planting = {
       id: plantingId,
       gardenId,
@@ -451,6 +455,7 @@ export class History {
       start: entry.start,
       date: entry.date,
       ...(variety ? { variety } : {}),
+      ...(cleared ? { cleared } : {}),
     };
     await this.plantingDialogs.change(planting, spaceName);
     this.focusEntryId.set(entry.id);

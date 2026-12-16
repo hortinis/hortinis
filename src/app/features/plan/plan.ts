@@ -450,13 +450,19 @@ export class Plan {
 
   // Crop projects
 
-  /** A project row or marker: full screen on a phone, in the side panel on desktop. */
-  protected async openProject(projectId: HortinisUuid): Promise<void> {
+  /**
+   * A project row or marker: full screen on a phone, in the side panel on desktop. On desktop
+   * the panel goes back to the space it was opened from, or to Crop projects.
+   */
+  protected async openProject(projectId: HortinisUuid, fromSpace = false): Promise<void> {
     const gardenId = this.gardenId();
     if (!gardenId) {
       return;
     }
     if (this.device.wide()) {
+      if (!fromSpace) {
+        this.selectedId.set(null);
+      }
       this.selectedProjectId.set(projectId);
       this.focusLater('#project-panel-name');
       return;

@@ -782,6 +782,7 @@ export const french: Record<MessageKey, string> = {
   catalogWindowCountOther: '{count} périodes',
   moreProjectsOne: '{count} autre projet de culture',
   moreProjectsOther: '{count} autres projets de culture',
+  dateAfterCleared: 'Choisissez le {date} ou un jour avant : elle a été terminée ce jour-là.',
   catalogWindowsHeading: 'Ce que dit le catalogue',
   catalogAsWritten:
     'Affiché tel quel, pour les régions indiquées. Hortinis ne les compare ni à votre jardin ni à vos dates.',

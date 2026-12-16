@@ -82,8 +82,9 @@ export class CatalogWindows {
       month: 'long',
       timeZone: 'UTC',
     });
+    // A leap year, so 29 February stays 29 February.
     const day = ({ month, day }: MonthDay) =>
-      format.format(new Date(Date.UTC(2001, month - 1, day)));
+      format.format(new Date(Date.UTC(2000, month - 1, day)));
     return this.language.text('windowDays', { start: day(start), end: day(end) });
   }
 

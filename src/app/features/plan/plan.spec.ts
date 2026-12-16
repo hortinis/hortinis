@@ -977,6 +977,29 @@ describe('Plan', () => {
       await until(() => document.activeElement === query(`[data-project="${garlic}"]`));
     });
 
+    it('returns to Crop projects after deleting a project opened from a marker of another space', async () => {
+      wide.set(true);
+      const garlic = await project('West bed', 'Garlic');
+      await project('East bed', 'Cucumber', ['2026-05-01', '2026-05-20'], {
+        point: { across: 0.5, down: 0.5 },
+      });
+      await render();
+
+      // West bed's panel is open; a marker in East bed opens its project.
+      query(`hortinis-garden-plan g[data-space="${ids.get('West bed')}"]`)!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+      await until(() => text(query('#space-panel-heading')) === 'West bed');
+      query('hortinis-garden-plan g.marker-button')!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+      await until(() => text(query('#project-panel-name')) === 'Cucumber');
+      await deleteShownProject();
+
+      await until(() => document.activeElement === query(`.panel [data-project="${garlic}"]`));
+      expect(text(query('#projects-panel-heading'))).toBe('Crop projects 1');
+    });
+
     it('names projects in French', async () => {
       TestBed.inject(AppLanguage).select('fr');
       await project('West bed', 'Cucumber', ['2026-05-01', '2026-05-20']);
