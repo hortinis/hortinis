@@ -1,0 +1,84 @@
+@use 'project-chips' as project;
+
+:host {
+  display: block;
+}
+
+@include project.parts;
+
+.group {
+  margin-bottom: 12px;
+
+  &__head {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    margin: 12px 2px 6px;
+    font: 600 0.9375rem/1.25rem system-ui;
+
+    &--overdue {
+      color: var(--mat-sys-error);
+    }
+  }
+
+  &__count {
+    color: var(--mat-sys-on-surface-variant);
+    font-weight: 400;
+  }
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--hortinis-card);
+  list-style: none;
+}
+
+.row + .row {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.row--selected {
+  background: var(--mat-sys-secondary-container);
+}
+
+.row__open {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 72px;
+  padding: 10px 12px 10px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.row__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.row__name {
+  font: 500 1rem/1.5rem system-ui;
+}
+
+.row__line {
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.875rem/1.25rem system-ui;
+}
+
+.row__chevron {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--mat-sys-on-surface-variant);
+}

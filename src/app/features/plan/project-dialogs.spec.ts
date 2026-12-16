@@ -1,0 +1,385 @@
+import 'fake-indexeddb/auto';
+import { ApplicationRef, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { MatDialog } from '@angular/material/dialog';
+import { MatIconTestingModule } from '@angular/material/icon/testing';
+import { provideRouter } from '@angular/router';
+import { AppLanguage } from '../../localization/app-language';
+import { HortinisDatabase } from '../../persistence/hortinis-database';
+import { CLOCK, fixedClock } from '../../utils/clock';
+import { Device } from '../../utils/device';
+import { type LocalDate } from '../../utils/local-date.rule';
+import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
+import { type CropProjectInput, type ProjectView } from '../crop-project';
+import { GardenService } from '../garden/garden-service';
+import { PlantingService } from '../planting/planting-service';
+import { SpaceService } from '../space/space-service';
+import { CropProjectService } from './crop-project-service';
+import { ProjectDialogs } from './project-dialogs';
+
+describe('ProjectDialogs', () => {
+  let database: HortinisDatabase;
+  let gardenId: HortinisUuid;
+  let north: HortinisUuid;
+  let spinach: HortinisUuid;
+  const wide = signal(false);
+
+  const text = (element: Element | null | undefined) =>
+    element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const dialogs = () =>
+    Array.from(document.body.querySelectorAll<HTMLElement>('mat-dialog-container'));
+  const top = () => dialogs().at(-1)!;
+  const button = (name: string, root: ParentNode = top()) =>
+    Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find(
+      (element) => text(element) === name,
+    );
+  /** The text of each part, for parts laid out apart without spaces between them. */
+  const parts = (root: Element | null | undefined, selector: string) =>
+    Array.from(root?.querySelectorAll(selector) ?? [], text);
+  const snackBar = () => text(document.body.querySelector('mat-snack-bar-container'));
+
+  async function stable(): Promise<void> {
+    for (let index = 0; index < 4; index++) {
+      await TestBed.inject(ApplicationRef).whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+
+  async function until(done: () => boolean | Promise<boolean>): Promise<void> {
+    for (let index = 0; index < 100 && !(await done()); index++) {
+      await stable();
+    }
+    expect(await done()).toBe(true);
+  }
+
+  async function project(input: Partial<CropProjectInput> = {}): Promise<HortinisUuid> {
+    const id = generateUuidV7();
+    const created = await TestBed.inject(CropProjectService).create(gardenId, id, {
+      spaceId: north,
+      crop: { source: 'own', name: 'French bean' },
+      variety: { source: 'own', name: 'Contender' },
+      start: 'sown',
+      window: { start: '2026-05-10' as LocalDate, end: '2026-05-31' as LocalDate },
+      wait: false,
+      ...input,
+    });
+    if (!created.ok) throw new Error(created.failure);
+    return id;
+  }
+
+  async function view(id: HortinisUuid): Promise<ProjectView> {
+    const service = TestBed.inject(CropProjectService);
+    const read = TestBed.runInInjectionContext(() =>
+      service.project(
+        () => gardenId,
+        () => id,
+      ),
+    );
+    await until(() => read.value() !== undefined);
+    return read.value()!;
+  }
+
+  async function openScreen(id: HortinisUuid): Promise<void> {
+    void TestBed.inject(ProjectDialogs).open(gardenId, id);
+    await until(() => !!top()?.querySelector('hortinis-project-detail'));
+  }
+
+  const plantingCount = () => database.table('planting').count();
+
+  beforeEach(async () => {
+    wide.set(false);
+    database = new HortinisDatabase(`hortinis-project-dialogs-${crypto.randomUUID()}`);
+    TestBed.configureTestingModule({
+      imports: [MatIconTestingModule],
+      providers: [
+        { provide: HortinisDatabase, useValue: database },
+        { provide: CLOCK, useValue: fixedClock(new Date(2026, 4, 12, 10)) },
+        { provide: Device, useValue: { wide } },
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+        provideRouter([{ path: 'walk/:gardenId/:spaceId', children: [] }]),
+      ],
+    });
+    gardenId = (await TestBed.inject(GardenService).createGarden({ name: 'Home' })).id;
+    await TestBed.inject(GardenService).setSize(gardenId, { width: 12, length: 8 });
+    const created = await TestBed.inject(SpaceService).createSpace(gardenId, { name: 'North bed' });
+    if (!created.ok) throw new Error(created.failure);
+    north = created.value.id;
+    await TestBed.inject(SpaceService).placeSpace(gardenId, north, {
+      x: 0.5,
+      y: 0.5,
+      width: 6,
+      length: 1.2,
+    });
+    spinach = generateUuidV7();
+    await TestBed.inject(PlantingService).add(gardenId, spinach, {
+      spaceId: north,
+      crop: { source: 'own', name: 'Spinach' },
+      start: 'sown',
+      date: '2026-03-02' as LocalDate,
+    });
+  });
+
+  afterEach(async () => {
+    TestBed.inject(MatDialog).closeAll();
+    TestBed.inject(AppLanguage).select('en');
+    await stable();
+    database.close();
+    await database.delete();
+  });
+
+  describe('the project screen', () => {
+    it('shows a waiting project with its planned window and where it goes', async () => {
+      await openScreen(await project({ wait: true }));
+
+      const screen = top();
+      expect(text(screen.querySelector('.head'))).toBe(
+        'Crop project French bean · Contender Sow · North bed',
+      );
+      expect(parts(screen.querySelector('.box--waiting'), 'p, button')).toEqual([
+        'Waiting for: Spinach',
+        'Waiting for Spinach to be cleared from North bed.',
+        'Open North bed to clear them',
+      ]);
+      expect(parts(screen.querySelector('.facts'), 'dt, dd')).toEqual([
+        'Planned window',
+        '10–31 May',
+        'To do',
+        'Sow',
+        'Where',
+        'North bed Whole space',
+      ]);
+      expect(screen.querySelector('hortinis-garden-plan')).not.toBeNull();
+      // An own crop has no catalog windows, so the project shows none.
+      expect(screen.querySelector('hortinis-catalog-windows')).toBeNull();
+      expect(button('Reschedule')).toBeDefined();
+      expect(button('Record sowing')).toBeDefined();
+    });
+
+    it('says a project is ready once what it waited for is cleared', async () => {
+      const id = await project({ wait: true });
+      await TestBed.inject(PlantingService).clear(spinach, '2026-05-11' as LocalDate);
+      await openScreen(id);
+
+      expect(text(top().querySelector('.box--ready'))).toBe(
+        'North bed is clear. Ready when you are.',
+      );
+    });
+
+    it('says when the window has ended, and lists earlier windows', async () => {
+      const id = await project({
+        window: { start: '2026-04-20' as LocalDate, end: '2026-05-05' as LocalDate },
+      });
+      await TestBed.inject(CropProjectService).reschedule(gardenId, id, {
+        start: '2026-04-25' as LocalDate,
+        end: '2026-05-08' as LocalDate,
+      });
+      await openScreen(id);
+
+      expect(text(top().querySelector('.box--late'))).toBe(
+        'The window ended Fri 8 May. Record it if you did it, or reschedule.',
+      );
+      expect(text(top().querySelector('.facts dd'))).toBe(
+        '25 April – 8 May Moved from 20 April – 5 May on Tue 12 May',
+      );
+    });
+
+    it('shows a done project without Delete, its planned window and actual day apart', async () => {
+      const id = await project();
+      await TestBed.inject(CropProjectService).record(
+        gardenId,
+        id,
+        generateUuidV7(),
+        '2026-05-11' as LocalDate,
+      );
+      await openScreen(id);
+
+      expect(text(top().querySelector('.recorded'))).toBe('Sown Mon 11 May');
+      expect(parts(top().querySelector('.facts'), 'dt, dd')).toEqual([
+        'Planned window',
+        '10–31 May',
+        'Sown',
+        'Mon 11 May',
+        'Where',
+        'North bed Whole space',
+      ]);
+      expect(top().querySelector('button[aria-label="More for this crop project"]')).toBeNull();
+      expect(button('Open the planting')).toBeDefined();
+      expect(button('Record sowing')).toBeUndefined();
+    });
+
+    it('deletes a project not done at once', async () => {
+      await openScreen(await project());
+
+      top().querySelector<HTMLElement>('button[aria-label="More for this crop project"]')!.click();
+      await stable();
+      Array.from(document.body.querySelectorAll<HTMLElement>('[mat-menu-item]'))
+        .find((element) => text(element) === 'Delete')!
+        .click();
+      await until(() => dialogs().length === 0);
+      expect(await database.table('cropProject').count()).toBe(0);
+      expect(snackBar()).toBe('Crop project deleted.');
+    });
+
+    it('reads in French, joining the plantings it waits for as French does', async () => {
+      TestBed.inject(AppLanguage).select('fr');
+      await TestBed.inject(PlantingService).add(gardenId, generateUuidV7(), {
+        spaceId: north,
+        crop: { source: 'own', name: 'Radish' },
+        start: 'sown',
+        date: '2026-03-02' as LocalDate,
+      });
+      await openScreen(await project({ wait: true }));
+
+      expect(text(top().querySelector('h2'))).toBe('Projet de culture');
+      expect(text(top().querySelector('.box__title'))).toBe('En attente de : Spinach et Radish');
+      expect(button('Noter le semis')).toBeDefined();
+      expect(button('Déplacer la période')).toBeDefined();
+    });
+  });
+
+  describe('Delete', () => {
+    it('says a done project could not be deleted, and lets an unexpected error through', async () => {
+      const id = await project();
+      await TestBed.inject(CropProjectService).record(
+        gardenId,
+        id,
+        generateUuidV7(),
+        '2026-05-11' as LocalDate,
+      );
+      const dialogs = TestBed.inject(ProjectDialogs);
+      await expect(dialogs.delete(gardenId, await view(id))).resolves.toBe(false);
+      await until(() => snackBar() === 'Could not delete the project.');
+
+      vi.spyOn(TestBed.inject(CropProjectService), 'delete').mockRejectedValueOnce(
+        new Error('bug'),
+      );
+      await expect(dialogs.delete(gardenId, await view(id))).rejects.toThrow('bug');
+    });
+  });
+
+  describe('Reschedule', () => {
+    it('moves the window and keeps the one it had', async () => {
+      const id = await project();
+      const moved = TestBed.inject(ProjectDialogs).reschedule(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-reschedule-project h2')));
+
+      expect(text(top().querySelector('.now'))).toBe('Now: 10–31 May');
+      top().querySelector<HTMLInputElement>('hortinis-window-date-field.end input')!.click();
+      await stable();
+      Array.from(document.body.querySelectorAll<HTMLElement>('.mat-calendar-body-cell'))
+        .find((element) => text(element) === '20')!
+        .click();
+      await stable();
+      button('Reschedule')!.click();
+
+      expect((await moved)?.window).toEqual({ start: '2026-05-10', end: '2026-05-20' });
+      expect((await view(id)).project.earlierWindows).toEqual([
+        { start: '2026-05-10', end: '2026-05-31', movedOn: '2026-05-12' },
+      ]);
+      await until(() => snackBar() === 'Rescheduled to 10–20 May.');
+    });
+
+    it('closes without writing for the same window', async () => {
+      const id = await project();
+      const moved = TestBed.inject(ProjectDialogs).reschedule(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-reschedule-project h2')));
+      button('Reschedule')!.click();
+
+      expect(await moved).toBeUndefined();
+      expect((await view(id)).project.earlierWindows).toEqual([]);
+    });
+  });
+
+  describe('Record', () => {
+    it('records the sowing once, even tapped twice, and Undo reopens the project', async () => {
+      const id = await project();
+      const recorded = TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+
+      expect(text(top().querySelector('h2'))).toBe('Record sowing');
+      expect(text(top().querySelectorAll('.note')[0])).toBe(
+        'Adds French bean · Contender to North bed, sown Tue 12 May. The project moves to Done.',
+      );
+      const save = button('Record sowing')!;
+      save.click();
+      save.click();
+      const planting = await recorded;
+      expect(planting?.date).toBe('2026-05-12');
+      expect(await plantingCount()).toBe(2);
+      expect((await view(id)).project.recorded?.plantingId).toBe(planting?.id);
+      await until(() => snackBar() === 'French bean · Contender sown in North bed. Undo');
+
+      button('Undo', document.body.querySelector('mat-snack-bar-container')!)!.click();
+      await until(async () => !(await view(id)).project.recorded);
+      expect(await plantingCount()).toBe(1);
+    });
+
+    it('keeps a planting recorded in another tab, and offers no Undo for it', async () => {
+      const id = await project();
+      const stale = await view(id);
+      const first = generateUuidV7();
+      await TestBed.inject(CropProjectService).record(
+        gardenId,
+        id,
+        first,
+        '2026-05-11' as LocalDate,
+      );
+      const recorded = TestBed.inject(ProjectDialogs).record(gardenId, stale);
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+
+      button('Record sowing')!.click();
+      expect((await recorded)?.id).toBe(first);
+      await until(
+        () =>
+          snackBar() ===
+          'French bean · Contender was already recorded in North bed. Nothing was added.',
+      );
+      expect(document.body.querySelector('mat-snack-bar-container button')).toBeNull();
+      expect(await plantingCount()).toBe(2);
+    });
+
+    it('keeps the day after a failed write and records on Try again', async () => {
+      const id = await project();
+      const service = TestBed.inject(CropProjectService);
+      vi.spyOn(service, 'record').mockRejectedValueOnce(new Error('write failed'));
+      const recorded = TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+
+      button('Record sowing')!.click();
+      await until(() => !!top().querySelector('.alert'));
+      expect(text(top().querySelector('.alert'))).toBe(
+        'Could not record the sowing. Nothing was saved.',
+      );
+      button('Try again')!.click();
+      expect((await recorded)?.date).toBe('2026-05-12');
+    });
+
+    it('shows a refused future day under the day field', async () => {
+      const id = await project();
+      vi.spyOn(TestBed.inject(CropProjectService), 'record').mockResolvedValueOnce({
+        ok: false,
+        failure: 'date-in-future',
+      });
+      void TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+
+      button('Record sowing')!.click();
+      await until(() => !!top().querySelector('mat-error'));
+      expect(text(top().querySelector('hortinis-past-date-field mat-error'))).toBe(
+        'Choose today or an earlier day.',
+      );
+      expect(top().querySelector('.alert')).toBeNull();
+    });
+
+    it('says what stays in the space when recording while waiting', async () => {
+      const id = await project({ wait: true });
+      void TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+
+      expect(text(top().querySelectorAll('.note')[0])).toBe(
+        'Spinach is still in North bed. Recording doesn’t clear it.',
+      );
+    });
+  });
+});

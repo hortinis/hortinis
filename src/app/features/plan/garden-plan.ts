@@ -10,8 +10,9 @@ import {
 import { AppLanguage } from '../../localization/app-language';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type GardenSize } from '../garden';
+import { type ProjectPoint } from '../crop-project';
 import { type Rectangle } from '../space';
-import { type DrawnSpace } from './plan-geometry.rule';
+import { type DrawnSpace, pointInMetres, roundMetres } from './plan-geometry.rule';
 import { planWidth } from './plan-width';
 
 /** A space as the Plan page shows it: its walk number, its rectangle if drawn, what grows. */
@@ -23,7 +24,44 @@ export interface PlanSpace {
   rectangle?: Rectangle;
   /** Its plantings not cleared. */
   growing: number;
+  /** Its crop projects not done. */
+  planned?: number;
 }
+
+/** A crop project not done on the plan: at its point, or in its space's corner. */
+export interface ProjectMarker {
+  projectId: HortinisUuid;
+  spaceId: HortinisUuid;
+  point?: ProjectPoint;
+  state: 'planned' | 'waiting' | 'overdue';
+  /** The accessible name of a marker at a point, which opens the project. */
+  label: string;
+  sow: boolean;
+}
+
+/** A marker placed in px. */
+interface MarkerShape {
+  marker: ProjectMarker;
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** The "+3" marker standing for a space's corner markers that do not fit. */
+interface MoreShape {
+  spaceId: string;
+  count: number;
+  label: string;
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** The icons inside a marker, from `public/icons/navigation/` (24 × 24). */
+export const sowPath =
+  'M3.5 19.5h17M12 19.5v-5M12 14.5c-3 0-4.5-1.8-4.5-4.3 3 0 4.5 1.8 4.5 4.3Zm0 0c0-2.5 1.5-4.3 4.5-4.3 0 2.5-1.5 4.3-4.5 4.3Z';
+export const plantPath =
+  'M5 20.5h14M8 20.5l-1-5h10l-1 5M12 15.5V11m0 0c-3 0-4.5-1.8-4.5-4.5 3 0 4.5 1.8 4.5 4.5Zm0 0c0-2.7 1.5-4.5 4.5-4.5 0 2.7-1.5 4.5-4.5 4.5Z';
 
 /** The drawn spaces, for size and placement checks; `except` leaves one out. */
 export function drawnSpaces(spaces: readonly PlanSpace[], except?: string): DrawnSpace[] {
@@ -32,6 +70,8 @@ export function drawnSpaces(spaces: readonly PlanSpace[], except?: string): Draw
   );
 }
 
+/** How far in px a press may move and still pick a point; more is a scroll. */
+const tapSlop = 8;
 /** Space around the garden, in px, so outlines are not cut. */
 const pad = 2;
 /** The smallest touch target in px; a smaller space gets an invisible target this size. */
@@ -85,24 +125,53 @@ export class GardenPlan {
   readonly detail = input(false);
   /** Shown in the middle of the garden when no space is drawn. */
   readonly emptyText = input('');
+  /** Crop projects to mark; a project whose space is not drawn shows none. */
+  readonly markers = input<readonly ProjectMarker[]>([]);
+  /** Draws only this space and a little around it. */
+  readonly zoomTo = input<string | null>(null);
+  /** Spaces are buttons; off where the plan is only a picture or a point is picked. */
+  readonly interactive = input(true);
+  /** Taps choose a point, in metres from the garden's top-left corner. */
+  readonly picking = input(false);
+  /** The point being chosen, in metres. */
+  readonly point = input<{ x: number; y: number } | null>(null);
   readonly selectSpace = output<PlanSpace>();
+  readonly openProject = output<HortinisUuid>();
+  readonly pick = output<{ x: number; y: number }>();
 
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
+  private readonly svg = viewChild<ElementRef<SVGSVGElement>>('svg');
   protected readonly width = planWidth(() => this.box());
+  protected readonly sowPath = sowPath;
+  protected readonly plantPath = plantPath;
 
+  /** The part of the garden drawn, in metres: all of it, or one space with a margin. */
+  private readonly view = computed(() => {
+    const zoomed = this.spaces().find(({ id }) => id === this.zoomTo())?.rectangle;
+    if (!zoomed) {
+      return { x: 0, y: 0, width: this.size().width, length: this.size().length };
+    }
+    const margin = Math.max(0.3, Math.min(zoomed.width, zoomed.length) * 0.15);
+    return {
+      x: zoomed.x - margin,
+      y: zoomed.y - margin,
+      width: zoomed.width + 2 * margin,
+      length: zoomed.length + 2 * margin,
+    };
+  });
   private readonly scale = computed(() =>
-    Math.min((this.width() - 2 * pad) / this.size().width, planMaxHeight / this.size().length),
+    Math.min((this.width() - 2 * pad) / this.view().width, planMaxHeight / this.view().length),
   );
   protected readonly height = computed(() =>
-    Math.round(this.size().length * this.scale() + 2 * pad),
+    Math.round(this.view().length * this.scale() + 2 * pad),
   );
   /** A garden drawn narrower than the box, because of its height, is centred in it. */
   private readonly left = computed(
-    () => pad + Math.max(0, (this.width() - 2 * pad - this.size().width * this.scale()) / 2),
+    () => pad + Math.max(0, (this.width() - 2 * pad - this.view().width * this.scale()) / 2),
   );
   protected readonly garden = computed(() => ({
-    x: this.left(),
-    y: pad,
+    x: this.x(0),
+    y: this.y(0),
     width: this.size().width * this.scale(),
     height: this.size().length * this.scale(),
   }));
@@ -111,6 +180,109 @@ export class GardenPlan {
     this.spaces().flatMap((space) => (space.rectangle ? [this.shape(space, space.rectangle)] : [])),
   );
 
+  /** Markers at a point, which open their project, and corner markers, which are a picture. */
+  protected readonly markerShapes = computed(() => {
+    const rectangles = new Map(
+      this.spaces().flatMap(({ id, rectangle }) => (rectangle ? [[id, rectangle] as const] : [])),
+    );
+    const s = this.scale();
+    const pointed: MarkerShape[] = [];
+    const corner: MarkerShape[] = [];
+    const more: MoreShape[] = [];
+    const inCorner = new Map<HortinisUuid, ProjectMarker[]>();
+    for (const marker of this.markers()) {
+      const rectangle = rectangles.get(marker.spaceId);
+      if (!rectangle) {
+        continue;
+      }
+      if (marker.point) {
+        const { x, y } = pointInMetres(rectangle, marker.point);
+        pointed.push({ marker, x: this.x(x), y: this.y(y), r: this.zoomTo() ? 13 : 11 });
+      } else {
+        inCorner.set(marker.spaceId, [...(inCorner.get(marker.spaceId) ?? []), marker]);
+      }
+    }
+    for (const [spaceId, markers] of inCorner) {
+      const rectangle = rectangles.get(spaceId)!;
+      const width = rectangle.width * s;
+      const height = rectangle.length * s;
+      const r = Math.min(8, height / 2 - 2);
+      if (width < minimumTarget || r < 4) {
+        continue;
+      }
+      // Markers run right to left from the corner and stop before the space's left edge; a
+      // "+n" marker stands for the rest.
+      const step = 2 * r + 4;
+      const fits = Math.max(1, Math.floor((width - 4) / step));
+      const shown = markers.length > fits ? fits - 1 : markers.length;
+      const at = (index: number) => ({
+        x: this.x(rectangle.x) + width - r - 4 - index * step,
+        y: this.y(rectangle.y) + height - r - 4,
+        r,
+      });
+      markers.slice(0, shown).forEach((marker, index) => corner.push({ marker, ...at(index) }));
+      const rest = markers.length - shown;
+      if (rest > 0) {
+        more.push({
+          spaceId,
+          count: rest,
+          label: this.language.text(
+            this.language.plural(rest, 'moreProjectsOne', 'moreProjectsOther'),
+            { count: this.language.number(rest) },
+          ),
+          ...at(shown),
+        });
+      }
+    }
+    return { pointed, corner, more };
+  });
+
+  protected readonly pointShape = computed(() => {
+    const point = this.point();
+    return point ? { x: this.x(point.x), y: this.y(point.y) } : null;
+  });
+
+  private x(metres: number): number {
+    return this.left() + (metres - this.view().x) * this.scale();
+  }
+
+  private y(metres: number): number {
+    return pad + (metres - this.view().y) * this.scale();
+  }
+
+  /** Where a press began; a press that moves is a scroll, not a pick. */
+  private press: { x: number; y: number } | null = null;
+
+  protected pressed(event: MouseEvent): void {
+    this.press = { x: event.clientX, y: event.clientY };
+  }
+
+  /** A tap while picking: the point under it, in metres to the centimetre. */
+  protected picked(event: MouseEvent): void {
+    const svg = this.svg()?.nativeElement;
+    const press = this.press;
+    this.press = null;
+    if (
+      !this.picking() ||
+      !svg ||
+      !press ||
+      Math.hypot(event.clientX - press.x, event.clientY - press.y) > tapSlop
+    ) {
+      return;
+    }
+    const box = svg.getBoundingClientRect();
+    const s = this.scale();
+    this.pick.emit({
+      x: roundMetres(this.view().x + (event.clientX - box.left - this.left()) / s),
+      y: roundMetres(this.view().y + (event.clientY - box.top - pad) / s),
+    });
+  }
+
+  protected openMarker(shape: MarkerShape, event?: Event): void {
+    event?.preventDefault();
+    this.openProject.emit(shape.marker.projectId);
+  }
+
   protected choose(shape: SpaceShape, event?: Event): void {
     event?.preventDefault();
     this.selectSpace.emit(shape.space);
@@ -118,8 +290,8 @@ export class GardenPlan {
 
   private shape(space: PlanSpace, rectangle: Rectangle): SpaceShape {
     const s = this.scale();
-    const x = this.left() + rectangle.x * s;
-    const y = pad + rectangle.y * s;
+    const x = this.x(rectangle.x);
+    const y = this.y(rectangle.y);
     const width = rectangle.width * s;
     const height = rectangle.length * s;
     const r = Math.min(9, Math.max(7, height / 2 - 3));
@@ -136,6 +308,12 @@ export class GardenPlan {
     const state = space.growing
       ? this.language.text('growingCount', { count: space.growing })
       : this.language.text('spaceEmpty');
+    const planned = space.planned
+      ? `${state}, ${this.language.text(
+          this.language.plural(space.planned, 'plannedCountOne', 'plannedCountOther'),
+          { count: this.language.number(space.planned) },
+        )}`
+      : state;
     const detail =
       this.detail() &&
       height >= 2 * r + fontSize + 16 + below &&
@@ -154,7 +332,7 @@ export class GardenPlan {
     const label = this.language.text('planSpaceLabel', {
       n: space.number,
       name: space.name,
-      state,
+      state: planned,
     });
     return { space, x, y, width, height, badge, name, detail, target, label, state };
   }

@@ -51,3 +51,78 @@
     background: var(--plan-space-empty);
   }
 }
+
+.plan--zoomed {
+  overflow: hidden;
+}
+
+.plan--picking {
+  cursor: crosshair;
+}
+
+.space--static {
+  cursor: inherit;
+}
+
+.marker {
+  fill: var(--plan-marker);
+  stroke: var(--plan-marker-line);
+  stroke-width: 1.5;
+
+  &--waiting {
+    fill: var(--hortinis-dialog);
+    stroke-dasharray: 3 2.5;
+  }
+
+  &--overdue {
+    stroke: var(--mat-sys-error);
+    stroke-width: 2.5;
+  }
+
+  &__icon {
+    fill: none;
+    stroke: var(--plan-marker-icon);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+}
+
+.marker-button {
+  cursor: pointer;
+  outline: none;
+
+  &:focus-visible .focus-ring {
+    display: block;
+  }
+}
+
+.picked__lines {
+  fill: none;
+  stroke: var(--plan-selected);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.swatch--marker {
+  border: 1.5px solid var(--plan-marker-line);
+  border-radius: 50%;
+  background: var(--plan-marker);
+
+  &.swatch--waiting {
+    border-style: dashed;
+    background: var(--hortinis-dialog);
+  }
+}
+
+// Corner markers sit on their space; a tap there opens the space.
+.marker--corner,
+.marker-more {
+  pointer-events: none;
+}
+
+.marker-more__text {
+  fill: var(--plan-marker-icon);
+  font-weight: 700;
+}

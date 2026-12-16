@@ -29,22 +29,23 @@ import { type LocalDate } from '../../utils/local-date.rule';
 import { keepFocusInfo } from '../../utils/routing';
 import { Today } from '../../utils/today';
 import { type HortinisUuid } from '../../utils/uuid-v7';
-import { type HistoryEntry as AnyHistoryEntry } from '../activity';
+import { type HistoryEntry } from '../activity';
 import { type Garden } from '../garden';
 import { CreateGardenHandler } from '../garden/create-garden/create-garden-handler';
 import { CurrentGarden } from '../garden/current-garden';
 import { GardenSwitcher } from '../garden/garden-switcher/garden-switcher';
 import { type Planting } from '../planting';
 import { PlantingDialogs } from '../planting/planting-dialogs';
+import { plantingText } from '../planting/planting-form/planting-model';
+import { PlantingService } from '../planting/planting-service';
 import { ActivityService } from './activity-service';
 import { historyDays } from './history-days.rule';
 import { targetText } from './target-text.rule';
 
-/** Cleared entries are left out until this page shows them (Garden walk milestone 5). */
-type HistoryEntry = Exclude<AnyHistoryEntry, { type: 'planting-cleared' }>;
 type HistoryState = 'loading' | 'error' | 'no-garden' | 'empty' | 'entries';
 type ActivityEntry = Extract<HistoryEntry, { type: 'activity' }>;
 type PlantingStartEntry = Extract<HistoryEntry, { type: 'planting-start' }>;
+type ClearedEntry = Extract<HistoryEntry, { type: 'planting-cleared' }>;
 
 /** How long a message stays, in milliseconds. */
 const messageDuration = 6000;
@@ -92,6 +93,7 @@ export class History {
   private readonly createGardenHandler = inject(CreateGardenHandler);
   private readonly activities = inject(ActivityService);
   private readonly plantingDialogs = inject(PlantingDialogs);
+  private readonly plantings = inject(PlantingService);
   private readonly today = inject(Today).date;
 
   readonly gardenId = input<HortinisUuid>();
@@ -104,13 +106,7 @@ export class History {
 
   private readonly historyResource = this.activities.history(() => this.gardenId());
   protected readonly days = computed(() =>
-    this.historyResource.hasValue()
-      ? historyDays(
-          (this.historyResource.value() ?? []).filter(
-            (entry): entry is HistoryEntry => entry.type !== 'planting-cleared',
-          ),
-        )
-      : undefined,
+    this.historyResource.hasValue() ? historyDays(this.historyResource.value() ?? []) : undefined,
   );
 
   /** Entries being deleted or restored; their ⋮ waits. */
@@ -118,6 +114,8 @@ export class History {
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   /** An entry whose ⋮ takes focus once it is shown. */
   private readonly focusEntryId = signal<HortinisUuid | null>(null);
+  /** A planting whose Cleared entry's ⋮ takes focus once it is shown, whatever its ID. */
+  private readonly focusClearedOf = signal<HortinisUuid | null>(null);
 
   protected readonly gardensFailed = this.currentGarden.failed;
   /** Replacing a stale URL failed; showing another garden clears it. */
@@ -166,6 +164,18 @@ export class History {
       }
     });
 
+    afterRenderEffect(() => {
+      const plantingId = this.focusClearedOf();
+      const entry = this.days()
+        ?.flatMap((day) => day.entries)
+        .find(
+          (shown) => shown.type === 'planting-cleared' && shown.target.plantingId === plantingId,
+        );
+      if (plantingId && entry) {
+        this.focusClearedOf.set(null);
+        this.focusEntryId.set(entry.id);
+      }
+    });
     // Runs again when the entries change, since an entry may appear only once the live list has it.
     afterRenderEffect(() => {
       const id = this.focusEntryId();
@@ -197,8 +207,11 @@ export class History {
   }
 
   protected icon(entry: HistoryEntry): string {
+    if (entry.type === 'planting-cleared') {
+      return 'hortinis:flag';
+    }
     if (entry.type !== 'activity') {
-      return 'hortinis:sown';
+      return entry.start === 'sown' ? 'hortinis:sown' : 'hortinis:plant';
     }
     const work = entry.activity.work;
     return work.kind === 'check' && work.check === 'emergence' ? 'hortinis:sown' : icons[work.kind];
@@ -208,6 +221,9 @@ export class History {
   protected title(entry: HistoryEntry): string {
     if (entry.type === 'planting-start') {
       return this.language.text(entry.start);
+    }
+    if (entry.type === 'planting-cleared') {
+      return this.language.text('cleared');
     }
     const work = entry.activity.work;
     switch (work.kind) {
@@ -246,6 +262,91 @@ export class History {
       return this.language.text('taskLink', { title: task.title });
     }
     return entry.activity.suggestionId ? this.language.text('afterDryCheck') : '';
+  }
+
+  /** A Sown or Planted entry that a crop project recorded. */
+  protected fromProject(entry: HistoryEntry): boolean {
+    return entry.type === 'planting-start' && !!entry.projectId;
+  }
+
+  /** "Spinach goes back to North bed", under Delete entry of a Cleared entry. */
+  protected backNote(entry: ClearedEntry): string {
+    return this.language.text('deleteEntryNote', {
+      crop: plantingText(entry.target, this.language.language()),
+      space: entry.target.spaceName,
+    });
+  }
+
+  /** The planting of a Cleared entry, with its day from its Sown or Planted entry. */
+  private clearedPlanting(entry: ClearedEntry): Planting | undefined {
+    const gardenId = this.gardenId();
+    const start = (this.historyResource.value() ?? []).find(
+      (other): other is PlantingStartEntry =>
+        other.type === 'planting-start' && other.target.plantingId === entry.target.plantingId,
+    );
+    if (!gardenId || !start) {
+      return undefined;
+    }
+    const { plantingId, spaceId, crop, variety } = entry.target;
+    return {
+      id: plantingId,
+      gardenId,
+      spaceId,
+      crop,
+      start: start.start,
+      date: start.date,
+      cleared: entry.date,
+      ...(variety ? { variety } : {}),
+    };
+  }
+
+  /** Change date on a Cleared entry: the Clear sheet with its day; focus returns to its ⋮. */
+  protected async changeCleared(entry: ClearedEntry): Promise<void> {
+    const planting = this.clearedPlanting(entry);
+    if (planting) {
+      await this.plantingDialogs.clear(planting, entry.target.spaceName, () =>
+        this.focusEntryId.set(entry.id),
+      );
+      this.focusEntryId.set(entry.id);
+    }
+  }
+
+  /**
+   * Delete entry on a Cleared entry puts the planting back in its space, with Undo, which
+   * clears it again on the same day. Focus moves as after deleting an entry.
+   */
+  protected async deleteCleared(entry: ClearedEntry): Promise<void> {
+    if (this.pendingIds().has(entry.id)) {
+      return;
+    }
+    const entries = this.days()?.flatMap((day) => day.entries) ?? [];
+    const index = entries.findIndex(({ id }) => id === entry.id);
+    const neighbour = entries[index + 1] ?? entries[index - 1];
+    const plantingId = entry.target.plantingId;
+    const result = await this.write(entry.id, () => this.plantings.unclear(plantingId));
+    if (!result.ok) {
+      this.message('entryDeleteFailed');
+      return;
+    }
+    if (neighbour) {
+      this.focusEntryId.set(neighbour.id);
+    } else {
+      afterNextRender(() => this.heading().nativeElement.focus(), { injector: this.injector });
+    }
+    const message = this.snackBar.open(
+      this.language.text('backInSpace', {
+        crop: plantingText(entry.target, this.language.language()),
+        space: entry.target.spaceName,
+      }),
+      this.language.text('undo'),
+      { duration: messageDuration, panelClass: 'hortinis-snackbar' },
+    );
+    message.onAction().subscribe(() => {
+      void this.write(entry.id, () => this.plantings.clear(plantingId, entry.date, entry.id)).then(
+        (undone) => (undone.ok ? this.focusClearedOf.set(plantingId) : this.message('undoFailed')),
+      );
+    });
+    await firstValueFrom(message.afterDismissed());
   }
 
   /** A check entry, marked with the amber tint of what Hortinis suggests from it. */
@@ -342,6 +443,10 @@ export class History {
       return;
     }
     const { plantingId, spaceId, spaceName, crop, variety } = entry.target;
+    // A cleared planting keeps its start on or before its cleared day.
+    const cleared = (this.historyResource.value() ?? []).find(
+      (other) => other.type === 'planting-cleared' && other.target.plantingId === plantingId,
+    )?.date;
     const planting: Planting = {
       id: plantingId,
       gardenId,
@@ -350,6 +455,7 @@ export class History {
       start: entry.start,
       date: entry.date,
       ...(variety ? { variety } : {}),
+      ...(cleared ? { cleared } : {}),
     };
     await this.plantingDialogs.change(planting, spaceName);
     this.focusEntryId.set(entry.id);

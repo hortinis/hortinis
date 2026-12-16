@@ -10,6 +10,7 @@ import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 import { GardenService } from '../garden/garden-service';
 import { PlantingService } from '../planting/planting-service';
+import { CropProjectService } from './crop-project-service';
 import { SpaceService } from '../space/space-service';
 import { type PlanSpace } from './garden-plan';
 import { SpaceSheet, type SpaceSheetData, type SpaceSheetResult } from './space-sheet';
@@ -17,6 +18,7 @@ import { SpaceSheet, type SpaceSheetData, type SpaceSheetResult } from './space-
 describe('SpaceSheet', () => {
   let database: HortinisDatabase;
   let space: PlanSpace;
+  let gardenId: HortinisUuid;
   let result: SpaceSheetResult | 'open';
 
   const text = (element: Element | null | undefined) =>
@@ -34,11 +36,18 @@ describe('SpaceSheet', () => {
     }
   }
 
+  /** Waits for a dialog loaded on demand. */
+  async function until(done: () => boolean): Promise<void> {
+    for (let index = 0; index < 100 && !done(); index++) {
+      await stable();
+    }
+  }
+
   async function open(withSize = true): Promise<void> {
     result = 'open';
     const ref = TestBed.inject(MatDialog).open<SpaceSheet, SpaceSheetData, SpaceSheetResult>(
       SpaceSheet,
-      { data: { space, size: withSize ? { width: 12, length: 8 } : undefined } },
+      { data: { gardenId, space, size: withSize ? { width: 12, length: 8 } : undefined } },
     );
     ref.afterClosed().subscribe((value) => (result = value));
     await stable();
@@ -55,6 +64,7 @@ describe('SpaceSheet', () => {
       ],
     });
     const garden = await TestBed.inject(GardenService).createGarden({ name: 'Home' });
+    gardenId = garden.id;
     const created = await TestBed.inject(SpaceService).createSpace(garden.id, {
       name: 'North bed',
     });
@@ -98,8 +108,8 @@ describe('SpaceSheet', () => {
     expect(text(dialog().querySelector('.subtitle'))).toBe('On the plan · 6 × 1.2 m');
     expect(text(dialog().querySelector('.growing h3'))).toBe('Growing now 2');
     expect(Array.from(dialog().querySelectorAll('.row'), text)).toEqual([
-      'Spinach Sown 2 March',
-      'Radish Sown 10 April',
+      'Spinach Sown 2 March Clear',
+      'Radish Sown 10 April Clear',
     ]);
 
     button('Move or resize').click();
@@ -125,5 +135,55 @@ describe('SpaceSheet', () => {
 
     await open(false);
     expect(button('Put on plan')).toBeUndefined();
+  });
+
+  it('plans a crop here', async () => {
+    await open();
+
+    button('Plan a crop here').click();
+    await stable();
+    expect(result).toBe('plan');
+  });
+
+  it('lists the projects planned here and opens one', async () => {
+    const created = await TestBed.inject(CropProjectService).create(gardenId, generateUuidV7(), {
+      spaceId: space.id,
+      crop: { source: 'own', name: 'French bean' },
+      start: 'sown',
+      window: { start: '2026-05-10' as LocalDate, end: '2026-05-31' as LocalDate },
+      wait: true,
+    });
+    if (!created.ok) throw new Error(created.failure);
+    await open();
+
+    const planned = dialog().querySelector('.planned')!;
+    expect(text(planned.querySelector('h3'))).toBe('Planned here 1');
+    expect(text(planned.querySelector('.row__open'))).toBe(
+      'French bean Sow · 10–31 May Waiting for: Spinach and Radish',
+    );
+    planned.querySelector<HTMLElement>('.row__open')!.click();
+    await stable();
+    expect(result).toEqual({ project: expect.objectContaining({ spaceName: 'North bed' }) });
+  });
+
+  it('clears a planting with its day, and it leaves the list', async () => {
+    await open();
+
+    dialog().querySelector<HTMLElement>('button[aria-label="Clear Spinach"]')!.click();
+    await until(
+      () => !!text(document.body.querySelectorAll('mat-dialog-container')[1]?.querySelector('h2')),
+    );
+    const clearDialog = document.body.querySelectorAll('mat-dialog-container')[1]!;
+    expect(text(clearDialog.querySelector('h2'))).toBe('Clear Spinach');
+    Array.from(clearDialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((element) => text(element) === 'Clear')!
+      .click();
+    await stable();
+
+    expect(Array.from(dialog().querySelectorAll('.growing .row'), text)).toEqual([
+      'Radish Sown 10 April Clear',
+    ]);
+    expect(text(document.body.querySelector('.hortinis-snackbar'))).toContain('Spinach cleared.');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Clear Radish');
   });
 });

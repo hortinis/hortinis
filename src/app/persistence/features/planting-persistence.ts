@@ -121,9 +121,14 @@ export class PlantingPersistence {
 
   /**
    * Clears a planting on `day`, or changes its cleared day; `undefined` un-clears it. Returns
-   * the crop projects that stopped waiting with this write.
+   * the crop projects that stopped waiting with this write. `entryId` restores the Cleared
+   * entry an Undo brings back; any other clear of a planting not cleared gets a new one.
    */
-  async setCleared(id: HortinisUuid, day: LocalDate | undefined): Promise<CropProject[]> {
+  async setCleared(
+    id: HortinisUuid,
+    day: LocalDate | undefined,
+    entryId?: HortinisUuid,
+  ): Promise<CropProject[]> {
     const { garden, planting, cropProject } = this.database;
     return this.database.transaction('rw', garden, planting, cropProject, async () => {
       const existing = await planting.get(id);
@@ -139,8 +144,9 @@ export class PlantingPersistence {
       delete record.clearedEntryId;
       if (day !== undefined) {
         record.clearedOn = day;
-        // Orders the Cleared entry among the day's work from when it was first cleared.
-        record.clearedEntryId = existing.clearedEntryId ?? generateUuidV7();
+        // Orders the Cleared entry among the day's work from when it was cleared; a changed
+        // day keeps it, and an Undo brings back the one it had.
+        record.clearedEntryId = existing.clearedEntryId ?? entryId ?? generateUuidV7();
       }
       const projects = (
         await cropProject.where('gardenId').equals(existing.gardenId).sortBy('id')

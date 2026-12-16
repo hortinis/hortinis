@@ -1,4 +1,13 @@
-import { Component, computed, inject, Injectable, input, model } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  inject,
+  Injectable,
+  input,
+  model,
+  viewChild,
+} from '@angular/core';
 import { type FormValueControl, type ValidationError } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import {
@@ -93,12 +102,19 @@ export class PastDateField implements FormValueControl<LocalDate> {
   readonly label = input.required<string>();
   /** The earliest day allowed, when there is one; the calendar and Yesterday stop there. */
   readonly firstDay = input<LocalDate>();
+  /** The latest day allowed when it is before today, such as a cleared planting's cleared day. */
+  readonly lastDay = input<LocalDate>();
   /** A line under the field, such as the range `firstDay` allows. */
   readonly hint = input<string>();
 
   protected readonly shortcuts = ['today', 'yesterday'] as const;
   protected readonly selected = computed(() => dateOf(this.value()));
-  protected readonly latest = computed(() => dateOf(this.today()));
+  /** Today, or `lastDay` when it comes first. */
+  private readonly lastAllowed = computed(() => {
+    const max = this.lastDay();
+    return max && max < this.today() ? max : this.today();
+  });
+  protected readonly latest = computed(() => dateOf(this.lastAllowed()));
   protected readonly earliest = computed(() => {
     const min = this.firstDay();
     return min ? dateOf(min) : null;
@@ -106,6 +122,30 @@ export class PastDateField implements FormValueControl<LocalDate> {
   protected readonly near = computed(() => nearDay(this.value(), this.today()));
   protected readonly showError = computed(() => this.touched() && this.errors().length > 0);
   protected readonly errorState: ErrorStateMatcher = { isErrorState: () => this.showError() };
+  /** The first error's message; a day after `lastDay` or a future day has its own. */
+  protected readonly errorText = computed(() => {
+    const error = this.errors()[0];
+    if (error?.message) {
+      return error.message;
+    }
+    const max = this.lastDay();
+    return error?.kind === 'date-after-cleared' && max
+      ? this.language.text('dateAfterCleared', {
+          date: dayText(max, dateLocale(this.language.language()), this.today()),
+        })
+      : this.language.text('dateInFuture');
+  });
+
+  private readonly matInput = viewChild.required(MatInput);
+
+  constructor() {
+    // Without a forms control, Material's input reads its error state only when asked, so an
+    // error a save returns would not show.
+    afterRenderEffect(() => {
+      this.showError();
+      this.matInput().updateErrorState();
+    });
+  }
 
   protected pick(date: Date | null): void {
     if (date) {
@@ -114,10 +154,11 @@ export class PastDateField implements FormValueControl<LocalDate> {
     }
   }
 
-  /** A shortcut to a day before `firstDay` is disabled. */
+  /** A shortcut to a day before `firstDay` or after `lastDay` is disabled. */
   protected allowed(day: 'today' | 'yesterday'): boolean {
+    const date = day === 'today' ? this.today() : addDays(this.today(), -1);
     const min = this.firstDay();
-    return !min || day === 'today' || addDays(this.today(), -1) >= min;
+    return (!min || date >= min) && date <= this.lastAllowed();
   }
 
   protected shortcut(day: 'today' | 'yesterday'): void {

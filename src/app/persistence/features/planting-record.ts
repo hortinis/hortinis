@@ -18,7 +18,7 @@ export interface PlantingRecord {
   date: string;
   /** Local day the planting was cleared, `YYYY-MM-DD`. */
   clearedOn?: string;
-  /** Set with `clearedOn`: the Cleared history entry's ID, generated when first cleared. */
+  /** Set with `clearedOn`: the Cleared history entry's ID, generated when cleared. */
   clearedEntryId?: HortinisUuid;
 }
 

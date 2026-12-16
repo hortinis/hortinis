@@ -1,0 +1,57 @@
+// A short sheet or small dialog: a heading, a body and its buttons, as Garden size.
+
+:host {
+  display: block;
+}
+
+.sub {
+  margin: 0 0 16px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.9375rem;
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 12px 0 0;
+  font: 400 0.9375rem/1.375rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin-top: 1px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mat-sys-error) 12%, var(--hortinis-dialog));
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-error);
+  }
+}
+
+.actions {
+  gap: 8px;
+
+  .save {
+    flex: 1 1 auto;
+    min-height: 48px;
+
+    @media (min-width: 760px) {
+      flex: 0 0 auto;
+    }
+  }
+}

@@ -1,0 +1,75 @@
+@let current = view();
+<div class="sheet">
+  <div class="sheet__head">
+    <button
+      matIconButton
+      type="button"
+      [attr.aria-label]="language.text('close')"
+      [matDialogClose]="undefined">
+      <mat-icon svgIcon="hortinis:close" />
+    </button>
+    <h2 mat-dialog-title>{{ language.text('cropProject') }}</h2>
+    @if (current && !current.project.recorded) {
+      <button
+        matIconButton
+        type="button"
+        [attr.aria-label]="language.text('projectMore')"
+        [matMenuTriggerFor]="menu">
+        <mat-icon svgIcon="hortinis:more" />
+      </button>
+      <mat-menu #menu="matMenu" xPosition="before">
+        <button mat-menu-item type="button" (click)="change()">
+          <mat-icon svgIcon="hortinis:edit" />
+          {{ language.text('change') }}
+        </button>
+        <button mat-menu-item type="button" class="danger" (click)="delete()">
+          <mat-icon svgIcon="hortinis:delete" />
+          {{ language.text('delete') }}
+        </button>
+      </mat-menu>
+    }
+  </div>
+  <mat-dialog-content class="sheet__body">
+    @if (current) {
+      <hortinis-project-detail
+        headingId="project-screen-name"
+        [view]="current"
+        [spaces]="spaces()"
+        [size]="size()"
+        [windows]="windows.hasValue() ? windows.value() : undefined"
+        [windowsFailed]="!!windows.error()"
+        (openSpace)="openSpace()" />
+    } @else if (current === null) {
+      <p class="sheet__alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('projectUnavailable') }}
+      </p>
+    } @else if (read.error()) {
+      <p class="sheet__alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('planFailed') }}
+      </p>
+    }
+  </mat-dialog-content>
+  @if (current) {
+    <mat-dialog-actions class="sheet__foot">
+      <div class="sheet__buttons">
+        @if (current.project.recorded) {
+          <button matButton="filled" class="sheet__submit" type="button" (click)="openSpace()">
+            <mat-icon svgIcon="hortinis:walk" />
+            {{ language.text('openPlanting') }}
+          </button>
+        } @else {
+          <button matButton="outlined" class="reschedule" type="button" (click)="reschedule()">
+            <mat-icon svgIcon="hortinis:calendar" />
+            {{ language.text('reschedule') }}
+          </button>
+          <button matButton="filled" class="sheet__submit" type="button" (click)="record()">
+            <mat-icon [svgIcon]="icon()" />
+            {{ language.text(recordKey()) }}
+          </button>
+        }
+      </div>
+    </mat-dialog-actions>
+  }
+</div>

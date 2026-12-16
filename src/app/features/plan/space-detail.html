@@ -3,6 +3,10 @@
 <p class="subtitle">{{ subtitle() }}</p>
 @if (wide()) {
   <div class="actions actions--wide">
+    <button matButton="filled" type="button" (click)="planCrop.emit()">
+      <mat-icon svgIcon="hortinis:project" />
+      {{ language.text('planCropHere') }}
+    </button>
     @if (size()) {
       <button matButton="outlined" type="button" (click)="place.emit()">
         <mat-icon svgIcon="hortinis:move" />
@@ -16,7 +20,7 @@
   </div>
 }
 <section class="growing" [attr.aria-labelledby]="headingId() + '-growing'">
-  <h3 [id]="headingId() + '-growing'">
+  <h3 [id]="headingId() + '-growing'" tabindex="-1" data-focus="growing">
     {{ language.text('growingNow') }}
     @if (plantings(); as list) {
       <span class="count">{{ list.length }}</span>
@@ -26,10 +30,21 @@
     @if (list.length) {
       <ul class="rows">
         @for (planting of list; track planting.id) {
-          <li class="row">
-            <span class="row__name">{{ name(planting) }}</span>
-            &ngsp;
-            <span class="row__start">{{ started(planting) }}</span>
+          @let plantingName = name(planting);
+          <li class="row" [attr.data-growing]="planting.id">
+            <span class="row__text">
+              <span class="row__name">{{ plantingName }}</span>
+              &ngsp;
+              <span class="row__start">{{ started(planting) }}</span>
+            </span>
+            <button
+              matButton="tonal"
+              type="button"
+              [attr.aria-label]="language.text('clearNamed', { crop: plantingName })"
+              (click)="clear.emit(planting)">
+              <mat-icon svgIcon="hortinis:flag" />
+              {{ language.text('clear') }}
+            </button>
           </li>
         }
       </ul>
@@ -38,8 +53,25 @@
     }
   }
 </section>
+@if (projects().length) {
+  <section class="planned" [attr.aria-labelledby]="headingId() + '-planned'">
+    <h3 [id]="headingId() + '-planned'">
+      {{ language.text('plannedHere') }}
+      <span class="count">{{ projects().length }}</span>
+    </h3>
+    <hortinis-project-list
+      [projects]="planned()"
+      [flat]="true"
+      [withSpace]="false"
+      (open)="openProject.emit($event)" />
+  </section>
+}
 @if (!wide()) {
   <div class="actions">
+    <button matButton="filled" type="button" (click)="planCrop.emit()">
+      <mat-icon svgIcon="hortinis:project" />
+      {{ language.text('planCropHere') }}
+    </button>
     @if (size()) {
       <button matButton="outlined" type="button" (click)="place.emit()">
         <mat-icon svgIcon="hortinis:move" />

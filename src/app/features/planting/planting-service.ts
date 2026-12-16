@@ -130,17 +130,19 @@ export class PlantingService {
   /**
    * Clears a planting on `day`, from its sowing or planting day through today, or changes the
    * day it was cleared. It leaves the walk, Log work, checks and the forecast; its history
-   * stays. Returns the crop projects that this makes ready.
+   * stays. Returns the crop projects that this makes ready. `entryId` brings back the Cleared
+   * entry that deleting it removed, for its Undo.
    */
   async clear(
     id: HortinisUuid,
     day: LocalDate,
+    entryId?: HortinisUuid,
   ): Promise<CommandResult<PlantingFailure, CropProject[]>> {
     if (day > this.clock.today()) {
       return { ok: false, failure: 'date-in-future' };
     }
     try {
-      return { ok: true, value: await this.persistence.setCleared(id, day) };
+      return { ok: true, value: await this.persistence.setCleared(id, day, entryId) };
     } catch (error) {
       return { ok: false, failure: failureOf(error) };
     }

@@ -204,6 +204,18 @@ describe('PlantingService', () => {
     });
   });
 
+  it('passes the Cleared entry to bring back down to storage', async () => {
+    const id = generateUuidV7();
+    await service.add(gardenId, id, lettuce(bedId));
+    const entryId = generateUuidV7();
+    const setCleared = vi.spyOn(TestBed.inject(PlantingPersistence), 'setCleared');
+
+    await service.clear(id, '2026-06-16' as LocalDate, entryId);
+    expect(setCleared).toHaveBeenCalledWith(id, '2026-06-16', entryId);
+    await service.clear(id, '2026-06-16' as LocalDate);
+    expect(setCleared).toHaveBeenLastCalledWith(id, '2026-06-16', undefined);
+  });
+
   it('refuses moving a cleared planting’s day after its cleared day', async () => {
     const id = generateUuidV7();
     await service.add(gardenId, id, { ...lettuce(bedId), date: '2026-06-10' as LocalDate });

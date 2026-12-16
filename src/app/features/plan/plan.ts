@@ -16,35 +16,45 @@ import {
   viewChild,
 } from '@angular/core';
 import { type FieldTree, FormField, FormRoot, form } from '@angular/forms/signals';
-import { MatButton } from '@angular/material/button';
+import { MatButton, MatFabButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
+import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AppLanguage } from '../../localization/app-language';
 import { Device, phoneDialogTop } from '../../utils/device';
 import { keepFocusInfo } from '../../utils/routing';
+import { Today } from '../../utils/today';
 import { type HortinisUuid } from '../../utils/uuid-v7';
+import { type ProjectView } from '../crop-project';
 import { type Garden } from '../garden';
 import { CreateGardenHandler } from '../garden/create-garden/create-garden-handler';
 import { CurrentGarden } from '../garden/current-garden';
 import { GardenService } from '../garden/garden-service';
 import { GardenSwitcher } from '../garden/garden-switcher/garden-switcher';
 import { type Planting } from '../planting';
+import { PlantingDialogs } from '../planting/planting-dialogs';
 import { PlantingService } from '../planting/planting-service';
 import { type Rectangle, type Space } from '../space';
 import { SpaceService } from '../space/space-service';
+import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
 import { AddSpace, type AddSpaceData } from '../walk/add-space';
-import { drawnSpaces, GardenPlan, type PlanSpace } from './garden-plan';
+import { CropProjectService } from './crop-project-service';
+import { drawnSpaces, GardenPlan, type PlanSpace, type ProjectMarker } from './garden-plan';
 import { readSize, type SizeTexts } from './garden-size';
 import { sizeText } from './metres.rule';
 import { PlanDialogs } from './plan-dialogs';
 import { PlanEditor } from './plan-editor';
 import { checkRectangle, freeSpot, newSpaceSize } from './plan-geometry.rule';
 import { PlacementFields, placementProblemText } from './placement-fields';
+import { ProjectDetail } from './project-detail';
+import { ProjectDialogs } from './project-dialogs';
+import { ProjectList } from './project-list';
+import { markerState, projectLabel, recordKey, startIcon } from './project-text';
 import { SpaceDetail } from './space-detail';
 
 const messageDuration = 6000;
@@ -65,6 +75,11 @@ type PlanState = 'loading' | 'error' | 'no-garden' | 'ready';
     GardenSwitcher,
     MatButton,
     MatError,
+    MatFabButton,
+    MatIconButton,
+    MatMenu,
+    MatMenuItem,
+    MatMenuTrigger,
     MatFormField,
     MatHint,
     MatIcon,
@@ -72,6 +87,8 @@ type PlanState = 'loading' | 'error' | 'no-garden' | 'ready';
     MatLabel,
     PlacementFields,
     PlanEditor,
+    ProjectDetail,
+    ProjectList,
     SpaceDetail,
   ],
   selector: 'hortinis-plan',
@@ -91,10 +108,21 @@ export class Plan {
   private readonly spaceService = inject(SpaceService);
   private readonly planDialogs = inject(PlanDialogs);
   private readonly createGardenHandler = inject(CreateGardenHandler);
+  private readonly projectDialogs = inject(ProjectDialogs);
+  private readonly plantingDialogs = inject(PlantingDialogs);
+  private readonly today = inject(Today).date;
 
   readonly gardenId = input<HortinisUuid>();
 
   protected readonly gardens = this.currentGarden.list;
+  /**
+   * A project to show in the desktop side panel, handed over in the navigation state by Tasks
+   * and the walk (the page guard drops query parameters).
+   */
+  private readonly requestedProject = computed(() => {
+    const project = this.router.lastSuccessfulNavigation()?.extras.state?.['project'];
+    return typeof project === 'string' ? (project as HortinisUuid) : undefined;
+  });
   protected readonly garden = computed(
     () => this.gardens()?.find(({ id }) => id === this.gardenId()) ?? null,
   );
@@ -102,6 +130,28 @@ export class Plan {
   private readonly spacesResource = this.spaceService.spaces(() => this.gardenId());
   private readonly plantingsResource = inject(PlantingService).gardenPlantings(() =>
     this.gardenId(),
+  );
+  private readonly projectsRead = inject(CropProjectService).projects(() => this.gardenId());
+  /** The garden's crop projects by group, with the done ones. */
+  protected readonly projects = computed(() => this.projectsRead.value());
+  /** The projects not done, in group order. */
+  private readonly openProjects = computed(() => {
+    const groups = this.projects()?.groups;
+    return groups ? [...groups.overdue, ...groups.today, ...groups.comingUp, ...groups.noDate] : [];
+  });
+  protected readonly projectCount = computed(() => {
+    const projects = this.projects();
+    return projects ? this.openProjects().length + projects.done.length : 0;
+  });
+  protected readonly markers = computed<ProjectMarker[]>(() =>
+    this.openProjects().map((view) => ({
+      projectId: view.project.id,
+      spaceId: view.project.spaceId,
+      point: view.project.point,
+      state: markerState(view),
+      label: projectLabel(view, this.language, this.today()),
+      sow: view.project.start === 'sown',
+    })),
   );
 
   /** The garden's spaces in walk order, with how many plantings grow in each. */
@@ -116,6 +166,7 @@ export class Plan {
       number: index + 1,
       rectangle: space.rectangle,
       growing: plantings.filter(({ planting }) => planting.spaceId === space.id).length,
+      planned: this.openProjects().filter(({ project }) => project.spaceId === space.id).length,
     }));
   });
   protected readonly undrawn = computed(() =>
@@ -142,6 +193,31 @@ export class Plan {
   protected readonly selected = computed(
     () => this.spaces()?.find(({ id }) => id === this.selectedId()) ?? null,
   );
+  protected readonly selectedProjects = computed(() =>
+    this.openProjects().filter(({ project }) => project.spaceId === this.selectedId()),
+  );
+  /** The project shown in the desktop side panel, over the space. */
+  protected readonly selectedProjectId = linkedSignal<
+    { gardenId: HortinisUuid | undefined; project: HortinisUuid | undefined },
+    HortinisUuid | null
+  >({
+    source: () => ({ gardenId: this.gardenId(), project: this.requestedProject() }),
+    computation: ({ project }) => project ?? null,
+  });
+  protected readonly selectedProject = computed(() => {
+    const id = this.selectedProjectId();
+    const projects = this.projects();
+    return id && projects
+      ? ([...this.openProjects(), ...projects.done].find(({ project }) => project.id === id) ??
+          null)
+      : null;
+  });
+  protected readonly selectedWindows = inject(CatalogEvidenceService).windows(() => {
+    const project = this.selectedProject()?.project;
+    return project && { crop: project.crop, variety: project.variety };
+  });
+  protected readonly recordKey = recordKey;
+  protected readonly startIcon = startIcon;
   protected readonly selectedPlantings = computed<Planting[] | undefined>(() =>
     this.plantingsResource.hasValue()
       ? this.plantingsResource
@@ -211,6 +287,8 @@ export class Plan {
       start: Element | null;
     } | null
   >({ source: () => this.gardenId(), computation: () => null });
+  /** A saved project whose row takes focus once the live read shows it. */
+  private readonly pendingProjectFocus = signal<HortinisUuid | null>(null);
   /** Set once the page is gone: a write that ends later changes nothing on it. */
   private destroyed = false;
   /** Focus moved by the page to a space; it must not choose that space again. */
@@ -244,6 +322,7 @@ export class Plan {
       this.gardensFailed() ||
       !!this.spacesResource.error() ||
       !!this.plantingsResource.error() ||
+      !!this.projectsRead.error() ||
       this.correctionFailed(),
   );
 
@@ -292,6 +371,24 @@ export class Plan {
         }
       });
     });
+    afterRenderEffect(() => {
+      const id = this.pendingProjectFocus();
+      const projects = this.projects();
+      if (!id || !projects) {
+        return;
+      }
+      const shown = [...this.openProjects(), ...projects.done].some(
+        ({ project }) => project.id === id,
+      );
+      // Once the live read has the project, its row takes focus, or the panel's heading when
+      // the panel does not list it (a space panel showing another space).
+      if (
+        untracked(() => this.focus(`[data-project="${id}"]`)) ||
+        (shown && untracked(() => this.focus(...this.panelHeadings())))
+      ) {
+        this.pendingProjectFocus.set(null);
+      }
+    });
     // Syncs the router with live data that changed under the current URL (ADR-0024 exception).
     effect(() => {
       if (this.urlIsStale() && !this.creatingGarden()) {
@@ -316,17 +413,153 @@ export class Plan {
       : this.language.text('spaceEmpty');
   }
 
+  /** "2 growing · 1 planned". */
+  protected growingAndPlanned(space: PlanSpace): string {
+    const planned = space.planned
+      ? this.language.text(
+          this.language.plural(space.planned, 'plannedCountOne', 'plannedCountOther'),
+          { count: this.language.number(space.planned) },
+        )
+      : '';
+    return [this.growing(space), planned].filter(Boolean).join(' · ');
+  }
+
   /** A tap on the plan or a row: the phone sheet, or the desktop side panel. */
   protected async openSpace(space: PlanSpace): Promise<void> {
-    if (this.device.wide()) {
-      this.selectedId.set(space.id);
+    const gardenId = this.gardenId();
+    if (!gardenId) {
       return;
     }
-    const choice = await this.planDialogs.space({ space, size: this.size() });
+    if (this.device.wide()) {
+      this.selectedProjectId.set(null);
+      this.selectedId.set(space.id);
+      this.focusLater('#space-panel-heading');
+      return;
+    }
+    const choice = await this.planDialogs.space({ gardenId, space, size: this.size() });
     if (choice === 'place') {
       await this.place(space);
     } else if (choice === 'walk') {
       await this.openWalk(space);
+    } else if (choice === 'plan') {
+      await this.planCrop(space.id);
+    } else if (choice) {
+      await this.openProject(choice.project.project.id);
+    }
+  }
+
+  // Crop projects
+
+  /**
+   * A project row or marker: full screen on a phone, in the side panel on desktop. On desktop
+   * the panel goes back to the space it was opened from, or to Crop projects.
+   */
+  protected async openProject(projectId: HortinisUuid, fromSpace = false): Promise<void> {
+    const gardenId = this.gardenId();
+    if (!gardenId) {
+      return;
+    }
+    if (this.device.wide()) {
+      if (!fromSpace) {
+        this.selectedId.set(null);
+      }
+      this.selectedProjectId.set(projectId);
+      this.focusLater('#project-panel-name');
+      return;
+    }
+    const rows = [...this.openProjects(), ...(this.projects()?.done ?? [])].map(
+      ({ project }) => project.id,
+    );
+    const index = rows.indexOf(projectId);
+    const next = rows[index + 1] ?? rows[index - 1];
+    if ((await this.projectDialogs.open(gardenId, projectId)) === 'deleted') {
+      // Its row is gone: focus the next project row, or Crop projects.
+      this.focusLater(...(next ? [`[data-project="${next}"]`] : []), '#projects-heading');
+    }
+  }
+
+  /** The heading of what the page lists: the side panel's on desktop, Crop projects on a phone. */
+  private panelHeadings(): string[] {
+    if (!this.device.wide()) {
+      return ['#projects-heading'];
+    }
+    return this.selectedId() ? ['#space-panel-heading'] : ['#projects-panel-heading'];
+  }
+
+  /** Plan a crop, in a space when given; focus then goes to its row. */
+  protected async planCrop(spaceId?: HortinisUuid): Promise<void> {
+    const gardenId = this.gardenId();
+    if (!gardenId) {
+      return;
+    }
+    const project = await this.projectDialogs.form({ gardenId, spaceId });
+    if (project) {
+      this.pendingProjectFocus.set(project.id);
+    }
+  }
+
+  /** Back to the Crop projects list in the desktop side panel. */
+  protected showProjects(): void {
+    this.selectedProjectId.set(null);
+    this.selectedId.set(null);
+    this.focusLater('#projects-panel-heading');
+  }
+
+  protected async clearPlanting(planting: Planting, space: PlanSpace): Promise<void> {
+    if (await this.plantingDialogs.clear(planting, space.name)) {
+      this.focusLater(
+        `[data-growing]:not([data-growing="${planting.id}"]) button`,
+        '[data-focus="growing"]',
+      );
+    }
+  }
+
+  protected async changeProject(view: ProjectView): Promise<void> {
+    const gardenId = this.gardenId();
+    if (gardenId) {
+      await this.projectDialogs.form({ gardenId, project: view.project });
+    }
+  }
+
+  protected async rescheduleProject(view: ProjectView): Promise<void> {
+    const gardenId = this.gardenId();
+    if (gardenId && (await this.projectDialogs.reschedule(gardenId, view))) {
+      this.focusLater('.panel [data-focus="window"]');
+    }
+  }
+
+  protected async recordProject(view: ProjectView): Promise<void> {
+    const gardenId = this.gardenId();
+    if (gardenId && (await this.projectDialogs.record(gardenId, view))) {
+      this.focusLater('#project-panel-name');
+    }
+  }
+
+  /** Deletes at once; focus goes to the next row the panel lists, or to its heading. */
+  protected async deleteProject(view: ProjectView): Promise<void> {
+    const gardenId = this.gardenId();
+    if (!gardenId) {
+      return;
+    }
+    // The panel goes back to what it showed: the selected space's projects, or them all.
+    const rows = (
+      this.selectedId()
+        ? this.selectedProjects()
+        : [...this.openProjects(), ...(this.projects()?.done ?? [])]
+    ).map(({ project }) => project.id);
+    const index = rows.indexOf(view.project.id);
+    const next = rows[index + 1] ?? rows[index - 1];
+    if (await this.projectDialogs.delete(gardenId, view)) {
+      this.selectedProjectId.set(null);
+      this.focusLater(...(next ? [`[data-project="${next}"]`] : []), ...this.panelHeadings());
+    }
+  }
+
+  /** The walk of a project's space: its planting, or the plantings it waits for. */
+  protected async openProjectSpace(view: ProjectView): Promise<void> {
+    const gardenId = this.gardenId();
+    if (gardenId) {
+      await this.router.navigate(['/walk', gardenId, view.project.spaceId]);
     }
   }
 
@@ -689,6 +922,9 @@ export class Plan {
     }
     if (this.plantingsResource.error()) {
       this.plantingsResource.reload();
+    }
+    if (this.projectsRead.error()) {
+      this.projectsRead.reload();
     }
   }
 

@@ -1,7 +1,12 @@
 <div class="box" #box>
   <svg
+    #svg
     class="plan"
     role="group"
+    [class.plan--picking]="picking()"
+    [class.plan--zoomed]="!!zoomTo()"
+    (pointerdown)="pressed($event)"
+    (pointerup)="picked($event)"
     [attr.aria-label]="label()"
     [attr.viewBox]="'0 0 ' + width() + ' ' + height()"
     [attr.width]="width()"
@@ -26,15 +31,16 @@
     @for (shape of shapes(); track shape.space.id) {
       <g
         class="space"
-        role="button"
-        tabindex="0"
+        [class.space--static]="!interactive()"
+        [attr.role]="interactive() ? 'button' : null"
+        [attr.tabindex]="interactive() ? 0 : null"
         [class.space--empty]="!shape.space.growing"
         [class.space--selected]="shape.space.id === selectedId()"
         [attr.data-space]="shape.space.id"
         [attr.aria-label]="shape.label"
-        (click)="choose(shape)"
-        (keydown.enter)="choose(shape, $event)"
-        (keydown.space)="choose(shape, $event)">
+        (click)="interactive() && choose(shape)"
+        (keydown.enter)="interactive() && choose(shape, $event)"
+        (keydown.space)="interactive() && choose(shape, $event)">
         @if (shape.target; as target) {
           <rect
             class="target"
@@ -83,8 +89,79 @@
           [attr.height]="(shape.target?.height ?? shape.height) + 8" />
       </g>
     }
+    @for (shape of markerShapes().corner; track shape.marker.projectId) {
+      <circle
+        class="marker marker--corner"
+        aria-hidden="true"
+        [class.marker--waiting]="shape.marker.state === 'waiting'"
+        [class.marker--overdue]="shape.marker.state === 'overdue'"
+        [attr.cx]="shape.x"
+        [attr.cy]="shape.y"
+        [attr.r]="shape.r" />
+    }
+    @for (shape of markerShapes().more; track shape.spaceId) {
+      <g class="marker-more" role="img" [attr.aria-label]="shape.label">
+        <circle class="marker" [attr.cx]="shape.x" [attr.cy]="shape.y" [attr.r]="shape.r" />
+        <text
+          class="marker-more__text"
+          aria-hidden="true"
+          text-anchor="middle"
+          dominant-baseline="central"
+          [attr.x]="shape.x"
+          [attr.y]="shape.y"
+          [attr.font-size]="shape.r">
+          +{{ shape.count }}
+        </text>
+      </g>
+    }
+    @for (shape of markerShapes().pointed; track shape.marker.projectId) {
+      <g
+        class="marker-button"
+        [attr.role]="interactive() ? 'button' : 'img'"
+        [attr.tabindex]="interactive() ? 0 : null"
+        [attr.data-marker]="shape.marker.projectId"
+        [attr.aria-label]="shape.marker.label"
+        (click)="interactive() && openMarker(shape)"
+        (keydown.enter)="interactive() && openMarker(shape, $event)"
+        (keydown.space)="interactive() && openMarker(shape, $event)">
+        <title>{{ shape.marker.label }}</title>
+        <circle class="target" [attr.cx]="shape.x" [attr.cy]="shape.y" r="24" />
+        <circle
+          class="marker"
+          [class.marker--waiting]="shape.marker.state === 'waiting'"
+          [class.marker--overdue]="shape.marker.state === 'overdue'"
+          [attr.cx]="shape.x"
+          [attr.cy]="shape.y"
+          [attr.r]="shape.r" />
+        <path
+          class="marker__icon"
+          [attr.d]="shape.marker.sow ? sowPath : plantPath"
+          [attr.transform]="
+            'translate(' +
+            (shape.x - shape.r * 0.72) +
+            ' ' +
+            (shape.y - shape.r * 0.78) +
+            ') scale(' +
+            (shape.r * 1.44) / 24 +
+            ')'
+          " />
+        <circle class="focus-ring" [attr.cx]="shape.x" [attr.cy]="shape.y" [attr.r]="shape.r + 4" />
+      </g>
+    }
+    @if (pointShape(); as p) {
+      <g class="picked" aria-hidden="true">
+        <path
+          class="picked__lines"
+          [attr.d]="'M' + p.x + ' 0V' + height() + 'M0 ' + p.y + 'H' + width()" />
+        <circle class="marker" [attr.cx]="p.x" [attr.cy]="p.y" r="16" />
+        <path
+          class="marker__icon"
+          [attr.d]="plantPath"
+          [attr.transform]="'translate(' + (p.x - 11) + ' ' + (p.y - 12) + ') scale(0.9167)'" />
+      </g>
+    }
   </svg>
-  @if (shapes().length) {
+  @if (shapes().length && !zoomTo()) {
     <ul class="legend">
       <li>
         <span class="swatch"></span>
@@ -93,6 +170,14 @@
       <li>
         <span class="swatch swatch--empty"></span>
         {{ language.text('legendEmpty') }}
+      </li>
+      <li>
+        <span class="swatch swatch--marker"></span>
+        {{ language.text('legendPlanned') }}
+      </li>
+      <li>
+        <span class="swatch swatch--marker swatch--waiting"></span>
+        {{ language.text('legendWaiting') }}
       </li>
     </ul>
   }

@@ -82,6 +82,56 @@
   </section>
 }
 
+@if (planned().length) {
+  <section class="section" aria-labelledby="planned-heading">
+    <div class="section__head">
+      <h3 id="planned-heading">{{ language.text('plannedHere') }}</h3>
+      <span>{{ language.number(planned().length) }}</span>
+    </div>
+    <ul class="projects">
+      @for (view of planned(); track view.project.id) {
+        @let chip = projectChip(view);
+        @let waiting = chip?.kind === 'waiting';
+        <li class="project" [class.project--waiting]="waiting">
+          <button
+            type="button"
+            class="project__open"
+            [attr.data-project]="view.project.id"
+            (click)="openProject.emit(view)">
+            <span class="pic" [class.pic--waiting]="waiting">
+              <mat-icon [svgIcon]="projectIcon(view)" />
+            </span>
+            <span class="project__text">
+              <span class="project__name">{{ projectName(view) }}</span>
+              @if (!waiting) {
+                &ngsp;
+                <span class="project__line">{{ projectLine(view) }}</span>
+              }
+              @if (chip) {
+                &ngsp;
+                <span [class]="'chip chip--' + chip.kind">
+                  <mat-icon [svgIcon]="'hortinis:' + chip.icon" />
+                  {{ chip.text }}
+                </span>
+              }
+            </span>
+          </button>
+          <button
+            [matButton]="waiting ? 'outlined' : 'tonal'"
+            type="button"
+            class="project__record"
+            [attr.data-record]="view.project.id"
+            [attr.aria-label]="recordLabel(view)"
+            (click)="recordProject.emit(view)">
+            <mat-icon [svgIcon]="projectIcon(view)" />
+            {{ recordText(view) }}
+          </button>
+        </li>
+      }
+    </ul>
+  </section>
+}
+
 @if (empty()) {
   <p class="section no-plantings">{{ language.text('noPlantings') }}</p>
 } @else if (plantings(); as plantings) {
@@ -166,13 +216,36 @@
 
 <mat-menu #plantingMenu="matMenu" xPosition="before">
   <ng-template matMenuContent let-planting="planting">
+    <button mat-menu-item type="button" class="two-line" (click)="clearPlanting.emit(planting)">
+      <mat-icon svgIcon="hortinis:flag" />
+      <span class="item">
+        <span>{{ language.text('clearMenu') }}</span>
+        &ngsp;
+        <span class="item__note">{{ language.text('clearMenuNote') }}</span>
+      </span>
+    </button>
     <button mat-menu-item type="button" (click)="changePlanting.emit(planting)">
       <mat-icon svgIcon="hortinis:edit" />
       {{ language.text('change') }}
     </button>
-    <button mat-menu-item type="button" (click)="removePlanting.emit(planting)">
+    <button
+      mat-menu-item
+      type="button"
+      class="two-line danger"
+      (click)="removePlanting.emit(planting)">
       <mat-icon svgIcon="hortinis:delete" />
-      {{ language.text('remove') }}
+      <span class="item">
+        <span>{{ language.text('remove') }}</span>
+        &ngsp;
+        <span class="item__note">{{ language.text('removeMenuNote') }}</span>
+      </span>
     </button>
   </ng-template>
 </mat-menu>
+
+<div class="plan-here">
+  <button matButton type="button" (click)="planCrop.emit()">
+    <mat-icon svgIcon="hortinis:project" />
+    {{ language.text('planCropHere') }}
+  </button>
+</div>

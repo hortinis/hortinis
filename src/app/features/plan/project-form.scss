@@ -1,0 +1,108 @@
+@use '@angular/material' as mat;
+@use '../planting/planting-form/sheet-dialog';
+
+.columns--wide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: 24px;
+  align-items: start;
+
+  .side {
+    position: sticky;
+    top: 0;
+  }
+}
+
+.field {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.label {
+  margin: 12px 0 8px;
+  font: 500 0.9375rem/1.25rem system-ui;
+}
+
+.start {
+  display: flex;
+  width: 100%;
+
+  @include mat.button-toggle-overrides(
+    (
+      height: 48px,
+      shape: 24px,
+      selected-state-background-color: var(--hortinis-selection),
+      selected-state-text-color: var(--mat-sys-on-primary-container),
+    )
+  );
+
+  mat-button-toggle {
+    flex: 1;
+  }
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 6px;
+    vertical-align: -3px;
+  }
+}
+
+.catalog {
+  margin-top: 16px;
+}
+
+.dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.hint {
+  margin: 4px 16px 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.75rem/1rem system-ui;
+}
+
+.no-date {
+  display: block;
+  margin: 8px 0 4px -8px;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+
+  &__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__title {
+    font: 500 1rem/1.5rem system-ui;
+  }
+
+  &__sub {
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.875rem/1.25rem system-ui;
+  }
+}
+
+.error {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 8px;
+  color: var(--mat-sys-error);
+  font: 400 0.875rem/1.25rem system-ui;
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+  }
+}

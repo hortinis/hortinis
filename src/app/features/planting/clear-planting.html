@@ -1,0 +1,46 @@
+@let busy = clearForm().submitting();
+<h2 mat-dialog-title>{{ language.text('clearNamed', { crop: name }) }}</h2>
+<form [formRoot]="clearForm">
+  <mat-dialog-content class="body">
+    <p class="sub">{{ data.spaceName }} · {{ started() }}</p>
+    @if (!changing) {
+      <p class="intro">{{ language.text('clearIntro') }}</p>
+    }
+    <hortinis-past-date-field
+      [formField]="clearForm.day"
+      [firstDay]="planting.date"
+      [label]="language.text('clearedOnField')" />
+    @if (!changing && data.openTasks) {
+      <p class="note">
+        <mat-icon svgIcon="hortinis:info" />
+        <span>{{ hiddenTasks() }}</span>
+      </p>
+    }
+    @if (gone()) {
+      <p class="alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('plantingUnavailable') }}
+      </p>
+    } @else if (failed()) {
+      <p class="alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('clearFailed') }}
+      </p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions class="actions">
+    @if (gone()) {
+      <button matButton="filled" class="save" type="button" [matDialogClose]="undefined">
+        {{ language.text('close') }}
+      </button>
+    } @else {
+      <button matButton type="button" [disabled]="busy" [matDialogClose]="undefined">
+        {{ language.text('cancel') }}
+      </button>
+      <button matButton="filled" class="save" type="submit" [disabled]="busy">
+        <mat-icon [svgIcon]="failed() && !busy ? 'hortinis:retry' : 'hortinis:flag'" />
+        {{ language.text(busy ? 'saving' : failed() ? 'tryAgain' : changing ? 'save' : 'clear') }}
+      </button>
+    }
+  </mat-dialog-actions>
+</form>

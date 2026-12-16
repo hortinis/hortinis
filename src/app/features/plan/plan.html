@@ -294,7 +294,9 @@
                   [selectedId]="wide ? selectedId() : null"
                   [detail]="wide"
                   [emptyText]="list.length && !anyDrawn() ? language.text('noDrawnHeading') : ''"
-                  (selectSpace)="openSpace($event)" />
+                  [markers]="markers()"
+                  (selectSpace)="openSpace($event)"
+                  (openProject)="openProject($event)" />
                 @if (list.length && !anyDrawn()) {
                   <p class="plan-note">{{ language.text('noDrawnText') }}</p>
                 }
@@ -314,6 +316,29 @@
             </section>
             @if (!wide && anyDrawn()) {
               <p class="hint">{{ language.text('tapSpace') }}</p>
+            }
+
+            @if (!wide) {
+              <h2 class="section-title" id="projects-heading" tabindex="-1">
+                {{ language.text('projects') }}
+                @if (list.length && projectCount()) {
+                  <span class="count">{{ language.number(projectCount()) }}</span>
+                }
+              </h2>
+              @if (list.length) {
+                @if (projects(); as all) {
+                  @if (projectCount()) {
+                    <hortinis-project-list
+                      [projects]="all"
+                      (open)="openProject($event.project.id)" />
+                  } @else {
+                    <p class="quiet">
+                      <mat-icon svgIcon="hortinis:project" />
+                      <span>{{ language.text('noProjects') }}</span>
+                    </p>
+                  }
+                }
+              }
             }
 
             @if (!list.length) {
@@ -337,7 +362,7 @@
                     <tr>
                       <th scope="col">{{ language.text('space') }}</th>
                       <th scope="col">{{ language.text('sizeColumn') }}</th>
-                      <th scope="col">{{ language.text('growingNow') }}</th>
+                      <th scope="col">{{ language.text('growingAndPlanned') }}</th>
                       <td></td>
                     </tr>
                   </thead>
@@ -356,7 +381,7 @@
                           </button>
                         </th>
                         <td>{{ spaceSize(space) }}</td>
-                        <td>{{ growing(space) }}</td>
+                        <td>{{ growingAndPlanned(space) }}</td>
                         <td class="action">
                           @if (gardenSize) {
                             <button
@@ -385,7 +410,7 @@
                           &ngsp;
                           <span class="row__sub">{{ spaceSize(space) }}</span>
                           &ngsp;
-                          <span class="row__sub">{{ growing(space) }}</span>
+                          <span class="row__sub">{{ growingAndPlanned(space) }}</span>
                         </span>
                       </button>
                       @if (gardenSize) {
@@ -405,21 +430,113 @@
           </div>
           @if (wide) {
             <aside class="card panel">
-              @if (selected(); as space) {
+              @if (selectedProject(); as view) {
+                @let done = !!view.project.recorded;
+                <button matButton type="button" class="panel__back" (click)="showProjects()">
+                  <mat-icon svgIcon="hortinis:back" />
+                  {{ language.text('projects') }}
+                </button>
+                <div class="panel__bar">
+                  @if (done) {
+                    <button matButton="filled" type="button" (click)="openProjectSpace(view)">
+                      <mat-icon svgIcon="hortinis:walk" />
+                      {{ language.text('openPlanting') }}
+                    </button>
+                  } @else {
+                    <button matButton="filled" type="button" (click)="recordProject(view)">
+                      <mat-icon [svgIcon]="startIcon(view.project)" />
+                      {{ language.text(recordKey(view.project)) }}
+                    </button>
+                    <button matButton="outlined" type="button" (click)="rescheduleProject(view)">
+                      <mat-icon svgIcon="hortinis:calendar" />
+                      {{ language.text('reschedule') }}
+                    </button>
+                    <button
+                      matIconButton
+                      type="button"
+                      [attr.aria-label]="language.text('projectMore')"
+                      [matMenuTriggerFor]="projectMenu">
+                      <mat-icon svgIcon="hortinis:more" />
+                    </button>
+                    <mat-menu #projectMenu="matMenu" xPosition="before">
+                      <button mat-menu-item type="button" (click)="changeProject(view)">
+                        <mat-icon svgIcon="hortinis:edit" />
+                        {{ language.text('change') }}
+                      </button>
+                      <button mat-menu-item type="button" (click)="deleteProject(view)">
+                        <mat-icon svgIcon="hortinis:delete" />
+                        {{ language.text('delete') }}
+                      </button>
+                    </mat-menu>
+                  }
+                </div>
+                <hortinis-project-detail
+                  headingId="project-panel-name"
+                  [view]="view"
+                  [spaces]="list"
+                  [size]="gardenSize"
+                  [windows]="selectedWindows.hasValue() ? selectedWindows.value() : undefined"
+                  [windowsFailed]="!!selectedWindows.error()"
+                  (openSpace)="openProjectSpace(view)" />
+              } @else if (selected(); as space) {
+                <button matButton type="button" class="panel__back" (click)="showProjects()">
+                  <mat-icon svgIcon="hortinis:back" />
+                  {{ language.text('projects') }}
+                </button>
                 <hortinis-space-detail
                   headingId="space-panel-heading"
                   [wide]="true"
                   [space]="space"
                   [size]="gardenSize"
                   [plantings]="selectedPlantings()"
+                  [projects]="selectedProjects()"
                   (place)="place(space)"
-                  (openWalk)="openWalk(space)" />
+                  (openWalk)="openWalk(space)"
+                  (planCrop)="planCrop(space.id)"
+                  (clear)="clearPlanting($event, space)"
+                  (openProject)="openProject($event.project.id, true)" />
               } @else {
-                <p class="panel__text">{{ language.text('clickSpace') }}</p>
+                <div class="panel__head">
+                  <h2 class="panel__title" id="projects-panel-heading" tabindex="-1">
+                    {{ language.text('projects') }}
+                    @if (projectCount()) {
+                      <span class="count">{{ language.number(projectCount()) }}</span>
+                    }
+                  </h2>
+                  @if (list.length) {
+                    <button matButton="filled" type="button" (click)="planCrop()">
+                      <mat-icon svgIcon="hortinis:project" />
+                      {{ language.text('planCrop') }}
+                    </button>
+                  }
+                </div>
+                @if (!list.length) {
+                  <p class="panel__text">{{ language.text('noSpacesText') }}</p>
+                } @else if (projects(); as all) {
+                  @if (projectCount()) {
+                    <hortinis-project-list
+                      [projects]="all"
+                      [selectedId]="selectedProjectId()"
+                      (open)="openProject($event.project.id)" />
+                  } @else {
+                    <p class="quiet">
+                      <mat-icon svgIcon="hortinis:project" />
+                      <span>{{ language.text('noProjects') }}</span>
+                    </p>
+                  }
+                }
               }
             </aside>
           }
         </div>
+        @if (!wide && list.length) {
+          <div class="fab-bar">
+            <button matFab extended type="button" class="fab" (click)="planCrop()">
+              <mat-icon svgIcon="hortinis:project" />
+              {{ language.text('planCrop') }}
+            </button>
+          </div>
+        }
       }
     }
   }
