@@ -1,0 +1,53 @@
+@use '../planting/planting-form/sheet-dialog';
+
+.how {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0 0 12px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.875rem/1.25rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.box {
+  padding: 8px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--hortinis-card);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.hint,
+.error {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.8125rem/1.125rem system-ui;
+}
+
+.error {
+  color: var(--mat-sys-error);
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.whole {
+  margin-right: auto;
+}

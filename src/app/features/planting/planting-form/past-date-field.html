@@ -15,7 +15,7 @@
   </mat-datepicker-toggle>
   <mat-datepicker #picker />
   @if (showError()) {
-    <mat-error>{{ errors()[0]?.message ?? language.text('dateInFuture') }}</mat-error>
+    <mat-error>{{ errorText() }}</mat-error>
   } @else if (hint(); as hint) {
     <mat-hint>{{ hint }}</mat-hint>
   }

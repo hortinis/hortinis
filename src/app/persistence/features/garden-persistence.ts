@@ -1,13 +1,25 @@
 import { inject, Service } from '@angular/core';
 import { HortinisDatabase } from '../hortinis-database';
 import { type GardenRecord } from './garden-record';
-import { type CreateGardenInput, type Garden } from '../../features/garden';
+import { GardenUnavailable } from './space-persistence';
+import { type CreateGardenInput, type Garden, type GardenSize } from '../../features/garden';
+import { checkGardenSize, roundMetres } from '../../features/plan/plan-geometry.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 
 export class RecordNotFound extends Error {}
 
-function toGarden({ id, name, enabled }: GardenRecord): Garden {
-  return { id, name, enabled };
+/** A garden width or length is not a number above 0. */
+export class SizeInvalid extends Error {}
+
+/** A smaller garden would leave a space on the plan outside it. */
+export class SpacesOutside extends Error {}
+
+function toGarden({ id, name, enabled, size }: GardenRecord): Garden {
+  const garden: Garden = { id, name, enabled };
+  if (size) {
+    garden.size = { ...size };
+  }
+  return garden;
 }
 
 @Service()
@@ -49,5 +61,33 @@ export class GardenPersistence {
         }
       },
     );
+  }
+
+  /**
+   * Sets a garden's size, rounded to the centimetre. A size that would leave a space on the
+   * plan outside the garden is refused.
+   */
+  async setSize(id: HortinisUuid, size: GardenSize): Promise<Garden> {
+    const { garden, space } = this.database;
+    return this.database.transaction('rw', garden, space, async () => {
+      const record = await garden.get(id);
+      if (!record?.enabled) {
+        throw new GardenUnavailable('Garden unavailable.');
+      }
+      const rounded = { width: roundMetres(size.width), length: roundMetres(size.length) };
+      const drawn = (await space.where('gardenId').equals(id).sortBy('id')).flatMap(
+        ({ id: spaceId, name, rectangle }) => (rectangle ? [{ id: spaceId, name, rectangle }] : []),
+      );
+      const problems = checkGardenSize(rounded, drawn);
+      if (problems.some(({ kind }) => kind === 'invalid')) {
+        throw new SizeInvalid('Size invalid.');
+      }
+      if (problems.length) {
+        throw new SpacesOutside('Spaces outside.');
+      }
+      const updated: GardenRecord = { ...record, size: rounded };
+      await garden.put(updated);
+      return toGarden(updated);
+    });
   }
 }

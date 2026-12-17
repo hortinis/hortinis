@@ -25,6 +25,7 @@ describe('HortinisDatabase', () => {
       'catalogImages',
       'catalogRecords',
       'catalogState',
+      'cropProject',
       'dismissal',
       'forecast',
       'garden',

@@ -2,7 +2,8 @@ import { inject, Service } from '@angular/core';
 import { HortinisDatabase } from '../hortinis-database';
 import { requireEnabledGarden } from './activity-target';
 import { type ForecastRecord } from './forecast-record';
-import { PlantingUnavailable, toPlantName } from './planting-persistence';
+import { PlantingUnavailable } from './planting-persistence';
+import { toPlantName } from './planting-record';
 import { TaskUnavailable } from './task-persistence';
 import { type PlantingTargetDetails } from '../../features/activity';
 import {
@@ -87,14 +88,18 @@ export class ForecastPersistence {
   }
 
   /**
-   * What the garden's forecast evaluation reads: its forecast, its plantings by space then
-   * creation order, and its precaution rows with their task's due date and done state.
+   * What the garden's forecast evaluation reads: its forecast, its plantings not cleared by
+   * space then creation order, and its precaution rows with their task's due date and done state.
    */
   async listGarden(gardenId: HortinisUuid): Promise<GardenForecast> {
     const [record, spaces, plantings, precautions] = await Promise.all([
       this.database.forecast.get(gardenId),
       this.database.space.where('gardenId').equals(gardenId).sortBy('id'),
-      this.database.planting.where('gardenId').equals(gardenId).sortBy('id'),
+      this.database.planting
+        .where('gardenId')
+        .equals(gardenId)
+        .filter(({ clearedOn }) => !clearedOn)
+        .sortBy('id'),
       this.database.precaution.where('gardenId').equals(gardenId).toArray(),
     ]);
     const tasks = await this.database.task.bulkGet(precautions.map(({ taskId }) => taskId));
@@ -173,7 +178,8 @@ export class ForecastPersistence {
           throw new TaskUnavailable('Task ID taken.');
         }
         await requireEnabledGarden(this.database, gardenId);
-        if ((await planting.get(input.plantingId))?.gardenId !== gardenId) {
+        const target = await planting.get(input.plantingId);
+        if (target?.gardenId !== gardenId || target.clearedOn) {
           throw new PlantingUnavailable('Planting unavailable.');
         }
         if (!sameForecast(await forecast.get(gardenId), input.forecast)) {

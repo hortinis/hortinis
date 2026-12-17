@@ -1,0 +1,43 @@
+@let busy = sizeForm().submitting();
+<h2 mat-dialog-title>{{ language.text('gardenSize') }}</h2>
+<form [formRoot]="sizeForm">
+  <mat-dialog-content class="body">
+    <p class="intro">{{ language.text('sizeIntro', { garden: data.gardenName }) }}</p>
+    <div class="fields">
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ language.text('widthField') }}</mat-label>
+        <input matInput inputmode="decimal" autocomplete="off" [formField]="sizeForm.width" />
+        @for (error of sizeForm.width().errors(); track $index) {
+          <mat-error>{{ error.message }}</mat-error>
+        }
+        <mat-hint>{{ language.text('leftToRight') }}</mat-hint>
+      </mat-form-field>
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ language.text('lengthField') }}</mat-label>
+        <input matInput inputmode="decimal" autocomplete="off" [formField]="sizeForm.length" />
+        @for (error of sizeForm.length().errors(); track $index) {
+          <mat-error>{{ error.message }}</mat-error>
+        }
+        <mat-hint>{{ language.text('topToBottom') }}</mat-hint>
+      </mat-form-field>
+    </div>
+    <p class="decimals">{{ language.text('decimalsAllowed') }}</p>
+    @if (failed()) {
+      <p class="alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('sizeSaveFailed') }}
+      </p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions class="actions">
+    <button matButton type="button" [disabled]="busy" [matDialogClose]="undefined">
+      {{ language.text('cancel') }}
+    </button>
+    <button matButton="filled" class="save" type="submit" [disabled]="busy">
+      @if (failed()) {
+        <mat-icon svgIcon="hortinis:retry" />
+      }
+      {{ language.text(busy ? 'saving' : failed() ? 'tryAgain' : 'save') }}
+    </button>
+  </mat-dialog-actions>
+</form>

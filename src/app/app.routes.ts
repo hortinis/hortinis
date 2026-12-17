@@ -24,6 +24,12 @@ export const routes: Routes = [
         loadComponent: async () => import('./features/task/tasks').then(({ Tasks }) => Tasks),
       },
       {
+        matcher: gardenPageMatcher('plan'),
+        canActivate: [gardenPageGuard],
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+        loadComponent: async () => import('./features/plan/plan').then(({ Plan }) => Plan),
+      },
+      {
         matcher: gardenPageMatcher('history'),
         canActivate: [gardenPageGuard],
         runGuardsAndResolvers: 'paramsOrQueryParamsChange',

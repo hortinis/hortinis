@@ -28,6 +28,7 @@ import { PlantingService } from '../planting/planting-service';
 import { PlantingPersistence } from '../../persistence/features/planting-persistence';
 import { TaskPersistence } from '../../persistence/features/task-persistence';
 import { TaskService } from '../task/task-service';
+import { CropProjectService } from '../plan/crop-project-service';
 import { SuggestionService } from '../suggestion/suggestion-service';
 import { MatSnackBar, type MatSnackBarDismiss } from '@angular/material/snack-bar';
 import { from } from 'rxjs';
@@ -1120,6 +1121,168 @@ describe('Walk', () => {
         );
         checkbox('Water Basil. Records Watering.').click();
         await until(() => snackBar() === 'Watering recorded: Basil Undo', 'message');
+      });
+    });
+    describe('crop projects', () => {
+      async function project(
+        name: string,
+        window?: [string, string],
+        wait = false,
+      ): Promise<HortinisUuid> {
+        const id = generateUuidV7();
+        const result = await TestBed.inject(CropProjectService).create(garden.id, id, {
+          spaceId: patio.id,
+          crop: { source: 'own', name },
+          start: 'sown',
+          ...(window
+            ? { window: { start: window[0] as LocalDate, end: window[1] as LocalDate } }
+            : {}),
+          wait,
+        });
+        if (!result.ok) throw new Error(result.failure);
+        return id;
+      }
+
+      async function menuItem(planting: string, name: string): Promise<void> {
+        labelled(`More for ${planting}`).click();
+        await until(() => body().querySelector('.mat-mdc-menu-item') !== null, 'menu open');
+        Array.from(body().querySelectorAll<HTMLElement>('.mat-mdc-menu-item'))
+          .find((item) => item.textContent?.trim().startsWith(name))!
+          .click();
+      }
+
+      it('lists under Planned here the projects whose window has started, waiting ones on one line', async () => {
+        await plant(patio, 'Basil');
+        await project('Garlic', ['2026-12-04', '2026-12-20']);
+        await project('Onion', ['2026-12-05', '2026-12-20']);
+        await project('Leek', ['2026-11-01', '2026-11-30']);
+        await project('Broad bean', ['2026-12-01', '2026-12-31'], true);
+        await project('Shallot');
+
+        await visit(patio);
+        await until(() => lines('.project').length === 3, 'planned projects');
+        expect(lines('#planned-heading')).toEqual(['Planned here']);
+        expect(lines('.project__open')).toEqual([
+          'Leek Sow · 1–30 November Window ended Mon 30 Nov',
+          'Broad bean Waiting for: Basil',
+          'Garlic Sow · 4–20 December Open until Sun 20 Dec',
+        ]);
+        expect(card().querySelector('.project--waiting .project__line')).toBeNull();
+        expect(labelled('Record sowing: Garlic')).not.toBeNull();
+      });
+
+      it('offers Clear and Remove in the planting menu, each with its second line', async () => {
+        await plant(patio, 'Basil');
+        await visit(patio);
+        await until(() => lines('.planting').length === 1, 'planting shown');
+
+        labelled('More for Basil').click();
+        await until(() => body().querySelector('.mat-mdc-menu-item') !== null, 'menu open');
+        expect(
+          Array.from(body().querySelectorAll('.mat-mdc-menu-item'), (item) =>
+            item.textContent!.replace(/\s+/g, ' ').trim(),
+          ),
+        ).toEqual([
+          'Clear… Finished · its history stays',
+          'Change',
+          'Remove Added by mistake · deletes its history',
+        ]);
+      });
+
+      it('clears a planting from the menu; it leaves the walk and the project waiting for it is ready', async () => {
+        await plant(patio, 'Basil');
+        const id = await project('Broad bean', ['2026-12-01', '2026-12-31'], true);
+        await visit(patio);
+        await until(() => lines('.planting').length === 1, 'planting shown');
+
+        await menuItem('Basil', 'Clear');
+        await until(
+          () => !!body().querySelector('hortinis-clear-planting h2')?.textContent,
+          'sheet',
+        );
+        Array.from(body().querySelectorAll<HTMLButtonElement>('hortinis-clear-planting button'))
+          .find((element) => element.textContent?.trim() === 'Clear')!
+          .click();
+
+        await until(() => lines('.planting').length === 0, 'Basil gone from the walk');
+        await until(
+          () => snackBar() === 'Basil cleared. Broad bean is ready. Undo',
+          'ready message',
+        );
+        await until(
+          () => lines('.project__open')[0] === 'Broad bean Sow · 1–31 December Ready',
+          'project ready',
+        );
+        await until(
+          () => document.activeElement?.getAttribute('data-record') === id,
+          'focus on Record',
+        );
+      });
+
+      it('puts focus back on the planting after Undo of Clear', async () => {
+        await plant(patio, 'Basil');
+        await plant(patio, 'Lettuce');
+        await visit(patio);
+        await until(() => lines('.planting').length === 2, 'plantings shown');
+
+        await menuItem('Lettuce', 'Clear');
+        await until(
+          () => !!body().querySelector('hortinis-clear-planting h2')?.textContent,
+          'sheet',
+        );
+        Array.from(body().querySelectorAll<HTMLButtonElement>('hortinis-clear-planting button'))
+          .find((element) => element.textContent?.trim() === 'Clear')!
+          .click();
+        await until(() => lines('.planting').length === 1, 'Lettuce gone');
+        await until(() => snackBar() === 'Lettuce cleared. Undo', 'message');
+
+        undoButton().click();
+        await until(() => lines('.planting').length === 2, 'Lettuce back');
+        await until(() => document.activeElement === row('Lettuce'), 'focus on Lettuce');
+      });
+
+      it('moves focus to the next planned project after deleting one from its screen', async () => {
+        const garlic = await project('Garlic', ['2026-12-01', '2026-12-20']);
+        const leek = await project('Leek', ['2026-12-02', '2026-12-20']);
+        await visit(patio);
+        await until(() => lines('.project').length === 2, 'planned projects');
+
+        card().querySelector<HTMLElement>(`[data-project="${garlic}"]`)!.click();
+        await until(
+          () => body().querySelector('hortinis-project-screen .head__name') !== null,
+          'screen',
+        );
+        labelled('More for this crop project').click();
+        await until(() => body().querySelector('.mat-mdc-menu-item') !== null, 'menu');
+        Array.from(body().querySelectorAll<HTMLElement>('.mat-mdc-menu-item'))
+          .find((item) => item.textContent?.trim() === 'Delete')!
+          .click();
+
+        await until(() => lines('.project').length === 1, 'Garlic gone');
+        await until(
+          () => document.activeElement === card().querySelector(`[data-project="${leek}"]`),
+          'focus on Leek',
+        );
+      });
+
+      it('records a planned project from the card, and focus moves to the new planting', async () => {
+        await project('Garlic', ['2026-12-01', '2026-12-20']);
+        await visit(patio);
+        await until(() => lines('.project').length === 1, 'planned project');
+
+        labelled('Record sowing: Garlic').click();
+        await until(
+          () => !!body().querySelector('hortinis-record-project h2')?.textContent,
+          'sheet',
+        );
+        Array.from(body().querySelectorAll<HTMLButtonElement>('hortinis-record-project button'))
+          .find((element) => element.textContent?.trim() === 'Record sowing')!
+          .click();
+
+        await until(() => lines('.project').length === 0, 'project done');
+        await until(() => lines('.planting').length === 1, 'planting added');
+        await until(() => snackBar() === 'Garlic sown in Patio container. Undo', 'message');
+        await until(() => document.activeElement === row('Garlic'), 'focus on the new planting');
       });
     });
   });

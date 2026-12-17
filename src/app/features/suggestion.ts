@@ -162,6 +162,69 @@ export type CatalogEvidence =
   | { status: 'no-guidance'; release: string }
   | { status: 'evidence'; release: string; items: EvidenceItem[] };
 
+/** The sowing and planting actions a catalog window names. Harvest windows are not shown. */
+export type WindowAction =
+  | 'sow_indoors_or_undercover'
+  | 'establish_outdoors'
+  | 'direct_sow'
+  | 'transplant'
+  | 'start_indoors'
+  | 'plant';
+
+/** A day of the year as the catalog writes it, with no year. */
+export interface MonthDay {
+  month: number;
+  day: number;
+}
+
+/** A condition of a conditional season, as written. Temperatures are in °C. */
+export type WindowCondition =
+  | { kind: 'observation'; guidance: CatalogText; transplantOnly: boolean }
+  | { kind: 'air-temperature'; reliablyAbove: number }
+  | { kind: 'soil-temperature'; atLeast?: number; atMost?: number };
+
+/**
+ * When a catalog window falls: calendar days (the end may come before the start when the
+ * window runs over the year end), or a season that starts when its conditions are met.
+ */
+export type WindowTiming =
+  | { kind: 'dates'; start: MonthDay; end: MonthDay }
+  | {
+      kind: 'conditions';
+      season: string;
+      conditions: WindowCondition[];
+      limitations?: CatalogText;
+    };
+
+/**
+ * A catalog sowing or planting window, shown as written with the regions and growing system it
+ * was recorded for. Hortinis never evaluates it or compares it with the garden (ADR-0025).
+ */
+export interface CatalogWindowItem {
+  ruleId: string;
+  action: WindowAction;
+  timing: WindowTiming;
+  /** The places the source describes, such as "France (Bordeaux)". */
+  regions: CatalogText[];
+  growingSystem?: EvidenceContext['growingSystem'];
+  qualifications: CatalogText[];
+  scope: EvidenceScope;
+  subjectId: string;
+  subjectNames: CatalogNames;
+  /** Missing when the catalog names no source. */
+  source?: EvidenceSource;
+  /** Missing when the rule's content review is not in the snapshot. */
+  reviewStatus?: ReviewStatus;
+  release: string;
+}
+
+/** The catalog windows for a crop and variety, or why there are none. */
+export type CatalogWindows =
+  | { status: 'no-catalog' }
+  | { status: 'own-crop' }
+  | { status: 'no-windows'; release: string }
+  | { status: 'windows'; release: string; items: CatalogWindowItem[] };
+
 /** The explanation saved with a response, readable after any catalog change. */
 export interface EvidenceCopy {
   observation: Observation;

@@ -42,6 +42,9 @@ import { ForecastDialogs } from '../forecast/forecast-dialogs';
 import { ForecastLine } from '../forecast/forecast-line';
 import { ForecastService } from '../forecast/forecast-service';
 import { GardenSwitcher } from '../garden/garden-switcher/garden-switcher';
+import { type ProjectView } from '../crop-project';
+import { CropProjectService } from '../plan/crop-project-service';
+import { ProjectDialogs } from '../plan/project-dialogs';
 import { type Planting } from '../planting';
 import { plantNameText } from '../planting/crop-search.rule';
 import { type Suggestion } from '../suggestion';
@@ -108,6 +111,7 @@ export class Walk {
   private readonly plantingDialogs = inject(PlantingDialogs);
   private readonly suggestionDialogs = inject(SuggestionDialogs);
   private readonly forecastDialogs = inject(ForecastDialogs);
+  private readonly projectDialogs = inject(ProjectDialogs);
 
   readonly gardenId = input<HortinisUuid>();
   readonly spaceId = input<HortinisUuid>();
@@ -146,6 +150,12 @@ export class Walk {
   protected readonly suggestions = computed(() =>
     this.suggestionsResource.hasValue() ? (this.suggestionsResource.value() ?? []) : [],
   );
+  private readonly plannedRead = inject(CropProjectService).plannedHere(
+    () => this.gardenId(),
+    () => this.spaceId(),
+  );
+  /** Crop projects of the visited space whose window has started. */
+  protected readonly planned = computed(() => this.plannedRead.value() ?? []);
   private readonly dueResource = this.taskService.dueHere(
     () => this.gardenId(),
     () => this.spaceId(),
@@ -177,7 +187,8 @@ export class Walk {
     return new Set(ticked?.done ? [ticked.task.id] : []);
   });
   protected readonly workFailed = computed(
-    () => !!this.plantingsResource.error() || !!this.dueResource.error(),
+    () =>
+      !!this.plantingsResource.error() || !!this.dueResource.error() || !!this.plannedRead.error(),
   );
   /** Tasks whose completion or reopening is being written; their checkboxes wait. */
   protected readonly pendingIds = signal<ReadonlySet<HortinisUuid>>(new Set());
@@ -430,6 +441,68 @@ export class Walk {
     }
   }
 
+  /**
+   * Clears a finished planting. Focus moves to the Record button of a project this made ready,
+   * else to the next planting; Undo brings focus back to the planting.
+   */
+  protected async clearPlanting(planting: Planting): Promise<void> {
+    const space = this.selected();
+    const result = await this.plantingDialogs.clear(planting, space?.name ?? '', () =>
+      this.spaceWork()?.focusNewPlanting(planting.id),
+    );
+    if (!result) {
+      return;
+    }
+    const ready = result.ready.find(({ id }) =>
+      this.planned().some((view) => view.project.id === id),
+    );
+    if (ready) {
+      this.spaceWork()?.focusRecord(ready.id);
+    } else {
+      this.spaceWork()?.plantingLeft(planting.id);
+    }
+  }
+
+  /** Records a planned project; focus moves to the new planting, or back on Undo. */
+  protected async recordProject(view: ProjectView): Promise<void> {
+    const gardenId = this.gardenId();
+    if (!gardenId) {
+      return;
+    }
+    const planting = await this.projectDialogs.record(gardenId, view, () =>
+      this.spaceWork()?.focusRecord(view.project.id),
+    );
+    if (planting) {
+      this.spaceWork()?.focusNewPlanting(planting.id);
+    }
+  }
+
+  /** A planned project: full screen on a phone, the Plan page's side panel on desktop. */
+  protected async openProject(view: ProjectView): Promise<void> {
+    const gardenId = this.gardenId();
+    if (!gardenId) {
+      return;
+    }
+    if (this.device.wide()) {
+      await this.router.navigate(['/plan', gardenId], { state: { project: view.project.id } });
+    } else {
+      const shown = this.planned().map(({ project }) => project.id);
+      const deleted = (await this.projectDialogs.open(gardenId, view.project.id)) === 'deleted';
+      // Deleted or recorded there, it leaves Planned here: focus moves to the next row.
+      const recorded = !this.planned().some(({ project }) => project.id === view.project.id);
+      if (deleted || recorded) {
+        this.spaceWork()?.projectLeft(view.project.id, shown);
+      }
+    }
+  }
+
+  protected async planCrop(): Promise<void> {
+    const gardenId = this.gardenId();
+    if (gardenId) {
+      await this.projectDialogs.form({ gardenId, spaceId: this.spaceId() });
+    }
+  }
+
   protected async removePlanting(planting: Planting): Promise<void> {
     if (await this.plantingDialogs.remove(planting)) {
       this.spaceWork()?.plantingLeft(planting.id);
@@ -553,6 +626,9 @@ export class Walk {
     }
     if (this.dueResource.error()) {
       this.dueResource.reload();
+    }
+    if (this.plannedRead.error()) {
+      this.plannedRead.reload();
     }
   }
 

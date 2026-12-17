@@ -1,6 +1,12 @@
 import 'fake-indexeddb/auto';
 import { TestBed } from '@angular/core/testing';
-import { GardenPersistence, RecordNotFound } from './garden-persistence';
+import {
+  GardenPersistence,
+  RecordNotFound,
+  SizeInvalid,
+  SpacesOutside,
+} from './garden-persistence';
+import { GardenUnavailable, SpacePersistence } from './space-persistence';
 import { HortinisDatabase } from '../hortinis-database';
 
 describe('GardenPersistence', () => {
@@ -55,5 +61,45 @@ describe('GardenPersistence', () => {
     const garden = await service.createGarden({ name: 'Kitchen garden' });
     await database.garden.delete(garden.id);
     await expect(service.disableGarden(garden.id)).rejects.toBeInstanceOf(RecordNotFound);
+  });
+
+  describe('size', () => {
+    it('sets a size rounded to the centimetre and keeps it after reopening', async () => {
+      const garden = await service.createGarden({ name: 'Home' });
+
+      await expect(service.setSize(garden.id, { width: 12.504, length: 8 })).resolves.toEqual({
+        ...garden,
+        size: { width: 12.5, length: 8 },
+      });
+      database.close();
+      await database.open();
+      await expect(service.listEnabledGardens()).resolves.toEqual([
+        { ...garden, size: { width: 12.5, length: 8 } },
+      ]);
+    });
+
+    it('refuses an invalid size, a missing garden and a size below a drawn space', async () => {
+      const garden = await service.createGarden({ name: 'Home' });
+      await service.setSize(garden.id, { width: 12, length: 8 });
+      const spaces = TestBed.inject(SpacePersistence);
+      const bed = await spaces.createSpace(garden.id, { name: 'East bed' });
+      await spaces.place(garden.id, bed.id, { x: 9.5, y: 0.5, width: 2, length: 7 });
+
+      await expect(service.setSize(garden.id, { width: 0, length: 8 })).rejects.toBeInstanceOf(
+        SizeInvalid,
+      );
+      await expect(service.setSize(garden.id, { width: 11.49, length: 8 })).rejects.toBeInstanceOf(
+        SpacesOutside,
+      );
+      await expect(service.setSize(garden.id, { width: 11.5, length: 7.5 })).resolves.toMatchObject(
+        {
+          size: { width: 11.5, length: 7.5 },
+        },
+      );
+      await service.disableGarden(garden.id);
+      await expect(service.setSize(garden.id, { width: 12, length: 8 })).rejects.toBeInstanceOf(
+        GardenUnavailable,
+      );
+    });
   });
 });

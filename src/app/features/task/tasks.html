@@ -100,9 +100,48 @@
                 <section class="group" [attr.aria-labelledby]="'group-' + group.key">
                   <div class="group__head" [class.group__head--overdue]="group.key === 'overdue'">
                     <h2 [id]="'group-' + group.key">{{ language.text(group.label) }}</h2>
-                    <span>{{ language.number(group.tasks.length) }}</span>
+                    <span>{{ language.number(group.tasks.length + group.projects.length) }}</span>
                   </div>
                   <ul class="card rows">
+                    @for (view of group.projects; track view.project.id) {
+                      @let chip = projectChip(view);
+                      @let when = projectWindow(view);
+                      <li class="task project" [attr.data-project]="view.project.id">
+                        <span class="project__icon">
+                          <mat-icon [svgIcon]="projectIcon(view)" />
+                        </span>
+                        <button type="button" class="task__open" (click)="openProject(view)">
+                          <span class="task__text">
+                            <span class="task__title">{{ projectTitle(view) }}</span>
+                            <span class="task__meta">
+                              {{ view.spaceName }}
+                              @if (!wide) {
+                                · {{ when }}
+                              }
+                            </span>
+                            <span class="project__tag">
+                              <mat-icon svgIcon="hortinis:project" />
+                              {{ language.text('cropProject') }}
+                            </span>
+                            @if (chip) {
+                              <span [class]="'chip chip--' + chip.kind">
+                                <mat-icon [svgIcon]="'hortinis:' + chip.icon" />
+                                {{ chip.text }}
+                              </span>
+                            }
+                          </span>
+                          @if (wide) {
+                            <span
+                              class="task__date"
+                              [class.task__overdue]="view.status.timing === 'overdue'">
+                              {{ when }}
+                            </span>
+                          } @else {
+                            <mat-icon class="project__chevron" svgIcon="hortinis:chevron-right" />
+                          }
+                        </button>
+                      </li>
+                    }
                     @for (task of group.tasks; track task.id) {
                       @let done = doneIds().has(task.id);
                       @let due = dueText(task);

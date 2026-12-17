@@ -1,0 +1,72 @@
+// The status chip and Sow or Plant picture of a crop project, from the approved milestone 5
+// design (work/designs/garden-walk-m5): amber planned, dashed waiting, green ready or done,
+// red overdue. Each colour also comes with an icon and text.
+
+@mixin parts {
+  .pic {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    background: light-dark(#f6e8cc, #4f412a);
+    color: light-dark(#573d0f, #f4dfba);
+
+    mat-icon {
+      width: 22px;
+      height: 22px;
+    }
+
+    &--waiting {
+      border: 1.5px dashed light-dark(#573d0f, #f4dfba);
+      background: transparent;
+    }
+
+    &--done {
+      background: light-dark(#dcebd6, #2f4a33);
+      color: light-dark(#1f4a26, #cfe8c8);
+    }
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    margin-top: 4px;
+    padding: 2px 8px;
+    border-radius: 8px;
+    background: light-dark(#f6e8cc, #4f412a);
+    color: light-dark(#573d0f, #f4dfba);
+    font: 500 0.8125rem/1.125rem system-ui;
+
+    mat-icon {
+      flex: none;
+      width: 16px;
+      height: 16px;
+    }
+
+    &--waiting {
+      border: 1px dashed currentColor;
+      background: transparent;
+    }
+
+    &--ready,
+    &--done {
+      background: light-dark(#dcebd6, #2f4a33);
+      color: light-dark(#1f4a26, #cfe8c8);
+    }
+
+    &--overdue {
+      background: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
+    }
+
+    &--coming-up {
+      background: transparent;
+      color: var(--mat-sys-on-surface-variant);
+      padding-left: 0;
+    }
+  }
+}

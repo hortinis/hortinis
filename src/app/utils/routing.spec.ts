@@ -28,10 +28,11 @@ describe('routing', () => {
     await database.delete();
   });
 
-  it('lists Garden walk, Tasks, Activity history, Gardens and the catalog preview', () => {
+  it('lists Garden walk, Tasks, Plan, Activity history, Gardens and the catalog preview', () => {
     expect(destinations.map(({ path, label, icon }) => [path, label, icon])).toEqual([
       ['/walk', 'gardenWalk', 'hortinis:walk'],
       ['/tasks', 'tasks', 'hortinis:tasks'],
+      ['/plan', 'plan', 'hortinis:plan'],
       ['/history', 'activityHistory', 'hortinis:history'],
       ['/gardens', 'gardens', 'hortinis:gardens'],
       ['/catalog-preview', 'catalogPreview', 'hortinis:book'],
@@ -45,7 +46,7 @@ describe('routing', () => {
     expect(TestBed.inject(Router).url).toBe('/walk');
   });
 
-  describe('Tasks and Activity history URLs', () => {
+  describe('Tasks, Plan and Activity history URLs', () => {
     let harness: RouterTestingHarness | undefined;
 
     afterEach(() => {
@@ -59,11 +60,14 @@ describe('routing', () => {
       return TestBed.inject(Router).url;
     }
 
-    it.each(['tasks', 'history'])('keeps /%s without a garden when there is none', async (page) => {
-      expect(await open(`/${page}`)).toBe(`/${page}`);
-    });
+    it.each(['tasks', 'plan', 'history'])(
+      'keeps /%s without a garden when there is none',
+      async (page) => {
+        expect(await open(`/${page}`)).toBe(`/${page}`);
+      },
+    );
 
-    it.each(['tasks', 'history'])('resolves /%s to the current garden', async (page) => {
+    it.each(['tasks', 'plan', 'history'])('resolves /%s to the current garden', async (page) => {
       const gardens = TestBed.inject(GardenService);
       await gardens.createGarden({ name: 'Home' });
       const allotment = await gardens.createGarden({ name: 'Allotment' });
@@ -72,7 +76,7 @@ describe('routing', () => {
       expect(await open(`/${page}`)).toBe(`/${page}/${allotment.id}`);
     });
 
-    it.each(['tasks', 'history'])(
+    it.each(['tasks', 'plan', 'history'])(
       'stores a valid garden of /%s as the current garden',
       async (page) => {
         const gardens = TestBed.inject(GardenService);
@@ -93,6 +97,7 @@ describe('routing', () => {
 
       expect(await open('/tasks/no-such-garden')).toBe(`/tasks/${home.id}`);
       expect(await open(`/history/${old.id}`)).toBe(`/history/${home.id}`);
+      expect(await open(`/plan/${old.id}`)).toBe(`/plan/${home.id}`);
       expect(await open(`/tasks/${home.id}?gardenId=${old.id}`)).toBe(`/tasks/${home.id}`);
       expect(await open(`/tasks/${home.id}/extra`)).toBe(`/walk/${home.id}`);
     });

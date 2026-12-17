@@ -8,17 +8,25 @@ import { type Planting, type PlantingUsage } from '../planting';
 import { type Space } from '../space';
 import { type AddPlanting, type AddPlantingData } from './add-planting';
 import {
+  type ClearPlanting,
+  type ClearPlantingData,
+  type ClearPlantingResult,
+} from './clear-planting';
+import {
   type ChangePlanting,
   type ChangePlantingData,
   type ChangePlantingResult,
 } from './change-planting';
 import { plantingText } from './planting-form/planting-model';
-import { sheetDialogConfig } from './planting-form/sheet-dialog';
+import { sheetDialogConfig, shortDialogConfig } from './planting-form/sheet-dialog';
 import { PlantingService } from './planting-service';
 import { type RemovePlanting, type RemovePlantingData } from './remove-planting';
 
 /** How long a plain message stays, in milliseconds. */
 const messageDuration = 5000;
+
+/** How long a message with Undo stays, in milliseconds. */
+const undoDuration = 6000;
 
 /**
  * Adding, changing and removing a planting from any page, with the same dialogs and
@@ -96,6 +104,65 @@ export class PlantingDialogs {
       this.language.text(removed ? 'plantingRemoved' : 'plantingRemoveFailed', { name }),
     );
     return removed;
+  }
+
+  /**
+   * Clears a finished planting, or changes the day it was cleared, and says which crop
+   * projects this made ready. Undo puts it back as it was; `undone` runs once it is.
+   */
+  async clear(
+    planting: Planting,
+    spaceName: string,
+    undone?: () => void,
+  ): Promise<ClearPlantingResult | undefined> {
+    let openTasks = 0;
+    try {
+      openTasks = (await this.plantings.usage(planting.id)).openTasks;
+    } catch {
+      // The count is a hint only; the sheet works without it.
+    }
+    const { ClearPlanting: component } = await import('./clear-planting');
+    const dialog = this.dialog.open<ClearPlanting, ClearPlantingData, ClearPlantingResult>(
+      component,
+      {
+        ...shortDialogConfig(this.device.wide(), { planting, spaceName, openTasks }),
+        width: this.device.wide() ? '560px' : '100vw',
+      },
+    );
+    const result = await firstValueFrom(dialog.afterClosed());
+    if (!result) {
+      return undefined;
+    }
+    const language = this.language.language();
+    const crop = plantingText(planting, language);
+    const ready = result.ready.map((project) => plantingText(project, language));
+    const text = ready.length
+      ? this.language.text(
+          this.language.plural(ready.length, 'clearedReadyOne', 'clearedReadyOther'),
+          {
+            crop,
+            project: new Intl.ListFormat(language, { type: 'conjunction' }).format(ready),
+          },
+        )
+      : this.language.text('clearedSnack', { crop });
+    const message = this.snackBar.open(text, this.language.text('undo'), {
+      duration: undoDuration,
+      panelClass: 'hortinis-snackbar',
+    });
+    message.onAction().subscribe(() => {
+      void (async () => {
+        const previous = planting.cleared;
+        const undo = previous
+          ? await this.plantings.clear(planting.id, previous)
+          : await this.plantings.unclear(planting.id);
+        if (undo.ok) {
+          undone?.();
+        } else {
+          this.message(this.language.text('undoFailed'));
+        }
+      })();
+    });
+    return result;
   }
 
   /** "Its 3 history entries and 1 task will be removed too." */

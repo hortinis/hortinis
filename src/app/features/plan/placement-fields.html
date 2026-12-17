@@ -1,0 +1,17 @@
+<form class="fields" [id]="formId()" [formRoot]="placementForm">
+  @for (field of fields; track field) {
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>{{ language.text(labels[field]) }}</mat-label>
+      <input
+        matInput
+        inputmode="decimal"
+        autocomplete="off"
+        [attr.data-field]="field"
+        [formField]="placementForm[field]"
+        (input)="typed(field, $event)" />
+      @for (error of placementForm[field]().errors(); track error.kind) {
+        <mat-error>{{ errorText(error.kind) }}</mat-error>
+      }
+    </mat-form-field>
+  }
+</form>

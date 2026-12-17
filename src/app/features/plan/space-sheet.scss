@@ -1,0 +1,25 @@
+:host {
+  display: block;
+}
+
+.body.mat-mdc-dialog-content {
+  padding: 28px calc(env(safe-area-inset-right) + 24px) calc(env(safe-area-inset-bottom) + 20px)
+    calc(env(safe-area-inset-left) + 24px);
+
+  // The drag handle drawn at the top of the sheet; the sheet closes with Escape or the scrim.
+  &::before {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    width: 32px;
+    height: 4px;
+    margin-left: -16px;
+    border-radius: 2px;
+    background: var(--mat-sys-outline-variant);
+    content: '';
+  }
+}
+
+.failed {
+  color: var(--mat-sys-error);
+}

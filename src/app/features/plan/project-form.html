@@ -1,0 +1,162 @@
+@let submitting = projectForm().submitting();
+@let wide = device.wide();
+@let f = projectForm;
+<ng-template #catalogPart>
+  @if (showWindows()) {
+    <hortinis-catalog-windows
+      class="catalog"
+      [windows]="shownWindows()"
+      [failed]="!!windows.error()"
+      [cropName]="cropName()" />
+  }
+</ng-template>
+<form class="sheet" [formRoot]="projectForm">
+  <div class="sheet__head">
+    @if (!wide) {
+      <button
+        matIconButton
+        type="button"
+        [attr.aria-label]="language.text('close')"
+        [disabled]="submitting"
+        [matDialogClose]="undefined">
+        <mat-icon svgIcon="hortinis:close" />
+      </button>
+    }
+    <h2 mat-dialog-title>{{ language.text(changing ? 'changeProject' : 'planCrop') }}</h2>
+  </div>
+  <mat-dialog-content class="sheet__body">
+    <div class="columns" [class.columns--wide]="wide">
+      <div class="form">
+        <hortinis-crop-fields
+          [fields]="f.names"
+          [catalog]="catalog()"
+          blankMessage="cropRequired" />
+
+        <mat-form-field class="field" subscriptSizing="dynamic">
+          <mat-label>{{ language.text('space') }}</mat-label>
+          <mat-select [formField]="f.spaceId" (selectionChange)="spaceChanged()">
+            @for (space of spaces(); track space.id) {
+              <mat-option [value]="space.id">{{ space.name }}</mat-option>
+            }
+          </mat-select>
+          @for (error of f.spaceId().errors(); track $index) {
+            <mat-error>{{ error.message }}</mat-error>
+          }
+        </mat-form-field>
+
+        <p class="label" id="project-start-label">{{ language.text('sowOrPlant') }}</p>
+        <mat-button-toggle-group
+          class="start"
+          hideSingleSelectionIndicator
+          [formField]="f.start"
+          aria-labelledby="project-start-label">
+          <mat-button-toggle value="sown">
+            <mat-icon [svgIcon]="model().start === 'sown' ? 'hortinis:check' : 'hortinis:sown'" />
+            {{ language.text('sowAction') }}
+          </mat-button-toggle>
+          <mat-button-toggle value="planted">
+            <mat-icon
+              [svgIcon]="model().start === 'planted' ? 'hortinis:check' : 'hortinis:plant'" />
+            {{ language.text('plantAction') }}
+          </mat-button-toggle>
+        </mat-button-toggle-group>
+
+        @if (!wide) {
+          <ng-container [ngTemplateOutlet]="catalogPart" />
+        }
+
+        <p class="label">{{ language.text('whenHeading') }}</p>
+        <div class="dates">
+          <hortinis-window-date-field
+            #startField
+            class="start"
+            [formField]="f.windowStart"
+            [label]="language.text('windowStart')" />
+          <hortinis-window-date-field
+            #endField
+            class="end"
+            [formField]="f.windowEnd"
+            [openAt]="model().windowStart"
+            [label]="language.text('windowEnd')" />
+        </div>
+        <p class="hint">{{ language.text('windowHint') }}</p>
+        <mat-checkbox class="no-date" [formField]="f.noDate">
+          {{ language.text('noDateYet') }}
+        </mat-checkbox>
+
+        <div class="row">
+          <span class="row__text">
+            <span class="row__title" id="project-wait-label">{{ language.text('waitField') }}</span>
+            @if (waitText(); as text) {
+              &ngsp;
+              <span class="row__sub" id="project-wait-text">{{ text }}</span>
+            }
+          </span>
+          <mat-slide-toggle
+            hideIcon
+            [formField]="f.wait"
+            aria-labelledby="project-wait-label"
+            aria-describedby="project-wait-text" />
+        </div>
+
+        <div class="row">
+          <span class="row__text">
+            <span class="row__title">{{ language.text('pointField') }}</span>
+            @if (pointText(); as text) {
+              &ngsp;
+              <span class="row__sub">{{ text }}</span>
+            }
+          </span>
+          @if (space()?.rectangle && gardenSize()) {
+            <button matButton="outlined" type="button" (click)="choosePoint()">
+              <mat-icon svgIcon="hortinis:pin" />
+              {{ language.text(model().point ? 'change' : 'choosePoint') }}
+            </button>
+          }
+        </div>
+        @if (pointProblem()) {
+          <p class="error" role="alert">
+            <mat-icon svgIcon="hortinis:error" />
+            {{ language.text('pointOutside', { space: space()?.name ?? '' }) }}
+          </p>
+        }
+      </div>
+      @if (wide) {
+        <div class="side">
+          <ng-container [ngTemplateOutlet]="catalogPart" />
+        </div>
+      }
+    </div>
+  </mat-dialog-content>
+  <mat-dialog-actions class="sheet__foot">
+    @if (gone(); as gone) {
+      <p class="sheet__alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text(gone) }}
+      </p>
+      <div class="sheet__buttons">
+        <button matButton="filled" type="button" [matDialogClose]="undefined">
+          {{ language.text('close') }}
+        </button>
+      </div>
+    } @else {
+      @if (failed()) {
+        <p class="sheet__alert" role="alert">
+          <mat-icon svgIcon="hortinis:error" />
+          {{ language.text('projectSaveFailed') }}
+        </p>
+      }
+      <div class="sheet__buttons">
+        <button matButton type="button" [disabled]="submitting" [matDialogClose]="undefined">
+          {{ language.text('cancel') }}
+        </button>
+        <button matButton="filled" class="sheet__submit" type="submit" [disabled]="submitting">
+          @if (failed() && !submitting) {
+            <mat-icon svgIcon="hortinis:retry" />
+          }
+          {{ language.text(submitting ? 'saving' : failed() ? 'tryAgain' : 'saveProject') }}
+        </button>
+      </div>
+    }
+  </mat-dialog-actions>
+</form>

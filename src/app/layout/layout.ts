@@ -29,7 +29,7 @@ import { Device } from '../utils/device';
 import { destinations, keepsFocus } from '../utils/routing';
 
 /** Pages whose URL names their garden. */
-const gardenPages = new Set(['walk', 'tasks', 'history']);
+const gardenPages = new Set(['walk', 'tasks', 'plan', 'history']);
 
 /**
  * The navigation shell: a bottom bar and a left drawer below 760 px, a permanent sidebar from
@@ -89,7 +89,7 @@ export class Layout {
     ),
   );
 
-  /** The page and garden ID in the URL: `walk`, `tasks` or `history` name their garden. */
+  /** The page and garden ID in the URL: `walk`, `tasks`, `plan` or `history` name their garden. */
   private readonly urlGarden = computed(() => {
     const url = this.navigationEnd()?.url ?? this.router.url;
     const [page, gardenId] = this.router.parseUrl(url).root.children['primary']?.segments ?? [];
@@ -97,9 +97,9 @@ export class Layout {
   });
 
   /**
-   * The garden the switcher shows. On the walk, Tasks and Activity history it is the garden in
-   * the URL, like the page beside it; elsewhere it is the stored current garden, which every
-   * tab shares.
+   * The garden the switcher shows. On the walk, Tasks, Plan and Activity history it is the
+   * garden in the URL, like the page beside it; elsewhere it is the stored current garden,
+   * which every tab shares.
    */
   protected readonly shownGarden = computed(() => {
     const { page, gardenId } = this.urlGarden();
@@ -152,11 +152,11 @@ export class Layout {
   }
 
   /**
-   * Creates a garden and opens it on Tasks or Activity history when one of them is shown, and
-   * on the walk otherwise; the page's guard makes it the current garden. A page without a
-   * garden (`/walk`, `/tasks`, `/history`) opens the new garden through its own stale-URL
-   * correction and replaces the entry, so the layout only moves focus to the page heading once
-   * the drawer has closed.
+   * Creates a garden and opens it on Tasks, Plan or Activity history when one of them is
+   * shown, and on the walk otherwise; the page's guard makes it the current garden. A page
+   * without a garden (`/walk`, `/tasks`, `/plan`, `/history`) opens the new garden through its
+   * own stale-URL correction and replaces the entry, so the layout only moves focus to the page
+   * heading once the drawer has closed.
    */
   protected async createGarden(): Promise<void> {
     const { page, gardenId } = this.urlGarden();
@@ -174,10 +174,10 @@ export class Layout {
     }
   }
 
-  /** Tasks and Activity history stay shown when the garden changes; other pages open the walk. */
+  /** Tasks, Plan and Activity history stay shown when the garden changes; others open the walk. */
   private gardenPage(): string {
     const { page } = this.urlGarden();
-    return page === 'tasks' || page === 'history' ? `/${page}` : '/walk';
+    return page === 'tasks' || page === 'plan' || page === 'history' ? `/${page}` : '/walk';
   }
 
   private focusHeading(): void {

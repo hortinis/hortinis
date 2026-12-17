@@ -1,0 +1,593 @@
+// Sizes follow the approved Garden walk milestone 5 design (work/designs/garden-walk-m5).
+@use '@angular/material' as mat;
+$wide: '(min-width: 760px)';
+// Narrowest content box that keeps the panel beside the plan.
+$two-columns: 760px;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.plan-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 12px 16px 96px;
+
+  @media #{$wide} {
+    container: plan / inline-size;
+    max-width: 1240px;
+    padding: 40px 56px;
+  }
+
+  @media #{$wide} and (max-width: 1099px) {
+    padding: 32px 24px;
+  }
+}
+
+h1 {
+  margin: -4px 0 16px;
+  font: 400 1.375rem/1.75rem system-ui;
+
+  @media #{$wide} {
+    margin: 4px 0 24px;
+    font-size: 2rem;
+    line-height: 2.5rem;
+  }
+}
+
+.card {
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--hortinis-card);
+}
+
+// The panel goes beside the plan when the content box allows it, and below it otherwise.
+.split {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+
+  @container plan (min-width: #{$two-columns}) {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+
+    > .panel {
+      position: sticky;
+      top: 24px;
+    }
+  }
+}
+
+.main {
+  min-width: 0;
+}
+
+.plan-card {
+  padding: 12px;
+
+  @media #{$wide} {
+    padding: 16px 20px 20px;
+  }
+}
+
+.plan-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px -4px 8px 4px;
+
+  &__size {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    color: var(--mat-sys-on-surface-variant);
+    font: 500 0.875rem/1.25rem system-ui;
+
+    mat-icon {
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  &__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+.plan-note,
+.hint {
+  margin: 8px 2px 0;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.hint {
+  margin: 8px 2px 4px;
+}
+
+.undrawn-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0 0;
+  padding: 6px 4px 6px 12px;
+  border-radius: 12px;
+  background: var(--hortinis-field);
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+
+  > mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.size-empty {
+  padding: 20px 12px 12px;
+  text-align: center;
+
+  h2 {
+    margin: 0 0 8px;
+    font: 400 1.25rem/1.75rem system-ui;
+  }
+
+  > p {
+    max-width: 420px;
+    margin: 0 auto 16px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+}
+
+.size-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 420px;
+  margin: 0 auto;
+  text-align: start;
+
+  &__wide {
+    grid-column: 1 / -1;
+  }
+
+  &__save {
+    min-height: 48px;
+    margin-top: 4px;
+  }
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mat-sys-error) 12%, var(--hortinis-card));
+  font-size: 0.9375rem;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-error);
+  }
+}
+
+.section-title {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 24px 2px 12px;
+  font: 400 1.375rem/1.75rem system-ui;
+
+  .count {
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 1rem;
+  }
+}
+
+.number {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 50%;
+  font: 500 0.875rem/1 system-ui;
+
+  &--undrawn {
+    border-style: dashed;
+  }
+}
+
+// Phone Spaces list: each row is at least 64 px, whatever the size of the space on the plan.
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 64px;
+  padding-right: 8px;
+
+  & + & {
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  &__open {
+    display: flex;
+    flex: 1;
+    gap: 12px;
+    align-items: center;
+    min-width: 0;
+    min-height: 64px;
+    padding: 8px 8px 8px 16px;
+    border: 0;
+    border-radius: 16px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__name {
+    font-size: 1rem;
+    line-height: 1.375rem;
+  }
+
+  &__sub {
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  &__action {
+    flex: none;
+  }
+}
+
+.spaces-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  font-size: 0.9375rem;
+
+  th,
+  td {
+    padding: 8px 12px;
+    border-top: 1px solid var(--mat-sys-outline-variant);
+    font-weight: 400;
+    text-align: start;
+  }
+
+  thead th,
+  thead td {
+    border-top: 0;
+    background: var(--hortinis-field);
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.8125rem;
+  }
+
+  tr.selected {
+    background: var(--hortinis-selection);
+  }
+
+  .row__open {
+    gap: 12px;
+    min-height: 48px;
+    padding: 4px 0;
+  }
+
+  .action {
+    text-align: end;
+  }
+}
+
+.no-spaces {
+  margin-top: 24px;
+  padding: 32px 24px;
+  text-align: center;
+
+  h2 {
+    margin: 0 0 8px;
+    font: 400 1.25rem/1.75rem system-ui;
+  }
+
+  p {
+    margin: 0 auto 16px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  button {
+    min-height: 48px;
+  }
+}
+
+.panel {
+  padding: 24px;
+
+  &__title {
+    margin: 0;
+    font: 400 1.5rem/2rem system-ui;
+  }
+
+  &__text {
+    margin: 4px 0 12px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.9375rem;
+  }
+}
+
+// Desktop Edit plan
+
+.edit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 16px;
+  padding: 8px 8px 8px 20px;
+  border-radius: 16px;
+  background: var(--hortinis-selection);
+
+  &__title {
+    flex: 1;
+    font: 400 1.125rem/1.5rem system-ui;
+  }
+}
+
+.undrawn {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 0;
+
+    & + & {
+      border-top: 1px solid var(--mat-sys-outline-variant);
+    }
+  }
+
+  &__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 120px;
+  }
+
+  &__name {
+    font-size: 1rem;
+  }
+
+  &__sub {
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.875rem;
+  }
+}
+
+.drawing-chip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: light-dark(#f6e8cc, #4f412a);
+  color: light-dark(#573d0f, #f4dfba);
+  font-size: 0.875rem;
+
+  mat-icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.selected {
+  margin: 0 0 16px;
+
+  &__kicker {
+    margin: 0;
+    font: 500 0.9375rem/1.25rem system-ui;
+  }
+
+  &__name {
+    margin: 2px 0 12px;
+    font: 400 1.25rem/1.75rem system-ui;
+  }
+
+  &__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 12px;
+
+    .remove {
+      margin-right: auto;
+    }
+  }
+}
+
+.keys {
+  h3 {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 0 0 8px;
+    font: 500 0.9375rem/1.25rem system-ui;
+
+    mat-icon {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 16px;
+    margin: 0;
+    font-size: 0.875rem;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  kbd {
+    padding: 0 4px;
+    border: 1px solid var(--mat-sys-outline);
+    border-radius: 4px;
+    font: 0.75rem/1.25rem system-ui;
+  }
+}
+
+.empty {
+  margin-bottom: 24px;
+  padding: 0 8px;
+  text-align: center;
+
+  &.card {
+    padding: 56px 32px 48px;
+  }
+
+  h2 {
+    margin: 0 0 8px;
+    font: 400 1.375rem/1.75rem system-ui;
+  }
+
+  p {
+    max-width: 420px;
+    margin: 0 auto 8px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.9375rem;
+  }
+
+  button {
+    min-width: 200px;
+    min-height: 56px;
+    margin-top: 16px;
+    border-radius: 28px;
+  }
+}
+
+.empty__art {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  background: var(--hortinis-selection);
+  color: var(--mat-sys-on-primary-container);
+
+  mat-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  &--error {
+    background: color-mix(in srgb, var(--mat-sys-error) 14%, var(--mat-sys-background));
+    color: var(--mat-sys-error);
+  }
+}
+
+.quiet {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px dashed var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.9375rem/1.375rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 22px;
+    height: 22px;
+  }
+}
+
+.panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+
+  .count {
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 1rem;
+  }
+}
+
+.panel__back {
+  margin: -8px 0 4px -12px;
+}
+
+.panel__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.fab-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 -16px;
+  padding: 16px;
+  pointer-events: none;
+
+  .fab {
+    pointer-events: auto;
+
+    @include mat.fab-overrides(
+      (
+        container-color: light-dark(#f6e8cc, #4f412a),
+        foreground-color: light-dark(#573d0f, #f4dfba),
+        state-layer-color: light-dark(#573d0f, #f4dfba),
+      )
+    );
+  }
+}

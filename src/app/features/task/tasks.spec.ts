@@ -34,6 +34,7 @@ import { type Forecast } from '../forecast';
 import { ForecastService } from '../forecast/forecast-service';
 import { DueDateField } from './due-date-field';
 import { TaskService } from './task-service';
+import { CropProjectService } from '../plan/crop-project-service';
 
 describe('Tasks', () => {
   let database: HortinisDatabase;
@@ -647,6 +648,143 @@ describe('Tasks', () => {
       await until(
         () => text(page().querySelector('.empty h2')) === 'No tasks or suggestions yet',
         'loaded',
+      );
+    });
+  });
+
+  describe('crop projects', () => {
+    beforeEach(seed);
+
+    async function project(
+      name: string,
+      window?: [string, string],
+      wait = false,
+    ): Promise<HortinisUuid> {
+      const id = generateUuidV7();
+      const result = await TestBed.inject(CropProjectService).create(garden.id, id, {
+        spaceId: patio.id,
+        crop: { source: 'own', name },
+        start: 'sown',
+        ...(window
+          ? { window: { start: window[0] as LocalDate, end: window[1] as LocalDate } }
+          : {}),
+        wait,
+      });
+      if (!result.ok) throw new Error(result.failure);
+      return id;
+    }
+
+    it('puts projects in Overdue, Today for their whole window, Coming up and No date', async () => {
+      await project('Leek', ['2026-06-01', '2026-06-10']);
+      await project('Garlic', ['2026-06-10', '2026-06-20']);
+      await project('Broad bean', ['2026-06-12', '2026-06-30'], true);
+      await project('Onion', ['2026-07-01', '2026-07-10']);
+      await project('Shallot');
+      await task('Water the seedlings', '2026-06-16', { kind: 'space', spaceId: patio.id });
+      await open();
+
+      await until(() => groups().length === 4, 'groups');
+      expect(groups()).toEqual([
+        {
+          heading: 'Overdue 1',
+          rows: ['Sow: Leek Patio container · 1–10 June Crop project Window ended Wed 10 Jun'],
+        },
+        {
+          heading: 'Today 3',
+          rows: [
+            'Sow: Garlic Patio container · 10–20 June Crop project',
+            'Sow: Broad bean Patio container · 12–30 June Crop project Waiting for: Basil and Tomato · Sun Gold',
+            'Water the seedlings Patio container',
+          ],
+        },
+        { heading: 'Coming up 1', rows: ['Sow: Onion Patio container · 1–10 July Crop project'] },
+        { heading: 'No date 1', rows: ['Sow: Shallot Patio container · No date Crop project'] },
+      ]);
+      // A project row has the crop-project icon instead of a checkbox.
+      expect(page().querySelector('[data-project] mat-checkbox')).toBeNull();
+      expect(page().querySelector('[data-project] .project__icon')).not.toBeNull();
+    });
+
+    it('shows projects instead of the empty state', async () => {
+      await project('Shallot');
+      await open();
+
+      await until(() => groups().length === 1, 'No date group');
+      expect(page().querySelector('.empty')).toBeNull();
+    });
+
+    it('opens a project full screen on a phone', async () => {
+      await project('Garlic', ['2026-06-10', '2026-06-20']);
+      await open();
+      await until(() => !!page().querySelector('[data-project] .task__open'), 'project row');
+
+      await click(page().querySelector<HTMLElement>('[data-project] .task__open')!);
+      await until(
+        () => text(dialog()?.querySelector('.head__name')) === 'Garlic',
+        'project screen',
+      );
+      expect(text(dialog()!.querySelector('h2'))).toBe('Crop project');
+    });
+
+    it('moves focus to the next row after deleting or recording from the project screen', async () => {
+      const garlic = await project('Garlic', ['2026-06-10', '2026-06-20']);
+      const leek = await project('Leek', ['2026-06-11', '2026-06-20']);
+      await task('Water the seedlings', '2026-06-16', { kind: 'space', spaceId: patio.id });
+      await open();
+      await until(() => !!page().querySelector(`[data-project="${garlic}"] .task__open`), 'rows');
+      const opener = (id: string) =>
+        page().querySelector<HTMLElement>(`[data-project="${id}"] .task__open`)!;
+
+      // Delete Garlic from its screen: focus goes to Leek's row.
+      await click(opener(garlic));
+      await until(() => text(dialog()?.querySelector('.head__name')) === 'Garlic', 'screen');
+      await click(
+        dialog()!.querySelector<HTMLElement>('button[aria-label="More for this crop project"]')!,
+      );
+      await click(
+        all('.mat-mdc-menu-panel [mat-menu-item]').find((item) => text(item) === 'Delete'),
+      );
+      await until(() => document.activeElement === opener(leek), 'focus on Leek');
+
+      // Record Leek from its screen and close it: focus goes to the task row.
+      await click(opener(leek));
+      await until(() => text(dialog()?.querySelector('.head__name')) === 'Leek', 'screen');
+      await click(button('Record sowing', dialog()!));
+      await until(() => !!text(all('mat-dialog-container').at(-1)?.querySelector('h2')), 'sheet');
+      await click(button('Record sowing', all('mat-dialog-container').at(-1)!));
+      await until(() => !!dialog()?.querySelector('.recorded'), 'done');
+      await click(dialog()!.querySelector<HTMLElement>('.sheet__head button')!);
+      await until(
+        () => document.activeElement === row('Water the seedlings')?.querySelector('.task__open'),
+        'focus on the task',
+      );
+    });
+
+    it('opens a project in the Plan page side panel on desktop', async () => {
+      wide.set(true);
+      await project('Garlic', ['2026-06-10', '2026-06-20']);
+      await open();
+      await until(() => !!page()?.querySelector('[data-project] .task__open'), 'project row');
+      expect(text(page().querySelector('[data-project] .task__date'))).toBe('10–20 June');
+
+      await click(page().querySelector<HTMLElement>('[data-project] .task__open')!);
+      await until(
+        () =>
+          TestBed.inject(Router).url === `/plan/${garden.id}` &&
+          text(body().querySelector('#project-panel-name')) === 'Garlic',
+        'Plan page with the project',
+      );
+    });
+
+    it('names projects in French', async () => {
+      TestBed.inject(AppLanguage).select('fr');
+      await project('Garlic', ['2026-06-10', '2026-06-20']);
+      await open();
+
+      await until(() => groups().length === 1, 'group');
+      expect(groups()[0]!.heading).toBe('Aujourd’hui 1');
+      expect(groups()[0]!.rows[0]).toBe(
+        'Semer : Garlic Patio container · 10–20 juin Projet de culture',
       );
     });
   });

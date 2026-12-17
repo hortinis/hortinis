@@ -1,0 +1,63 @@
+@let busy = windowForm().submitting();
+<h2 mat-dialog-title>{{ language.text('reschedule') }}</h2>
+<form [formRoot]="windowForm">
+  <mat-dialog-content class="body">
+    <p class="sub">
+      {{ language.text('cropInSpace', { crop: name, space: data.view.spaceName }) }}
+    </p>
+    <p class="note now">
+      <mat-icon svgIcon="hortinis:calendar" />
+      <span>{{ language.text('nowWindow', { window: now() }) }}</span>
+    </p>
+    <div class="dates">
+      <hortinis-window-date-field
+        #startField
+        class="start"
+        [formField]="windowForm.start"
+        [label]="language.text('windowStart')" />
+      <hortinis-window-date-field
+        #endField
+        class="end"
+        [formField]="windowForm.end"
+        [openAt]="model().start"
+        [label]="language.text('windowEnd')" />
+    </div>
+    <mat-checkbox class="no-date" [formField]="windowForm.noDate">
+      {{ language.text('noDateYet') }}
+    </mat-checkbox>
+    @if (project.window) {
+      <p class="note">
+        <mat-icon svgIcon="hortinis:moved" />
+        <span>{{ language.text('keepsEarlier', { window: now() }) }}</span>
+      </p>
+    }
+    @if (gone()) {
+      <p class="alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('projectUnavailable') }}
+      </p>
+    } @else if (failed()) {
+      <p class="alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('rescheduleFailed') }}
+      </p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions class="actions">
+    @if (gone()) {
+      <button matButton="filled" class="save" type="button" [matDialogClose]="undefined">
+        {{ language.text('close') }}
+      </button>
+    } @else {
+      <button matButton type="button" [disabled]="busy" [matDialogClose]="undefined">
+        {{ language.text('cancel') }}
+      </button>
+      <button matButton="filled" class="save" type="submit" [disabled]="busy">
+        @if (failed() && !busy) {
+          <mat-icon svgIcon="hortinis:retry" />
+        }
+        {{ language.text(busy ? 'saving' : failed() ? 'tryAgain' : 'reschedule') }}
+      </button>
+    }
+  </mat-dialog-actions>
+</form>

@@ -175,4 +175,55 @@ describe('PlantingService', () => {
 
     await expect(service.add(gardenId, generateUuidV7(), lettuce(bedId))).rejects.toBe(failure);
   });
+
+  it('clears, changes the cleared day and un-clears a planting', async () => {
+    const id = generateUuidV7();
+    await service.add(gardenId, id, lettuce(bedId));
+    const plantings = TestBed.runInInjectionContext(() => service.plantings(() => bedId));
+    await settled(() => plantings.value()?.length === 1);
+
+    await expect(service.clear(id, '2026-06-17' as LocalDate)).resolves.toEqual({
+      ok: false,
+      failure: 'date-in-future',
+    });
+    await expect(service.clear(id, '2026-06-15' as LocalDate)).resolves.toEqual({
+      ok: false,
+      failure: 'cleared-before-start',
+    });
+    await expect(service.clear(id, '2026-06-16' as LocalDate)).resolves.toEqual({
+      ok: true,
+      value: [],
+    });
+    await settled(() => plantings.value()?.length === 0);
+
+    await expect(service.unclear(id)).resolves.toEqual({ ok: true });
+    await settled(() => plantings.value()?.length === 1);
+    await expect(service.unclear(generateUuidV7())).resolves.toEqual({
+      ok: false,
+      failure: 'planting-unavailable',
+    });
+  });
+
+  it('passes the Cleared entry to bring back down to storage', async () => {
+    const id = generateUuidV7();
+    await service.add(gardenId, id, lettuce(bedId));
+    const entryId = generateUuidV7();
+    const setCleared = vi.spyOn(TestBed.inject(PlantingPersistence), 'setCleared');
+
+    await service.clear(id, '2026-06-16' as LocalDate, entryId);
+    expect(setCleared).toHaveBeenCalledWith(id, '2026-06-16', entryId);
+    await service.clear(id, '2026-06-16' as LocalDate);
+    expect(setCleared).toHaveBeenLastCalledWith(id, '2026-06-16', undefined);
+  });
+
+  it('refuses moving a cleared planting’s day after its cleared day', async () => {
+    const id = generateUuidV7();
+    await service.add(gardenId, id, { ...lettuce(bedId), date: '2026-06-10' as LocalDate });
+    await service.clear(id, '2026-06-12' as LocalDate);
+
+    await expect(service.change(id, lettuce(bedId))).resolves.toEqual({
+      ok: false,
+      failure: 'date-after-cleared',
+    });
+  });
 });

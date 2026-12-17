@@ -1,0 +1,86 @@
+// Colours and shapes of the garden plan, from the approved milestone 5 design
+// (work/designs/garden-walk-m5). Each colour also comes with a shape or text.
+
+@mixin colors {
+  --plan-soil: light-dark(#f3ecdc, #2f2b22);
+  --plan-soil-line: light-dark(#d9cdb2, #50493a);
+  --plan-grid: light-dark(rgb(120 100 60 / 0.16), rgb(230 210 170 / 0.12));
+  --plan-space: light-dark(#dbe6d0, #3c4b3a);
+  --plan-space-line: light-dark(#7f9a77, #93ad8a);
+  --plan-space-empty: light-dark(#fbf9f2, #2a312b);
+  --plan-selected: light-dark(#536c52, #cfb094);
+  --plan-marker: light-dark(#f6e8cc, #4f412a);
+  --plan-marker-line: light-dark(#573d0f, #f4dfba);
+  --plan-marker-icon: light-dark(#573d0f, #f4dfba);
+}
+
+// The SVG parts both the plan and the editor draw.
+@mixin svg {
+  svg {
+    display: block;
+    overflow: visible;
+    font-family: system-ui, sans-serif;
+    user-select: none;
+  }
+
+  .ground {
+    fill: var(--plan-soil);
+    stroke: var(--plan-soil-line);
+    stroke-width: 1.5;
+  }
+
+  .shape {
+    fill: var(--plan-space);
+    stroke: var(--plan-space-line);
+    stroke-width: 1.2;
+  }
+
+  .space--empty .shape {
+    fill: var(--plan-space-empty);
+    stroke-dasharray: 4 3;
+  }
+
+  .badge {
+    fill: var(--hortinis-dialog);
+    stroke: var(--plan-space-line);
+    stroke-width: 1;
+  }
+
+  .badge-text {
+    fill: var(--mat-sys-on-surface);
+    font-weight: 600;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+
+  .name {
+    fill: var(--mat-sys-on-surface);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .detail {
+    fill: var(--mat-sys-on-surface-variant);
+    font-size: 11px;
+  }
+
+  .focus-ring {
+    display: none;
+    fill: none;
+    stroke: var(--hortinis-focus);
+    stroke-width: 3;
+  }
+
+  .space {
+    cursor: pointer;
+    outline: none;
+
+    &:focus-visible .focus-ring {
+      display: block;
+    }
+  }
+
+  .target {
+    fill: transparent;
+  }
+}
