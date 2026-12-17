@@ -14,8 +14,8 @@ import {
 /**
  * Garden walk milestone 5 acceptance: the garden plan, a crop project that waits for its space
  * to clear, rescheduling and recording it, on a production build with the synthetic catalog's
- * sowing and planting windows. Placing by touch runs at a phone viewport, placing and
- * rescheduling by keyboard at desktop width. The scenario starts on Tuesday 5 May 2026,
+ * sowing and planting windows. Placing and rescheduling by touch run at a phone viewport,
+ * placing and rescheduling by keyboard at desktop width. The scenario starts on Tuesday 5 May 2026,
  * mid-morning local time, and moves the clock by whole days. A last test reads the windows of
  * the 2026.12.1-internal release when its directory is set.
  */
@@ -127,22 +127,27 @@ async function centre(locator: Locator): Promise<{ x: number; y: number }> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** Chooses a day in the month a date field's calendar opens at, or in the next one. */
+/**
+ * Chooses a day in the month a date field's calendar opens at, or in the next one, with the
+ * mouse or, with `touch`, with a finger.
+ */
 async function chooseDay(
   page: Page,
   field: Locator,
   dayOfMonth: number,
-  nextMonth = false,
+  { nextMonth = false, touch = false } = {},
 ): Promise<void> {
-  await field.click();
+  const press = (target: Locator) => (touch ? target.tap() : target.click());
+  await press(field);
   const calendar = page.locator('mat-calendar');
   if (nextMonth) {
-    await calendar.getByRole('button', { name: 'Next month' }).click();
+    await press(calendar.getByRole('button', { name: 'Next month' }));
   }
-  await calendar
-    .locator('.mat-calendar-body-cell')
-    .filter({ hasText: new RegExp(`^\\s*${dayOfMonth}\\s*$`) })
-    .click();
+  await press(
+    calendar
+      .locator('.mat-calendar-body-cell')
+      .filter({ hasText: new RegExp(`^\\s*${dayOfMonth}\\s*$`) }),
+  );
   await expect(calendar).toBeHidden();
 }
 
@@ -277,13 +282,16 @@ test('draws spaces, plans a crop that waits, then records it into the walk offli
   await expect(windows.first()).toContainText('Catalog 1.0.0');
   await expect(windows.last()).toContainText('Broader crop · Plan family');
 
-  // Reschedule to 25 May – 5 June: the first window stays on the project.
-  await project.getByRole('button', { name: 'Reschedule' }).click();
+  // Reschedule to 25 May – 5 June with a finger: the first window stays on the project.
+  await project.getByRole('button', { name: 'Reschedule' }).tap();
   const reschedule = page.getByRole('dialog', { name: 'Reschedule' });
   await expect(reschedule).toContainText('Now: 20–31 May');
-  await chooseDay(page, reschedule.getByLabel('Start', { exact: true }), 25);
-  await chooseDay(page, reschedule.getByLabel('End', { exact: true }), 5, true);
-  await reschedule.getByRole('button', { name: 'Reschedule' }).click();
+  await chooseDay(page, reschedule.getByLabel('Start', { exact: true }), 25, { touch: true });
+  await chooseDay(page, reschedule.getByLabel('End', { exact: true }), 5, {
+    nextMonth: true,
+    touch: true,
+  });
+  await reschedule.getByRole('button', { name: 'Reschedule' }).tap();
   await expect(reschedule).toBeHidden();
   await expect(project.locator('.facts__window')).toHaveText(/^25 May\s–\s5 June$/);
   await expect(project.locator('.moved')).toHaveText(['Moved from 20–31 May on Tue 5 May']);
@@ -296,6 +304,8 @@ test('draws spaces, plans a crop that waits, then records it into the walk offli
   await expect(page.getByRole('region', { name: 'Today' })).toHaveCount(0);
   await openWalk(page);
   await visitSpace(page, 'Bed 1');
+  // The space card has loaded once its Lettuce shows.
+  await expect(page.getByRole('button', { name: 'More for Lettuce' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Planned here' })).toHaveCount(0);
 
   // On 26 May its window is open: Today on Tasks, Planned here on the walk, still waiting.
@@ -432,11 +442,13 @@ test('places a space and reschedules a crop project by keyboard alone on a deskt
   await form.getByRole('button', { name: 'Save project' }).click();
   await expect(form).toBeHidden();
 
-  // From here on, only the keyboard. Edit plan, then Put on plan for North bed: it drops at the
-  // top-left corner, 2 × 1 m. Arrows move it 0.1 m, Shift + arrows 1 m, Alt + arrows resize it,
-  // and Enter saves.
-  await page.getByRole('heading', { level: 1, name: 'Plan' }).focus();
-  await tabTo(page, page.getByRole('button', { name: 'Edit plan' }));
+  // From here on, only the keyboard, from the saved project's row. Edit plan, then Put on plan
+  // for North bed: it drops at the top-left corner, 2 × 1 m. Arrows move it 0.1 m, Shift +
+  // arrows 1 m, Alt + arrows resize it, and Enter saves.
+  await expect(
+    page.locator('hortinis-project-list').getByRole('button', { name: /Plan crop/ }),
+  ).toBeFocused();
+  await tabTo(page, page.getByRole('button', { name: 'Edit plan' }), 'Shift+Tab');
   await page.keyboard.press('Enter');
   await tabTo(page, page.locator('.undrawn__row').getByRole('button', { name: 'Put on plan' }));
   await page.keyboard.press('Enter');
@@ -456,10 +468,9 @@ test('places a space and reschedules a crop project by keyboard alone on a deskt
   await page.keyboard.press('Enter');
   await expect(panel).toHaveCount(0);
   await expect(page.getByText('North bed is on the plan.')).toBeVisible();
-  // Known issue: saving a space that was not on the plan drops focus to the page, although the
-  // design keeps it on the space, so Escape cannot leave Edit plan here. Done leaves it instead.
-  await tabTo(page, page.getByRole('button', { name: 'Done', exact: true }));
-  await page.keyboard.press('Enter');
+  // Focus stays on the saved space, so Escape leaves Edit plan.
+  await expect(page.locator('.edit g[data-space]')).toBeFocused();
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Edit plan' })).toBeFocused();
   await expect(page.locator('tr', { hasText: 'North bed' })).toContainText('2.1 × 1 m');
 

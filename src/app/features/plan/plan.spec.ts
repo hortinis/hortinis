@@ -12,7 +12,7 @@ import { Device } from '../../utils/device';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 import { GardenService } from '../garden/garden-service';
-import { type Rectangle } from '../space';
+import { type Rectangle, type Space } from '../space';
 import { PlantingService } from '../planting/planting-service';
 import { SpaceService } from '../space/space-service';
 import { type CropProjectInput } from '../crop-project';
@@ -703,6 +703,32 @@ describe('Plan', () => {
         width: 1.2,
         length: 0.8,
       });
+    });
+
+    it('focuses a space new to the plan once the live read draws it after Save', async () => {
+      wide.set(true);
+      await render();
+      const herb = ids.get('Herb spiral')!;
+      const shape = () => query(`hortinis-plan-editor g[data-space="${herb}"]`);
+      const service = TestBed.inject(SpaceService);
+      const placeSpace = service.placeSpace.bind(service);
+      // The write is reported done, but the space table changes only later.
+      vi.spyOn(service, 'placeSpace').mockResolvedValueOnce({ ok: true, value: {} as Space });
+
+      button('Put on plan', query(`[data-space-row="${herb}"]`)!)!.click();
+      await stable();
+      button('Save', query('.selected')!)!.click();
+      await stable();
+      expect(query('.selected')).toBeNull();
+      expect(shape()).toBeNull();
+
+      await placeSpace(gardenId, herb, { x: 0.5, y: 3, width: 2, length: 1 });
+      await until(() => document.activeElement === shape());
+      expect(document.activeElement).toBe(shape());
+
+      key(shape()!, 'Escape');
+      await stable();
+      expect(query('hortinis-plan-editor')).toBeNull();
     });
 
     it('waits for the space itself to leave the plan before focusing its Draw button', async () => {
