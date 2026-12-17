@@ -268,6 +268,9 @@ the GROW Edible Plant Database germination time at 26 °C. After Came up, the
 harvest check counts 120 days from sowing from the Touchon harvest time. Sweet
 basil shows no watering guidance.
 
+`HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR` also runs the French bean and cucumber
+windows test in [the garden plan suite](../../e2e/garden-plan.spec.ts).
+
 The same variable runs the Garden walk forecast test in
 [the garden forecast suite](../../e2e/garden-forecast.spec.ts), which evaluates
 `frost_sensitivity`. It imports the release, adds Courgette, Leek and Tomate

@@ -351,9 +351,9 @@ export class Plan {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
-    // After Remove from plan or its Undo, focus goes where the live read shows the space. It
-    // waits until the space's own change shows, and gives up if the gardener has moved focus
-    // or the space is gone.
+    // After placing a new space, Remove from plan or its Undo, focus goes where the live read
+    // shows the space. It waits until the space's own change shows, and gives up if the
+    // gardener has moved focus or the space is gone.
     afterRenderEffect(() => {
       const pending = this.pendingFocus();
       const spaces = this.spaces();
@@ -712,6 +712,7 @@ export class Plan {
       this.editAlert()?.nativeElement.focus();
       return;
     }
+    const start = this.document.activeElement;
     this.editSaving.set(true);
     this.editFailed.set(false);
     let ok: boolean;
@@ -732,7 +733,13 @@ export class Plan {
       return;
     }
     this.cancelEdit();
-    this.focusLater(`.edit [data-space="${space.id}"]`);
+    const selector = `.edit [data-space="${space.id}"]`;
+    if (space.rectangle) {
+      this.focusLater(selector);
+    } else {
+      // A space new to the plan shows once the live read draws it.
+      this.pendingFocus.set({ selectors: [selector], spaceId: space.id, drawn: false, start });
+    }
   }
 
   protected async removeEdited(): Promise<void> {

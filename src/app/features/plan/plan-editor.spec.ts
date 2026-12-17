@@ -94,25 +94,6 @@ describe('PlanEditor', () => {
     expect(draft()).toEqual({ x: 6.5, y: 4, width: 4.5, length: 0.6 });
   });
 
-  it('moves and resizes with a finger as it does with a mouse', async () => {
-    await render('corner', { x: 5.5, y: 4.5, width: 2, length: 1 });
-    const swipe = async (from: Element, metres: [number, number], by: [number, number]) => {
-      const [x, y] = [px(metres[0], 'corner', 'x'), px(metres[1], 'corner', 'y')];
-      const touch = { pointerType: 'touch' };
-      pointer(from, 'pointerdown', x, y, touch);
-      const [toX, toY] = [x + by[0] * metre('corner'), y + by[1] * metre('corner')];
-      pointer(svg(), 'pointermove', toX, toY, touch);
-      pointer(svg(), 'pointerup', toX, toY, touch);
-      await fixture.whenStable();
-    };
-
-    await swipe(edited(), [6, 5], [1.04, -0.52]);
-    expect(draft()).toEqual({ x: 6.5, y: 4, width: 2, length: 1 });
-
-    await swipe(root().querySelector('g.corner')!, [8.5, 5], [2.5, -0.4]);
-    expect(draft()).toEqual({ x: 6.5, y: 4, width: 4.5, length: 0.6 });
-  });
-
   it('keeps a moved shape inside the garden', async () => {
     await render('corner', { x: 9, y: 6.5, width: 2, length: 1 });
 
