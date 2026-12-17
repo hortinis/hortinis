@@ -94,13 +94,16 @@ break existing installs, whose owner then deletes the local database. Update
 `hortinis-database.spec.ts` with the table list. Each domain has its own persistence class
 that owns its tables and explicit `transaction('rw', ...)` boundaries:
 
-- `features/garden-persistence.ts`: `garden`. It also clears the garden's `walkPreference` and,
+- `features/garden-persistence.ts`: `garden`, with its optional size in metres. It refuses a
+  size that would leave a placed space outside. It also clears the garden's `walkPreference` and,
   when it names that garden, the `current-garden` `appPreference` when a garden is removed.
-- `features/space-persistence.ts`: `space`.
+- `features/space-persistence.ts`: `space`, with its optional place on the plan: a rectangle
+  inside the garden that overlaps no other space.
 - `features/walk-preference-persistence.ts`: `walkPreference` and `appPreference`.
 - `features/planting-persistence.ts`: `planting`. A planting belongs to a garden and one of its
   spaces and names its crop and optional variety from the catalog (subject ID and release) or
-  as the gardener's own name.
+  as the gardener's own name. A cleared planting has a cleared day: it leaves the walk, Log
+  work, checks, suggestions and the forecast, and keeps its history.
 - `features/task-persistence.ts`: `task`. A task targets nothing, a whole space or a planting.
   Mark done and its Undo write the task and its "Done" `activity` row in one transaction.
 - `features/activity-persistence.ts`: `activity` and the Activity history. History adds each
@@ -115,19 +118,23 @@ that owns its tables and explicit `transaction('rw', ...)` boundaries:
   garden; a new one replaces it. A precaution is keyed by garden, planting, warning and
   forecast date, is written in one transaction with its task and keeps the task's saved copy.
   Deleting the task, moving it to another planting or removing the planting frees the key.
+- `features/crop-project-persistence.ts`: `cropProject`. A crop project plans a crop in a space
+  with an optional window, point and frozen list of plantings to wait for. Rescheduling keeps
+  the earlier windows. Recording adds the planting and marks the project done in one
+  transaction, once. Removing that planting reopens the project.
 - `catalog/catalog-persistence.ts`: `catalogRecords`, `catalogState` and `catalogImages`.
 
 Writes that span tables, such as removing a planting with its history and tasks, stay in one
 transaction. IDs are UUIDv7 (`utils/uuid-v7.ts`).
 
 **App flow:** every route in `app.routes.ts` is a lazy child of `Layout`: `walk` (the start
-page; `''` and unknown paths redirect to it), `tasks`, `history`, `gardens` and
+page; `''` and unknown paths redirect to it), `tasks`, `history`, `plan`, `gardens` and
 `catalog-preview`. Walk URLs name the garden and space shown (`/walk/:gardenId/:spaceId`,
 `/walk/:gardenId` for a garden without spaces, `/walk` with no garden). `walkGuard` in
 `features/walk/walk-navigation.ts` stores a valid requested garden and space as the current
 garden and its last space, and redirects anything else to the remembered or first one. Tasks
-(`/tasks/:gardenId`) and Activity history (`/history/:gardenId`) name their garden the same
-way; `gardenPageGuard` in `features/garden/garden-page-guard.ts` stores it as the current
+(`/tasks/:gardenId`), Activity history (`/history/:gardenId`) and the Plan page
+(`/plan/:gardenId`) name their garden the same way; `gardenPageGuard` in `features/garden/garden-page-guard.ts` stores it as the current
 garden or redirects to the current one, and switching garden there reloads the page for that
 garden. There is no first-run setup step; gardens are created from the walk, the garden switcher
 or the Gardens page. The walk's space card lists the space's due tasks and plantings and opens
@@ -135,7 +142,11 @@ Log work (`features/activity/log-work/`), which can add a planting as a step in 
 Log work also records a planting's checks; their suggestions appear in Log work, under
 Suggestions on Tasks and on the walk. The forecast line (`features/forecast/`), above the
 space card on the walk and above Suggestions on Tasks, opens the forecast view, or the form
-when the garden has no forecast. `Layout` builds both shells from the `destinations` list
+when the garden has no forecast. The Plan page (`features/plan/`), in the drawer and the
+sidebar, sets the garden size, places spaces and plans crop projects. A project shows on Tasks
+in its group and, from the start of its window, under Planned here in the walk's space card,
+where Record adds its planting. A planting's menu on the walk clears it; Activity history's
+Cleared entry changes or undoes that. `Layout` builds both shells from the `destinations` list
 in `utils/routing.ts`. Below 760 CSS px (`Device.wide` in `utils/device.ts`) it shows a bottom
 bar with Menu, Garden walk and Tasks and a left drawer; from 760 px a permanent sidebar. After each route change focus moves to the page's
 `h1`.
@@ -173,6 +184,12 @@ planting. Add task creates one precaution task per planting, warning and forecas
 saved copy of the forecast and evidence. A forecast before today has expired and offers no
 alerts. Hortinis's example forecast is never saved and cannot add tasks.
 
+The crop project form and screen show the catalog's sowing and planting windows as written,
+with their region, scope, source, review status and release (`catalog-windows.rule.ts`, the
+catalog cultivation windows section of ADR-0025). Hortinis never evaluates or filters them and
+suggests no time to sow. Plan geometry (sizes, rectangles, overlap, free spots, points) is in
+`plan-geometry.rule.ts`, and project status, waiting and Tasks groups in `crop-project.rule.ts`.
+
 **Localization:** messages are bundled TypeScript dictionaries (`localization/messages.en.ts`,
 `messages.fr.ts`) and switching happens at runtime offline
 ([ADR-0023](docs/architecture/decisions/0023-offline-localization.md)). Add every user-facing
@@ -191,8 +208,9 @@ not a specification. Each feature's owner-approved design replaces it: mobile fi
 desktop version that may be completely different. Scope features with `/feature-session`. The full site maquette is in
 `work/Hortinis-Garden-and-Planning.zip`. Git does not track it, but keep it. Milestones 1
 (spaces, the walk screen and the navigation shell), 2 (plantings, Log work, Tasks and
-Activity history), 3 (checks that lead to suggested work, with catalog evidence) and 4 (a
-manual forecast that leads to precaution tasks) are in place; `e2e/garden-work.spec.ts` holds
-the milestone 2 acceptance test, `e2e/garden-checks.spec.ts` the milestone 3 one and
-`e2e/garden-forecast.spec.ts` the milestone 4 one. Start each later milestone only when the
+Activity history), 3 (checks that lead to suggested work, with catalog evidence), 4 (a
+manual forecast that leads to precaution tasks) and 5 (the garden plan, crop projects and
+cleared plantings) are in place; `e2e/garden-work.spec.ts` holds the milestone 2 acceptance
+test, `e2e/garden-checks.spec.ts` the milestone 3 one, `e2e/garden-forecast.spec.ts` the
+milestone 4 one and `e2e/garden-plan.spec.ts` the milestone 5 one. Start each later milestone only when the
 owner asks for it.

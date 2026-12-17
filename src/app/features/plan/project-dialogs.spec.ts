@@ -280,6 +280,33 @@ describe('ProjectDialogs', () => {
       await until(() => snackBar() === 'Rescheduled to 10–20 May.');
     });
 
+    it('refuses an end before the start, with focus on the end, and writes nothing', async () => {
+      const id = await project();
+      const moved = TestBed.inject(ProjectDialogs).reschedule(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-reschedule-project h2')));
+
+      const end = top().querySelector<HTMLInputElement>('hortinis-window-date-field.end input')!;
+      end.click();
+      await stable();
+      Array.from(document.body.querySelectorAll<HTMLElement>('.mat-calendar-body-cell'))
+        .find((element) => text(element) === '5')!
+        .click();
+      await stable();
+      button('Reschedule')!.click();
+      await until(
+        () =>
+          text(top().querySelector('hortinis-window-date-field.end mat-error')) ===
+          'The end must be on or after the start.',
+      );
+
+      expect(document.activeElement).toBe(end);
+      expect(dialogs()).toHaveLength(1);
+      expect((await view(id)).project.window).toEqual({ start: '2026-05-10', end: '2026-05-31' });
+      expect((await view(id)).project.earlierWindows).toEqual([]);
+      TestBed.inject(MatDialog).closeAll();
+      expect(await moved).toBeUndefined();
+    });
+
     it('closes without writing for the same window', async () => {
       const id = await project();
       const moved = TestBed.inject(ProjectDialogs).reschedule(gardenId, await view(id));
