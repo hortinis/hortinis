@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 
 const variable = 'HORTINIS_CATALOG_SCHEMA_BUNDLE';
-const pinnedDigest = '87983858afda59484f41b4f23d755ba38a9b8c8d1f9c9637dd47f1bd76b29799';
+const pinnedDigest = '8d31b6c42dee01d4a5e54a8b4b8aeaca65b663d76a6dc57ff7c36ce85ff52fa2';
 
 export function readCatalogSchemaBundle() {
   const bundlePath = process.env[variable] ?? readLocalBundlePath();

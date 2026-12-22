@@ -142,9 +142,13 @@ schema versions need explicit consumer support.
 
 Hortinis compiles standalone browser validators with Ajv from one pinned external
 schema bundle. Set `HORTINIS_CATALOG_SCHEMA_BUNDLE` to
-`catalog/schemas.json` from the 2026.11.30-internal-r2 preview before starting,
-building, or testing Hortinis. The preview builder generates the bundle from
-Hortinis Plants Tooling revision `f4678d0ae3f62bf08dcbb5c108d3a3b5b8eb16c3`. For local development, add the
+`catalog/schemas.json` from the 2026.12.22-internal-r4 preview before starting,
+building, or testing Hortinis. That bundle (SHA-256
+`8d31b6c42dee01d4a5e54a8b4b8aeaca65b663d76a6dc57ff7c36ce85ff52fa2`) is generated from
+Hortinis Plants Tooling revision `223016f3fc993e0744604af24874f9a4eaa4057f`, which adds the
+`display_description`, `variety_traits` and `eating_quality` predicates and new guidance
+codes. Earlier previews carry the previous bundle (from tooling `f4678d0`) and are refused
+at import with a schema-drift message; snapshots already imported stay available. For local development, add the
 setting to the repository's ignored `.env.local` file. To keep a local copy of the
 bundle, place it in the ignored `.catalog/` directory and set the path to
 `.catalog/schemas.json`. An exported environment variable takes precedence over
