@@ -151,7 +151,7 @@ describe('PlantingDialogs', () => {
 
       await type('Crop', 'fix');
       expect(options().map(text)).toEqual([
-        'Fixture plant 1 catalog variety',
+        'Fixture plant 1 variety',
         'Use “fix” as your own crop',
       ]);
       expect(text(options()[0]!.querySelector('b'))).toBe('Fix');
@@ -213,6 +213,31 @@ describe('PlantingDialogs', () => {
         crop: { source: 'own', name: 'Pepper' },
         start: 'planted',
       });
+    });
+
+    it('opens the growing guide above the form and keeps every entry', async () => {
+      await install();
+      void TestBed.inject(PlantingDialogs).add(patio);
+      await settled(() => title() === 'Add a planting');
+      await settled(() => !!field('Crop').querySelector('mat-icon'));
+      await type('Crop', 'fix');
+      await choose('Fixture plant');
+      await type('Variety (optional)', 'Gold');
+      await click(button('Sown'));
+
+      const row = pane().querySelector<HTMLElement>('hortinis-guide-link button')!;
+      row.focus();
+      await click(row);
+      const guide = () => document.querySelector<HTMLElement>('hortinis-growing-guide');
+      await settled(() => text(guide()?.querySelector('#guide-name')) === 'Fixture plant');
+      await click(guide()!.querySelector<HTMLElement>('[aria-label="Back"]')!);
+      await settled(() => !guide());
+
+      expect(title()).toBe('Add a planting');
+      expect(document.activeElement).toBe(row);
+      expect(control('Crop').value).toBe('Fixture plant');
+      expect(control('Variety (optional)').value).toBe('Gold');
+      expect(button('Sown').getAttribute('aria-checked')).toBe('true');
     });
 
     it('closes without adding on Cancel', async () => {

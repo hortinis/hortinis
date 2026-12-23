@@ -190,6 +190,15 @@ catalog cultivation windows section of ADR-0025). Hortinis never evaluates or fi
 suggests no time to sow. Plan geometry (sizes, rectangles, overlap, free spots, points) is in
 `plan-geometry.rule.ts`, and project status, waiting and Tasks groups in `crop-project.rule.ts`.
 
+The growing guide (`features/guide/`, the growing guide section of ADR-0025) is a read-only dialog
+that shows what the catalog says about a crop and variety: a description, then Care, Watering,
+Feeding, Harvest and storage, Site and Variety traits, with variety, crop and broader crop kept
+apart. `guide.rule.ts` projects the facts, `guide-labels.ts` labels the catalog's codes and
+`celsius.rule.ts` turns °F into °C. It evaluates and stores nothing. `GuideDialogs` opens it from a
+planting's menu on the walk, from the `hortinis-guide-link` row of the crop fields (off by default,
+so Log work has none) and from a crop project. The phone's Back closes only the guide
+(`close-watcher.ts`). The crop picker shows the same descriptions (`crop-description.rule.ts`).
+
 **Localization:** messages are bundled TypeScript dictionaries (`localization/messages.en.ts`,
 `messages.fr.ts`) and switching happens at runtime offline
 ([ADR-0023](docs/architecture/decisions/0023-offline-localization.md)). Add every user-facing
@@ -209,8 +218,9 @@ desktop version that may be completely different. Scope features with `/feature-
 `work/Hortinis-Garden-and-Planning.zip`. Git does not track it, but keep it. Milestones 1
 (spaces, the walk screen and the navigation shell), 2 (plantings, Log work, Tasks and
 Activity history), 3 (checks that lead to suggested work, with catalog evidence), 4 (a
-manual forecast that leads to precaution tasks) and 5 (the garden plan, crop projects and
-cleared plantings) are in place; `e2e/garden-work.spec.ts` holds the milestone 2 acceptance
+manual forecast that leads to precaution tasks), 5 (the garden plan, crop projects and
+cleared plantings) and 6 (crop descriptions and the growing guide) are in place; `e2e/garden-work.spec.ts` holds the milestone 2 acceptance
 test, `e2e/garden-checks.spec.ts` the milestone 3 one, `e2e/garden-forecast.spec.ts` the
-milestone 4 one and `e2e/garden-plan.spec.ts` the milestone 5 one. Start each later milestone only when the
+milestone 4 one, `e2e/garden-plan.spec.ts` the milestone 5 one and `e2e/garden-guide.spec.ts`
+the milestone 6 one. Start each later milestone only when the
 owner asks for it.

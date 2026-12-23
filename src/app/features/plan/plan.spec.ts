@@ -12,9 +12,11 @@ import { Device } from '../../utils/device';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 import { GardenService } from '../garden/garden-service';
+import { GuideDialogs } from '../guide/guide-dialogs';
 import { type Rectangle, type Space } from '../space';
 import { PlantingService } from '../planting/planting-service';
 import { SpaceService } from '../space/space-service';
+import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
 import { type CropProjectInput } from '../crop-project';
 import { CropProjectService } from './crop-project-service';
 import { ProjectDialogs } from './project-dialogs';
@@ -891,6 +893,33 @@ describe('Plan', () => {
         .click();
       await until(() => document.activeElement === query('#projects-panel-heading'));
       expect(text(query('.panel .quiet'))).toContain('No crop projects yet.');
+    });
+
+    it('opens the growing guide of a project from the desktop side panel', async () => {
+      wide.set(true);
+      TestBed.inject(CatalogEvidenceService).windows = () =>
+        ({
+          value: signal({ status: 'no-windows', release: '1.0.0' }),
+          hasValue: () => true,
+          error: signal(undefined),
+        }) as unknown as ReturnType<CatalogEvidenceService['windows']>;
+      const guide = vi.spyOn(TestBed.inject(GuideDialogs), 'open').mockResolvedValue();
+      const id = await project('West bed', 'Bean', undefined, {
+        crop: {
+          source: 'catalog',
+          subjectId: 'bean',
+          release: '1.0.0',
+          names: { en: 'Bush bean', fr: 'Haricot nain' },
+        },
+      });
+      await render();
+      await until(() => !!query('.panel [data-project]'));
+      query(`.panel [data-project="${id}"]`)!.click();
+      await until(() => !!query('.panel hortinis-guide-link'));
+
+      expect(text(query('.panel hortinis-guide-link'))).toBe('Growing guide Bush bean');
+      query('.panel hortinis-guide-link button')!.click();
+      expect(guide.mock.calls[0]?.[0]).toMatchObject({ crop: { subjectId: 'bean' } });
     });
 
     it('offers no Delete for a done project in the desktop panel', async () => {

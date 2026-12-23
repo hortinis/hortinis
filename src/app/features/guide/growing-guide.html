@@ -13,31 +13,64 @@
   }
 </ng-template>
 
+<ng-template #shownText let-value>
+  @let shownValue = asValue(value);
+  <span [attr.lang]="shownValue.language">{{ shownValue.text }}</span>
+  @if (shownValue.french) {
+    &ngsp;
+    <span class="french">
+      {{ language.text('guideFrenchTag') }}
+      <span class="cdk-visually-hidden">{{ language.text('guideFrench') }}</span>
+    </span>
+  }
+  @if (shownValue.after) {
+    &ngsp;{{ shownValue.after }}
+  }
+</ng-template>
+
 <ng-template #details let-list>
   @if (list.length) {
     <dl class="details">
       @for (detail of asDetails(list); track $index) {
-        @let shownValue = value(detail);
         <div>
           <dt>{{ label(detail) }}</dt>
           &ngsp;
           <dd>
-            <span [attr.lang]="shownValue.language">{{ shownValue.text }}</span>
-            @if (shownValue.french) {
-              &ngsp;
-              <span class="french">
-                {{ language.text('guideFrenchTag') }}
-                <span class="cdk-visually-hidden">{{ language.text('guideFrench') }}</span>
-              </span>
-            }
-            @if (shownValue.after) {
-              &ngsp;{{ shownValue.after }}
-            }
+            <ng-container
+              [ngTemplateOutlet]="shownText"
+              [ngTemplateOutletContext]="{ $implicit: value(detail) }" />
           </dd>
         </div>
       }
     </dl>
   }
+</ng-template>
+
+<ng-template #source let-item>
+  @let from = asSource(item);
+  <p class="source">
+    @if (from.source; as source) {
+      @if (source.url) {
+        <a [href]="source.url" target="_blank" rel="noopener noreferrer">
+          {{ source.label }}
+          <mat-icon svgIcon="hortinis:external" />
+          <span class="cdk-visually-hidden">
+            {{ language.text('opensOutside') }}
+          </span>
+        </a>
+      } @else {
+        <span class="source__name">{{ source.label }}</span>
+      }
+    }
+    @if (from.reviewStatus === 'accepted') {
+      <span class="source__review">
+        <mat-icon svgIcon="hortinis:shield" />
+        {{ language.text('curatorAccepted') }}
+      </span>
+    } @else if (from.reviewStatus === 'unreviewed') {
+      <span class="source__review">{{ language.text('notReviewed') }}</span>
+    }
+  </p>
 </ng-template>
 
 <div class="guide" [class.guide--wide]="data.wide">
@@ -94,6 +127,20 @@
             <span>{{ note }}</span>
           </p>
         }
+        @if (guide.description; as description) {
+          @let who = subject(description);
+          @let written = shown(description.text);
+          <div class="description">
+            <p class="description__text" [attr.lang]="written.language">{{ written.text }}</p>
+            <p class="description__who">
+              {{ language.text(scopeKeys[description.scope]) }} ·
+              <span [attr.lang]="who.language">{{ who.text }}</span>
+            </p>
+            <ng-container
+              [ngTemplateOutlet]="source"
+              [ngTemplateOutletContext]="{ $implicit: description }" />
+          </div>
+        }
         @for (option of options(); track option.id; let index = $index) {
           <section class="section" [attr.aria-labelledby]="'guide-' + option.id">
             <h3 [id]="'guide-' + option.id" tabindex="-1" [attr.data-section]="option.id">
@@ -121,12 +168,21 @@
                         }
                         @for (part of parts.parts; track $index) {
                           <div class="part">
-                            <p class="title">
-                              {{ title(part) }}
-                              @if (part.strength && part.strength !== 'prohibited') {
-                                <span class="title__strength">· {{ strength(part.strength) }}</span>
-                              }
-                            </p>
+                            @if (avoided(part)) {
+                              <p class="prohibited">
+                                <mat-icon svgIcon="hortinis:block" />
+                                {{ title(part) }}
+                              </p>
+                            } @else {
+                              <p class="title">
+                                {{ title(part) }}
+                                @if (part.strength && part.strength !== 'prohibited') {
+                                  <span class="title__strength">
+                                    · {{ strength(part.strength) }}
+                                  </span>
+                                }
+                              </p>
+                            }
                             @if (part.strength === 'prohibited') {
                               <p class="prohibited">
                                 <mat-icon svgIcon="hortinis:block" />
@@ -145,32 +201,43 @@
                           </div>
                         }
                       }
+                      @if (item.traits; as traits) {
+                        <dl class="traits">
+                          @for (trait of traits; track $index) {
+                            <dt>{{ traitName(trait) }}</dt>
+                            <dd>
+                              @for (value of trait.values; track $index) {
+                                @if (!$first) {
+                                  &ngsp;·&ngsp;
+                                }
+                                <ng-container
+                                  [ngTemplateOutlet]="shownText"
+                                  [ngTemplateOutletContext]="{ $implicit: traitValue(value) }" />
+                              }
+                              @if (trait.scale; as scale) {
+                                &ngsp;
+                                <span class="traits__more">
+                                  <ng-container
+                                    [ngTemplateOutlet]="shownText"
+                                    [ngTemplateOutletContext]="{ $implicit: traitValue(scale) }" />
+                                </span>
+                              }
+                              @if (trait.comparedWith; as name) {
+                                &ngsp;
+                                <span class="traits__more">
+                                  {{ language.text('guideComparedWith', { name }) }}
+                                </span>
+                              }
+                            </dd>
+                          }
+                        </dl>
+                      }
                       <ng-container
                         [ngTemplateOutlet]="details"
                         [ngTemplateOutletContext]="{ $implicit: item.details }" />
-                      <p class="source">
-                        @if (item.source; as source) {
-                          @if (source.url) {
-                            <a [href]="source.url" target="_blank" rel="noopener noreferrer">
-                              {{ source.label }}
-                              <mat-icon svgIcon="hortinis:external" />
-                              <span class="cdk-visually-hidden">
-                                {{ language.text('opensOutside') }}
-                              </span>
-                            </a>
-                          } @else {
-                            <span class="source__name">{{ source.label }}</span>
-                          }
-                        }
-                        @if (item.reviewStatus === 'accepted') {
-                          <span class="source__review">
-                            <mat-icon svgIcon="hortinis:shield" />
-                            {{ language.text('curatorAccepted') }}
-                          </span>
-                        } @else if (item.reviewStatus === 'unreviewed') {
-                          <span class="source__review">{{ language.text('notReviewed') }}</span>
-                        }
-                      </p>
+                      <ng-container
+                        [ngTemplateOutlet]="source"
+                        [ngTemplateOutletContext]="{ $implicit: item }" />
                     </div>
                   }
                 </div>

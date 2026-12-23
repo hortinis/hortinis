@@ -122,6 +122,26 @@ nav {
   }
 }
 
+.description {
+  margin-bottom: 12px;
+
+  .guide--wide & {
+    margin-top: 16px;
+  }
+
+  &__text {
+    font: 400 1.0625rem/1.5rem system-ui;
+    overflow-wrap: anywhere;
+  }
+
+  &__who {
+    margin-top: 2px;
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.8125rem/1.125rem system-ui;
+    overflow-wrap: anywhere;
+  }
+}
+
 .section {
   margin-top: 22px;
 
@@ -263,6 +283,31 @@ nav {
   dd {
     display: inline;
     margin: 0;
+  }
+}
+
+.traits {
+  display: grid;
+  // A long label wraps, so its value keeps room on a small phone.
+  grid-template-columns: fit-content(55%) 1fr;
+  gap: 4px 14px;
+  margin: 2px 0 0;
+  font: 400 0.9375rem/1.375rem system-ui;
+
+  dt {
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  &__more {
+    display: block;
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.8125rem/1.125rem system-ui;
   }
 }
 

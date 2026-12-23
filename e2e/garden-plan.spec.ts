@@ -248,7 +248,7 @@ test('draws spaces, plans a crop that waits, then records it into the walk offli
   await form.getByRole('combobox', { name: 'Space' }).click();
   await page.getByRole('option', { name: 'Bed 1', exact: true }).click();
   await form.getByRole('radio', { name: 'Sow' }).click();
-  const formWindows = form.getByRole('region', { name: /^What the catalog says/ });
+  const formWindows = form.getByRole('region', { name: /^Sowing and planting windows/ });
   await expect(formWindows).toContainText('Sow indoors or under cover');
   await chooseDay(page, form.getByLabel('Start', { exact: true }), 20);
   await chooseDay(page, form.getByLabel('End', { exact: true }), 31);
@@ -269,7 +269,7 @@ test('draws spaces, plans a crop that waits, then records it into the walk offli
     .getByRole('button', { name: /Plan crop/ })
     .click();
   const project = page.getByRole('dialog', { name: 'Crop project' });
-  await project.getByRole('button', { name: /^What the catalog says/ }).click();
+  await project.getByRole('button', { name: /^Sowing and planting windows/ }).click();
   await expect(project).toContainText('Waiting for: Lettuce');
   await expect(project.locator('.facts__window')).toHaveText('20–31 May');
   const windows = project.locator('.window');

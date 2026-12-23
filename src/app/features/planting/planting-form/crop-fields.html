@@ -129,3 +129,10 @@
     </mat-option>
   }
 </mat-autocomplete>
+
+@if (guidePlanting(); as planting) {
+  <hortinis-guide-link
+    class="guide"
+    [name]="guideName(planting)"
+    (openGuide)="openGuide.emit(planting)" />
+}

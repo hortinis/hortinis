@@ -9,11 +9,23 @@ import {
 } from './suggestion';
 
 /** The sections of a growing guide, in the order the guide shows them. */
-export type GuideSectionId = 'care' | 'watering' | 'harvest';
+export type GuideSectionId = 'care' | 'watering' | 'feeding' | 'harvest' | 'site' | 'traits';
 
 /** The kinds of catalog code a guide shows with a short label. */
 export type GuideCodeKind =
-  'care' | 'observation' | 'method' | 'watering' | 'operation' | 'stage' | 'part';
+  | 'care'
+  | 'observation'
+  | 'method'
+  | 'watering'
+  | 'feeding'
+  | 'nutrition'
+  | 'operation'
+  | 'stage'
+  | 'part'
+  | 'role'
+  | 'site'
+  | 'trait'
+  | 'stature';
 
 /** A catalog code. One without a label in Hortinis is shown as recorded. */
 export interface GuideCode {
@@ -38,12 +50,22 @@ export interface GuideTiming {
   interval?: GuideQuantity;
 }
 
+/** A month, or the part of it a phase starts or ends in. */
+export interface GuideMonth {
+  month: number;
+  part: string;
+}
+
 /** The value of a detail, shown as recorded. */
 export type GuideValue =
   | { kind: 'texts'; texts: CatalogText[]; path?: boolean }
-  | { kind: 'code'; code: GuideCode }
+  | { kind: 'codes'; codes: GuideCode[] }
   | { kind: 'quantity'; quantity: GuideQuantity; condition?: CatalogText }
+  /** Amounts in each unit or option the source gives; `phrase` names what they are for. */
+  | { kind: 'amounts'; quantities: GuideQuantity[]; phrase: string }
   | { kind: 'timing'; timings: GuideTiming[] }
+  /** What to feed with from one month to another. */
+  | { kind: 'phase'; product: GuideCode; from: GuideMonth; through: GuideMonth }
   /** A rating's label or scale; `french` marks one the catalog has only in French. */
   | { kind: 'rating'; text: CatalogText; score?: number; french: boolean }
   | { kind: 'watering-amount'; step: GuidanceStep }
@@ -73,16 +95,40 @@ export interface GuidePartGroup {
   parts: GuidePart[];
 }
 
+/** A variety trait: a name and its values. */
+export interface GuideTrait {
+  /** The trait's code, or the catalog's own label. */
+  name: GuideCode | { kind: 'label'; text: CatalogText };
+  part?: GuideCode;
+  values: GuideValue[];
+  /** The scale of a rating among the values. */
+  scale?: GuideValue;
+  /** The variety the source compares this one with. */
+  comparedWith?: string;
+}
+
+/** Where a fact comes from, each only when the snapshot has it. */
+export interface GuideSource {
+  source?: EvidenceSource;
+  reviewStatus?: ReviewStatus;
+}
+
 /** One catalog fact of the guide, with its source and review status. */
-export interface GuideItem {
+export interface GuideItem extends GuideSource {
   factId: string;
   groups: GuidePartGroup[];
+  /** Label and value rows; only variety traits have them. */
+  traits?: GuideTrait[];
   /** Details of the whole fact, such as its setting and qualifications. */
   details: GuideDetail[];
-  /** Missing when the catalog names no source. */
-  source?: EvidenceSource;
-  /** Missing when the fact's content review is not in the snapshot. */
-  reviewStatus?: ReviewStatus;
+}
+
+/** The short description at the top: the variety's own, or else the crop's. */
+export interface GuideDescription extends GuideSource {
+  text: CatalogText;
+  scope: EvidenceScope;
+  subjectId: string;
+  subjectNames: CatalogNames;
 }
 
 /** The guidance of one subject: the variety, the crop or the broader crop. */
@@ -114,7 +160,8 @@ export type Guide =
   | {
       status: 'guide';
       release: string;
-      /** The sections with guidance, in order. */
+      description?: GuideDescription;
+      /** The sections with guidance, in order; none when only a description was found. */
       sections: GuideSection[];
       /** The sections without guidance, in order. */
       empty: GuideSectionId[];

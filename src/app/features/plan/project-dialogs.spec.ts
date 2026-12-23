@@ -13,8 +13,10 @@ import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 import { type CropProjectInput, type ProjectView } from '../crop-project';
 import { GardenService } from '../garden/garden-service';
+import { GuideDialogs } from '../guide/guide-dialogs';
 import { PlantingService } from '../planting/planting-service';
 import { SpaceService } from '../space/space-service';
+import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
 import { CropProjectService } from './crop-project-service';
 import { ProjectDialogs } from './project-dialogs';
 
@@ -154,6 +156,53 @@ describe('ProjectDialogs', () => {
       expect(screen.querySelector('hortinis-catalog-windows')).toBeNull();
       expect(button('Reschedule')).toBeDefined();
       expect(button('Record sowing')).toBeDefined();
+    });
+
+    it('offers the growing guide of a catalog crop after its facts, and not of an own crop', async () => {
+      const guide = vi.spyOn(TestBed.inject(GuideDialogs), 'open').mockResolvedValue();
+      TestBed.inject(CatalogEvidenceService).windows = () =>
+        ({
+          value: signal({ status: 'no-windows', release: '1.0.0' }),
+          hasValue: () => true,
+          error: signal(undefined),
+        }) as unknown as ReturnType<CatalogEvidenceService['windows']>;
+      const id = await project({
+        crop: {
+          source: 'catalog',
+          subjectId: 'bean',
+          release: '1.0.0',
+          names: { en: 'Bush bean', fr: 'Haricot nain' },
+        },
+      });
+      await openScreen(id);
+
+      const row = top().querySelector<HTMLElement>('hortinis-guide-link')!;
+      expect(text(row)).toBe('Growing guide Bush bean · Contender');
+      expect(row.previousElementSibling?.className).toBe('facts');
+      row.querySelector('button')!.click();
+      expect(guide.mock.calls[0]?.[0]).toMatchObject({
+        crop: { subjectId: 'bean' },
+        variety: { name: 'Contender' },
+      });
+
+      TestBed.inject(MatDialog).closeAll();
+      await until(() => !dialogs().length);
+      await openScreen(await project());
+      expect(top().querySelector('hortinis-guide-link')).toBeNull();
+    });
+
+    it('offers no growing guide without a catalog', async () => {
+      await openScreen(
+        await project({
+          crop: {
+            source: 'catalog',
+            subjectId: 'bean',
+            release: '1.0.0',
+            names: { en: 'Bush bean', fr: 'Haricot nain' },
+          },
+        }),
+      );
+      await until(() => !top().querySelector('hortinis-guide-link'));
     });
 
     it('says a project is ready once what it waited for is cleared', async () => {
