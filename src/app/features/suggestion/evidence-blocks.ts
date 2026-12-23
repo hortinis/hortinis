@@ -1,6 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
-import { AppLanguage, type Language } from '../../localization/app-language';
+import { AppLanguage } from '../../localization/app-language';
 import { dateLocale, dayText, nearDay } from '../../utils/day-text.rule';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { Today } from '../../utils/today';
@@ -9,8 +9,6 @@ import { type PlantingTargetDetails } from '../activity';
 import { displayName, plantNameText } from '../planting/crop-search.rule';
 import { plantingText } from '../planting/planting-form/planting-model';
 import {
-  type CatalogAmount,
-  type CatalogDuration,
   type CatalogEvidence,
   type CatalogTemperature,
   type CatalogText,
@@ -21,12 +19,7 @@ import {
   type SowingRecord,
   type SowingTiming,
 } from '../suggestion';
-
-/** Catalog text in the app language, or as recorded with its language when known. */
-interface Shown {
-  text: string;
-  language?: Language;
-}
+import { amountText, contextText, joinedText, type Shown, shownText } from './catalog-text';
 
 /** One limit of a guidance step or fact: a label and its value, shown as recorded. */
 interface Limit {
@@ -34,43 +27,12 @@ interface Limit {
   value: Shown;
 }
 
-/** The label of each known cultivation context value. */
-const contextLabels: Record<string, MessageKey> = {
-  outdoor: 'contextOutdoor',
-  unheated_shelter: 'contextUnheatedShelter',
-  heated_greenhouse: 'contextHeatedGreenhouse',
-  indoor: 'contextIndoor',
-  indoor_or_undercover: 'contextIndoorOrUndercover',
-  in_ground: 'contextInGround',
-  container: 'contextContainer',
-  raised_bed: 'contextRaisedBed',
-  'home-garden': 'contextHomeGarden',
-  'commercial-field': 'contextCommercialField',
-};
-
-/** How each unit code of the catalog reads; an unknown code is shown as recorded. */
-const unitKeys: Record<string, MessageKey> = {
-  mm: 'unitMm',
-  cm: 'unitCm',
-  '[in_i]': 'unitInch',
-  L: 'unitLitre',
-  mL: 'unitMillilitre',
-};
-
 /** How each `days_to_first_harvest` anchor reads; `unknown` has no start. */
 const startKeys: Record<string, MessageKey> = {
   after_sowing: 'startSowing',
   after_emergence: 'startEmergence',
   after_transplant: 'startTransplant',
   after_planting: 'startPlanting',
-};
-
-/** How a qualified amount reads; a stated amount reads as it is. */
-const qualifierKeys: Partial<Record<CatalogAmount['qualifier'], MessageKey>> = {
-  approximate: 'amountAbout',
-  'up-to': 'amountUpTo',
-  average: 'amountAverage',
-  'as-printed-inconsistent': 'amountInconsistent',
 };
 
 /**
@@ -189,13 +151,7 @@ export class EvidenceBlocks {
    */
   protected stepLimits(step: GuidanceStep): Limit[] {
     const limits: Limit[] = [];
-    const joined = (texts: CatalogText[]): Shown => {
-      const shown = texts.map((text) => this.shown(text));
-      const language = shown.every(({ language }) => language === shown[0]?.language)
-        ? shown[0]?.language
-        : undefined;
-      return { text: shown.map(({ text }) => text).join(' · '), ...(language ? { language } : {}) };
-    };
+    const joined = (texts: CatalogText[]) => joinedText(texts, this.language);
     if (step.allOfConditions.length) {
       limits.push({ label: 'whenLabel', value: joined(step.allOfConditions) });
     }
@@ -205,7 +161,7 @@ export class EvidenceBlocks {
     if (step.observationTrigger) {
       limits.push({ label: 'triggerLabel', value: this.shown(step.observationTrigger) });
     }
-    const amount = this.amountText(step);
+    const amount = amountText(step, this.language);
     if (amount) {
       limits.push({ label: step.amounts.length ? 'amountLabel' : 'howOftenLabel', value: amount });
     }
@@ -215,116 +171,8 @@ export class EvidenceBlocks {
     return limits;
   }
 
-  /** "Outdoors · In the ground · Commercial field", or `''` when the context is unknown. */
   protected contextText(context: EvidenceContext): string {
-    return [context.growingSystem, context.soilOrContainer, context.productionSetting]
-      .flatMap((value) => {
-        const key = value && contextLabels[value];
-        return key ? [this.language.text(key)] : [];
-      })
-      .join(' · ');
-  }
-
-  /**
-   * "about 1 in · 25 mm per week (irrigation only)": the step's amounts in each unit the
-   * source gives, with their timing, interval and water accounting, as written.
-   */
-  private amountText(step: GuidanceStep): Shown | undefined {
-    const [first] = step.amounts;
-    const parts: string[] = [];
-    let language: Language | undefined;
-    if (first) {
-      // Each amount reads with its own qualifier and dimension: "about 25 mm · 2 L per plant".
-      let text = step.amounts
-        .map((amount) => this.amount(amount))
-        .filter(Boolean)
-        .join(' · ');
-      const timing = step.amountTiming;
-      if (timing?.kind === 'per-application') {
-        const event = this.shown(timing.event);
-        language = event.language;
-        text = `${text} — ${event.text}`;
-      } else if (timing) {
-        const key = timing.kind === 'period-total' ? 'amountOverPeriod' : 'amountPerPeriod';
-        text = this.language.text(key, { amount: text, period: this.period(timing.period) });
-      }
-      parts.push(text);
-    }
-    const interval = step.interval;
-    if (interval) {
-      parts.push(
-        interval.kind === 'every'
-          ? this.every(interval)
-          : this.language.text('timesPerPeriod', {
-              count: this.range(interval),
-              period: this.language.text(interval.unit === 'd' ? 'periodDay' : 'periodWeek'),
-            }),
-      );
-    }
-    if (first && step.waterAccounting === 'irrigation-only') {
-      parts.push(this.language.text('irrigationOnly'));
-    } else if (first && step.waterAccounting === 'includes-rainfall') {
-      parts.push(this.language.text('rainIncluded'));
-    }
-    return parts.length ? { text: parts.join(' '), ...(language ? { language } : {}) } : undefined;
-  }
-
-  /** "about 25 mm", "2 L per plant", or `''` when the source gives no figure. */
-  private amount(amount: CatalogAmount): string {
-    const value = this.range(amount);
-    if (!value) {
-      return '';
-    }
-    const key = unitKeys[amount.unit];
-    let text = `${value} ${key ? this.language.text(key) : amount.unit}`;
-    const qualifier = qualifierKeys[amount.qualifier];
-    if (qualifier) {
-      text = this.language.text(qualifier, { amount: text });
-    }
-    if (amount.dimension !== 'depth-over-area') {
-      const per = amount.dimension === 'volume-per-plant' ? 'amountPerPlant' : 'amountPerContainer';
-      text = this.language.text(per, { amount: text });
-    }
-    return text;
-  }
-
-  /** "25", "10–14", or `''` when the source gives no figure. */
-  private range({
-    value,
-    minimum,
-    maximum,
-  }: {
-    value?: number;
-    minimum?: number;
-    maximum?: number;
-  }) {
-    const number = (figure: number) => this.language.number(figure);
-    if (value !== undefined) {
-      return number(value);
-    }
-    if (minimum !== undefined && maximum !== undefined) {
-      return `${number(minimum)}–${number(maximum)}`;
-    }
-    const one = minimum ?? maximum;
-    return one === undefined ? '' : number(one);
-  }
-
-  /** "week", "2 weeks", "10–14 days". */
-  private period(duration: CatalogDuration): string {
-    const days = duration.unit === 'd';
-    if (duration.value === 1) {
-      return this.language.text(days ? 'periodDay' : 'periodWeek');
-    }
-    return this.language.text(days ? 'periodDays' : 'periodWeeks', { count: this.range(duration) });
-  }
-
-  /** "every week", "every 10–14 days". */
-  private every(duration: CatalogDuration): string {
-    const days = duration.unit === 'd';
-    if (duration.value === 1) {
-      return this.language.text(days ? 'everyDay' : 'everyWeek');
-    }
-    return this.language.text(days ? 'everyDays' : 'everyWeeks', { count: this.range(duration) });
+    return contextText(context, this.language);
   }
 
   /**
@@ -438,11 +286,7 @@ export class EvidenceBlocks {
   }
 
   protected shown(text: CatalogText): Shown {
-    if (typeof text === 'string') {
-      return { text };
-    }
-    const language = this.language.language();
-    return { text: text[language], language };
+    return shownText(text, this.language);
   }
 
   protected subjectName(item: EvidenceItem): Shown {

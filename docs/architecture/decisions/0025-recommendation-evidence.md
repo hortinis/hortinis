@@ -141,6 +141,45 @@ sowing and planting windows.
   does not evaluate. In release 2026.12.1-internal this leaves out 13 of 113 rules: 10
   harvest windows, 2 relative to the last spring frost and 1 soil temperature threshold.
 
+### Growing guide
+
+From Garden walk milestone 6 on, a read-only guide shows what the catalog says about growing a
+crop and variety. It works offline, stores nothing and creates no task, reminder or other record.
+
+- **Facts shown.** Active `care_guidance`, `watering_guidance` and `harvest_guidance` facts whose
+  content review is not rejected or superseded, in the sections Care, Watering, and Harvest and
+  storage. Feeding, Site and Variety traits follow. Hortinis evaluates none of them, even
+  when a check evaluates the same fact elsewhere: the guide shows every `harvest_guidance` fact,
+  with or without a time to harvest.
+- **Subject chain.** As for evidence items: variety, crop and broader crop, kept in separate
+  groups that each name their subject. Only sections with guidance appear, and one closing line
+  names the empty ones. A crop the gardener named, a crop missing from the active snapshot, no
+  guidance and no catalog each say so. A variety the gardener named, one missing from the
+  snapshot or one without guidance leaves the crop's guidance, with a line that says so. When only the variety is in the
+  snapshot, its guidance stays with a line saying that the crop is missing.
+- **As recorded.** Written text is shown in full with its setting, growing context, conditions,
+  stage, applicability and qualifications. Items are never filtered, merged or hidden, even when
+  two are identical or a detail repeats the text. The notes on a fact's cultivation context
+  (`observation.qualifications`) are the one thing left out: they are curation notes, such as
+  "Life stage: ripe fruit". The evidence of the checks still shows them.
+- **Codes.** Hortinis gives the catalog's codes short English and French labels: nouns for
+  actions, never a composed sentence. The labels cover every code of the pinned schema bundle; a
+  code without a label is shown as recorded. "Do not" stands above the written text with an icon,
+  an outline and bold text.
+- **Celsius.** The guide never shows °F. Structured values and °F inside written text become
+  whole °C, the one change Hortinis makes to written text. A difference, such as "2–3 °F of
+  warming", is scaled only, and where the source gives °C too its own value is kept. Inches and
+  feet stay as written.
+- **French-only ratings.** SEMAE ratings the catalog has only in French carry an FR tag in the
+  English guide until the catalog translates them.
+- **Source and release.** Each item shows its source link and review status. The release is
+  shown once, at the top of the guide.
+- **Descriptions in the crop picker.** The short description under a crop or variety in the
+  picker has no source line, review status or release: an option holds no link. The guide will show
+  the description with its source.
+- **Back.** The guide closes on the phone's Back through the browser's `CloseWatcher`, so what is
+  under it stays open. Browsers without it (Safari) leave the page, as they do for any dialog.
+
 ## Alternatives considered
 
 Evaluating the catalog's cultivation rules would need rule types and site data the catalog does

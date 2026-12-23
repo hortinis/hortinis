@@ -792,6 +792,30 @@ describe('Walk', () => {
       ]);
     });
 
+    it('opens the growing guide first in the menu and returns focus to the menu button', async () => {
+      await plant(patio, 'Basil');
+      await visit(patio);
+      await until(() => lines('.planting').length === 1, 'planting shown');
+
+      labelled('More for Basil').click();
+      await until(() => body().querySelector('.mat-mdc-menu-item') !== null, 'menu open');
+      const item = body().querySelector<HTMLElement>('.mat-mdc-menu-item')!;
+      expect(item.textContent).toContain('Growing guide');
+      item.click();
+
+      await until(
+        () => text('hortinis-growing-guide .message h3') === '“Basil” is your own crop name',
+        'guide open',
+      );
+      expect(document.activeElement?.id).toBe('guide-name');
+      body().querySelector<HTMLElement>('hortinis-growing-guide [aria-label="Back"]')!.click();
+      await until(
+        () => document.activeElement === labelled('More for Basil'),
+        'focus on the menu button',
+      );
+      expect(url()).toBe(`/walk/${garden.id}/${patio.id}`);
+    });
+
     it('moves a planting to another space and stays on the visited one', async () => {
       const basil = await plant(patio, 'Basil');
       await plant(patio, 'Lettuce');
@@ -1171,7 +1195,7 @@ describe('Walk', () => {
         expect(labelled('Record sowing: Garlic')).not.toBeNull();
       });
 
-      it('offers Clear and Remove in the planting menu, each with its second line', async () => {
+      it('offers the guide, Clear and Remove in the planting menu, each with its second line', async () => {
         await plant(patio, 'Basil');
         await visit(patio);
         await until(() => lines('.planting').length === 1, 'planting shown');
@@ -1183,6 +1207,7 @@ describe('Walk', () => {
             item.textContent!.replace(/\s+/g, ' ').trim(),
           ),
         ).toEqual([
+          'Growing guide Read what the catalog says',
           'Clear… Finished · its history stays',
           'Change',
           'Remove Added by mistake · deletes its history',

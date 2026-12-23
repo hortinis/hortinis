@@ -121,12 +121,19 @@ Inner views can be replaced outright. Milestone 1 removed the Home, Schedule and
 
 ### 6. Choose and grow a crop with catalog guidance
 
-**Depends on** milestones 2–3 for plantings and the evidence contract, and on an imported release with the `display_description` and `variety_traits` facts (2026.12.22-internal-r7 or later). Deliver two slices in order:
+**Depends on** milestones 2–3 for plantings and the evidence contract, and on an imported release with the `display_description` (crops), `cultivar_description` (varieties) and `variety_traits` facts (2026.12.22-internal-r7 or later). Deliver two slices in order:
 
 1. **Descriptions in the picker.** Show the catalog's short description of each crop and variety in the shared crop fields, so Add planting and the crop project form both have it.
-2. **Growing guide.** Open a read-only guide from a planting on the walk. Start with care and harvest guidance, including storage. Then add feeding, site, pollination and variety traits.
+2. **Growing guide.** Open a read-only guide from the ⋮ menu of a planting on the walk. Start with care, watering, and harvest and storage. Then add feeding, site and variety traits, the description at the top, and the ways in from the crop picker and crop projects. Log work has no way in.
 
 Extend the [evidence contract](../architecture/decisions/0025-recommendation-evidence.md) with the facts the guide shows before building it. Show them as written, with their scope, source, review status and release. Hortinis evaluates none of them and creates no care or feeding tasks from them.
+
+**Approved departures (2026-12-23).** The approved design replaces the maquette:
+
+- Sections follow the order Care, Watering, Feeding, Harvest and storage, Site, Variety traits. Pollination moves to a later milestone.
+- On a phone the guide is full screen, with a button at the bottom that names the current section and opens the section list. On a larger screen it is a side sheet with the section list beside the text.
+- Everything is shown as recorded, apart from °F, which becomes °C. The phone's Back closes only the guide.
+- The guide also shows the plant part of harvest guidance and the source's growing context, and leaves out curation notes on that context.
 
 **Accept when** a gardener can tell similar crops or varieties apart while choosing, and can open the guide of a planting to read its variety, crop and broader-crop guidance separately. A crop or variety without a description stays selectable with no empty line. A section without guidance, a crop the gardener named and a missing catalog each say so.
 
