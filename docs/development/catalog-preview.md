@@ -13,6 +13,23 @@ applicability and provenance. Growing types, cultivar groups and cultivars keep
 their own identities and parent links. Source alternatives appear as individual
 records. Rule parameters are displayed without garden or weather evaluation.
 
+## Internal release 2026.12.22-internal-r7
+
+This is the current release. Use
+`../hortinis-plants/local-output/internal-preview-2026.12.22-internal-r7/` from
+the Hortinis workspace. It was verified at Hortinis Plants commit `1ce3eef`, and
+its catalog manifest SHA-256 is
+`99d0b5d71e37e4a8042a3eb372ea019115493ddb2d9086602a469111f3ba416e`. Select the
+files in `catalog/` together with `image-pack/image-pack.json`, then install the
+sibling `image-pack/`. The catalog contains 239 subjects, 2348 active plant
+facts and 117 active cultivation rules. All subjects except Extra-sweet sweet
+corn have a photo.
+
+Compared with 2026.12.1-internal, it adds 60 cultivars, short crop and cultivar
+descriptions, variety traits and yields, and extends the harvest, care,
+nutrition, watering, site and pollination guidance. The release is not
+publishable, and its commercial rights clearance is pending.
+
 ## Internal release 2026.12.1-internal
 
 Use `../hortinis-plants/local-output/internal-preview-2026.12.1-internal/`
@@ -142,7 +159,7 @@ schema versions need explicit consumer support.
 
 Hortinis compiles standalone browser validators with Ajv from one pinned external
 schema bundle. Set `HORTINIS_CATALOG_SCHEMA_BUNDLE` to
-`catalog/schemas.json` from the 2026.12.22-internal-r4 preview before starting,
+`catalog/schemas.json` from the 2026.12.22-internal-r7 preview before starting,
 building, or testing Hortinis. That bundle (SHA-256
 `8d31b6c42dee01d4a5e54a8b4b8aeaca65b663d76a6dc57ff7c36ce85ff52fa2`) is generated from
 Hortinis Plants Tooling revision `223016f3fc993e0744604af24874f9a4eaa4057f`, which adds the

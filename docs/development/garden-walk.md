@@ -57,7 +57,7 @@ Inner views can be replaced outright. Milestone 1 removed the Home, Schedule and
 - Mark done records a "Done" history entry, with Undo. Deleting that entry reopens the task.
 - Sown and Planted history entries come from the planting itself; changing the planting changes its entry.
 - A failed save and retry is tested in the component specs rather than in the browser.
-- The backup format is deferred to milestone 8, although this plan suggested defining it alongside milestone 2.
+- The backup format is deferred to milestone 9, although this plan suggested defining it alongside milestone 2.
 
 ### 3. Turn a catalog-backed check into work
 
@@ -114,12 +114,25 @@ Inner views can be replaced outright. Milestone 1 removed the Home, Schedule and
 - A crop project names its space, crop and optional variety, Sow or Plant, an optional window and an optional point on a drawn space. "Wait until this space is clear" freezes the space's current plantings; plantings added later do not count.
 - A project sits under Overdue, Today for its whole window, Coming up or No date on Tasks. From the start of its window it shows under **Planned here** on the walk, with Record one tap away.
 - Rescheduling keeps every earlier window on the project. There is no "Record transplant delay".
-- Recording creates one planting on a day up to today and marks the project done, once even on a double tap or from a second tab. Recording while waiting is allowed and does not clear the old plantings. A done project cannot be deleted; one not yet recorded is deleted at once. There is no partial planting until milestone 6.
+- Recording creates one planting on a day up to today and marks the project done, once even on a double tap or from a second tab. Recording while waiting is allowed and does not clear the old plantings. A done project cannot be deleted; one not yet recorded is deleted at once. There is no partial planting until milestone 7.
 - **Clear** gives a finished planting a cleared day. It leaves the walk, Log work, checks, suggestions and the forecast; its history stays, with a **Cleared** entry whose Change date or Delete entry changes or undoes the clear. Remove stays for a planting added by mistake. "Cleared/partially planted projects" in the verification list becomes cleared plantings and waiting projects.
 - The catalog's sowing and planting windows are shown as written, with their region, scope, source, review status and release, and are never evaluated or filtered ([catalog cultivation windows](../architecture/decisions/0025-recommendation-evidence.md#catalog-cultivation-windows)). Harvest windows are not shown here. "Time to sow" checks move again, to no milestone yet: Hortinis shows the windows but suggests nothing from them.
 - Spacing and capacity checks, other shapes, rotation, paths, sun and shade, pinch-zoom, and renaming or deleting spaces are deferred or cut.
 
-### 6. Prepare stock and review a household proposal
+### 6. Choose and grow a crop with catalog guidance
+
+**Depends on** milestones 2–3 for plantings and the evidence contract, and on an imported release with the `display_description` and `variety_traits` facts (2026.12.22-internal-r7 or later). Deliver two slices in order:
+
+1. **Descriptions in the picker.** Show the catalog's short description of each crop and variety in the shared crop fields, so Add planting and the crop project form both have it.
+2. **Growing guide.** Open a read-only guide from a planting on the walk. Start with care and harvest guidance, including storage. Then add feeding, site, pollination and variety traits.
+
+Extend the [evidence contract](../architecture/decisions/0025-recommendation-evidence.md) with the facts the guide shows before building it. Show them as written, with their scope, source, review status and release. Hortinis evaluates none of them and creates no care or feeding tasks from them.
+
+**Accept when** a gardener can tell similar crops or varieties apart while choosing, and can open the guide of a planting to read its variety, crop and broader-crop guidance separately. A crop or variety without a description stays selectable with no empty line. A section without guidance, a crop the gardener named and a missing catalog each say so.
+
+**Verify** exact variety, crop-level fallback, broader crop, no guidance, an own-name crop and a subject missing from the active snapshot. Switch language, replace or roll back the snapshot, and open the guide offline. Check long descriptions at 320 px in English and French, and screen-reader names of the picker options.
+
+### 7. Prepare stock and review a household proposal
 
 **Depends on** milestone 5 and approved units, applicability, spacing and yield inputs from milestone 3. Deliver stock reconciliation first, then a reviewable household draft using those projects and balances. Add scoped seed/seedling balances with count certainty, a usage ledger, household goals, per-space capacity, draft revision and reviewed planting rows. Make crop, variety, quantities, succession dates and placements editable before apply.
 
@@ -127,15 +140,15 @@ Inner views can be replaced outright. Milestone 1 removed the Home, Schedule and
 
 **Verify** seed versus plant units, unknown stock, repeated use, cancellation, shortfall and variety substitution. Interrupt and resume a proposal offline. Apply twice and confirm a single set of projects. Product review must settle portion assumptions, yield units and uncertainty, space conflicts and succession timing. The pin's household multipliers, default dates, spacing and yield ranges supply test examples only.
 
-### 7. Compare seasons using recorded results
+### 8. Compare seasons using recorded results
 
-**Depends on** milestones 2, 5 and 6. Extend Plantings and Past plantings with a year-specific review. Store space, crop/variety, planting method, amount actually planted, measured yield and unit, completeness, taste and household feedback. Project these records into Activity history and Compare seasons. Offer a path from comparison to the next editable proposal.
+**Depends on** milestones 2, 5 and 7. Extend Plantings and Past plantings with a year-specific review. Store space, crop/variety, planting method, amount actually planted, measured yield and unit, completeness, taste and household feedback. Project these records into Activity history and Compare seasons. Offer a path from comparison to the next editable proposal.
 
 **Accept when** comparison distinguishes no review, a partial harvest, a measured zero and a complete total. History can be grouped by date, variety, space and garden. Only comparable complete local records can inform a labeled personal estimate. Product review must specify how much influence that estimate has on a proposal.
 
 **Verify** one year, two years with different varieties, missing feedback, mismatched units and method, and past plantings after a rename. Show which inputs informed a new draft. Confirm no feedback write changes a catalog record or a previously accepted proposal.
 
-### 8. Export and restore a whole garden
+### 9. Export and restore a whole garden
 
 **Depends on** the garden-owned record types above. Define the versioned backup envelope alongside milestone 2 and extend its coverage as each feature lands. Finish the user-facing restore flow under **Records → Gardens and backups**. Include related spaces, plantings, plans, observations, tasks, responses, activity, forecasts, geometry, drafts, stock and feedback. Preserve catalog references and explain how to reinstall a catalog release separately.
 
