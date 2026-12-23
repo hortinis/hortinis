@@ -13,9 +13,29 @@ applicability and provenance. Growing types, cultivar groups and cultivars keep
 their own identities and parent links. Source alternatives appear as individual
 records. Rule parameters are displayed without garden or weather evaluation.
 
-## Internal release 2026.12.22-internal-r7
+## Internal release 2026.12.22-internal-r11
 
 This is the current release. Use
+`../hortinis-plants/local-output/internal-preview-2026.12.22-internal-r11/` from
+the Hortinis workspace. It was verified at Hortinis Plants commit `4617eb3`, and
+its catalog manifest SHA-256 is
+`758dcf7ea9c9e1e61faafea954ca538188f3bff14a1f8b36f5b79bd2653dd4a4`. Select the
+files in `catalog/` together with `image-pack/image-pack.json`, then install the
+sibling `image-pack/`. On a phone, use the sibling
+`internal-preview-2026.12.22-internal-r11-mobile/` instead. It holds the same
+plant data with smaller photos. Take both folders from the same release.
+
+The catalog contains the same 239 subjects, 2348 active plant facts, 117 active
+cultivation rules and photos as 2026.12.22-internal-r7, and its `schemas.json` is
+byte-identical. Compared with r7, every fact, rule and cultivation context is in
+metric units and Celsius, curators' notes are gone from the text shown to
+gardeners, and limits that only the context notes held are now also in other
+fields. The release is not publishable, and its commercial rights clearance is
+pending.
+
+## Internal release 2026.12.22-internal-r7
+
+Use
 `../hortinis-plants/local-output/internal-preview-2026.12.22-internal-r7/` from
 the Hortinis workspace. It was verified at Hortinis Plants commit `1ce3eef`, and
 its catalog manifest SHA-256 is
@@ -159,7 +179,7 @@ schema versions need explicit consumer support.
 
 Hortinis compiles standalone browser validators with Ajv from one pinned external
 schema bundle. Set `HORTINIS_CATALOG_SCHEMA_BUNDLE` to
-`catalog/schemas.json` from the 2026.12.22-internal-r7 preview before starting,
+`catalog/schemas.json` from the 2026.12.22-internal-r11 preview before starting,
 building, or testing Hortinis. That bundle (SHA-256
 `8d31b6c42dee01d4a5e54a8b4b8aeaca65b663d76a6dc57ff7c36ce85ff52fa2`) is generated from
 Hortinis Plants Tooling revision `223016f3fc993e0744604af24874f9a4eaa4057f`, which adds the
@@ -292,12 +312,12 @@ basil shows no watering guidance.
 `HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR` also runs the French bean and cucumber
 windows test in [the garden plan suite](../../e2e/garden-plan.spec.ts).
 
-Set `HORTINIS_DECEMBER_22_R7_CATALOG_PREVIEW_DIR` to the 2026.12.22-internal-r7 release root
+Set `HORTINIS_DECEMBER_22_R11_CATALOG_PREVIEW_DIR` to the 2026.12.22-internal-r11 release root
 to run the growing guide test in [the garden guide suite](../../e2e/garden-guide.spec.ts). It
 imports the release, plants Yellow onion · Yellow Sweet Spanish, Outdoor potato · Charlotte and
 Tomato, and reads their guides in English and French. It checks the descriptions, the separate
-variety, crop and broader-crop groups, the potato's fertiliser amount without its unresolved
-rates, the French-only rating's tag, and that no °F appears.
+variety, crop and broader-crop groups, the potato's recommended crop rotation and its fertiliser
+amount in grams only, the French-only rating's tag, and that no °F appears.
 
 `HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR` runs the Garden walk forecast test in
 [the garden forecast suite](../../e2e/garden-forecast.spec.ts), which evaluates

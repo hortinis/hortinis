@@ -14,11 +14,11 @@ import {
 /**
  * Garden walk milestone 6 acceptance: descriptions while choosing a crop and the growing guide
  * from the forms, a planting and a crop project, on a production build with the synthetic
- * catalog's guide records. A last test reads the guides of the 2026.12.22-internal-r7 release
+ * catalog's guide records. A last test reads the guides of the 2026.12.22-internal-r11 release
  * when its directory is set.
  */
 
-const december22Preview = process.env['HORTINIS_DECEMBER_22_R7_CATALOG_PREVIEW_DIR'];
+const december22Preview = process.env['HORTINIS_DECEMBER_22_R11_CATALOG_PREVIEW_DIR'];
 const desktop = { width: 1366, height: 900 };
 const guideCatalog = { version: '1.0.0', gardenChecks: true, gardenGuide: true };
 
@@ -451,8 +451,8 @@ for (const language of ['English', 'Français'] as const) {
   });
 }
 
-test('reads the guides of the 2026.12.22-internal-r7 release', async ({ page }) => {
-  test.skip(!december22Preview, 'The December 22 r7 catalog preview directory is required.');
+test('reads the guides of the 2026.12.22-internal-r11 release', async ({ page }) => {
+  test.skip(!december22Preview, 'The December 22 r11 catalog preview directory is required.');
   test.setTimeout(240_000);
   await page.setViewportSize(desktop);
   await page.goto('/catalog-preview');
@@ -466,7 +466,7 @@ test('reads the guides of the 2026.12.22-internal-r7 release', async ({ page }) 
   await addPlanting(page, /^Tomato/, 'tomato');
 
   let guide = await openPlantingGuide(page, 'Yellow onion');
-  await expect(guide).toContainText('Catalog 2026.12.22-internal-r7');
+  await expect(guide).toContainText('Catalog 2026.12.22-internal-r11');
   await expect(guide.locator('.description')).toContainText(
     'A bulb onion with yellow to golden dry skins.',
   );
@@ -483,9 +483,10 @@ test('reads the guides of the 2026.12.22-internal-r7 release', async ({ page }) 
   guide = await openPlantingGuide(page, 'Outdoor potato');
   await expect(guide.locator('.section h3')).toHaveCount(6);
   await expect(guide.locator('.description')).toContainText('Variety · Charlotte');
-  await expect(section(guide, 'Care').locator('.prohibited').first()).toHaveText('Do not');
+  await expect(section(guide, 'Care')).toContainText('Crop rotation · Recommended');
   await expect(section(guide, 'Site').locator('.prohibited').first()).toHaveText('Avoid');
-  await expect(section(guide, 'Feeding')).toContainText('about 7 g · 0.25 oz');
+  await expect(section(guide, 'Feeding')).toContainText('about 7 g of product');
+  await expect(section(guide, 'Feeding')).not.toContainText(/\boz\b/);
   await expect(section(guide, 'Feeding')).not.toContainText('200dg');
   await expect(section(guide, 'Variety traits')).toContainText('Proportion of large tubers');
   await expect(section(guide, 'Variety traits').locator('.french')).toBeVisible();
