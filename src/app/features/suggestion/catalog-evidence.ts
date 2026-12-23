@@ -10,6 +10,8 @@ import {
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { liveResource } from '../../persistence/live-resource';
 import { type LocalDate } from '../../utils/local-date.rule';
+import { type Guide } from '../guide';
+import { growingGuide, guidePredicates } from '../guide/guide.rule';
 import { type PlantName } from '../planting';
 import {
   catalogWindows,
@@ -38,6 +40,7 @@ import {
   sowingPredicates,
   type SubjectRecords,
   wateringEvidence,
+  wateringPredicates,
 } from './catalog-evidence.rule';
 
 /** The crop and variety of a planting, the only planting fields evidence depends on. */
@@ -227,6 +230,58 @@ export class CatalogEvidenceService {
     }
   }
 
+  /**
+   * The live growing guide of a crop and variety, shown as written (ADR-0025). It loads once
+   * per snapshot and crop and variety. Call in an injection context.
+   */
+  guide(planting: () => EvidencePlanting): FactsRead<Guide> {
+    const current = computed(planting, { equal: sameEvidencePlanting });
+    const snapshot = liveResource({ query: () => this.snapshot() });
+    const guide = resource({
+      params: ({ chain }) => ({ active: chain(snapshot), planting: current() }),
+      loader: async ({ params: { active, planting } }) =>
+        (await this.guideIn(active, planting)) ?? this.readGuide(planting),
+    });
+    return {
+      value: computed(() => (guide.hasValue() ? guide.value() : undefined)),
+      status: guide.status,
+      error: guide.error,
+      hasValue: () => guide.hasValue(),
+      reload: () => {
+        if (snapshot.error()) {
+          snapshot.reload();
+        } else {
+          guide.reload();
+        }
+      },
+    };
+  }
+
+  /** A plain read of the growing guide of a crop and variety. */
+  async readGuide(planting: EvidencePlanting): Promise<Guide> {
+    for (;;) {
+      const guide = await this.guideIn(await this.snapshot(), planting);
+      // `undefined` means another snapshot became active during the read: read it instead.
+      if (guide) {
+        return guide;
+      }
+    }
+  }
+
+  private async guideIn(
+    snapshot: CatalogSnapshotRef | null | undefined,
+    planting: EvidencePlanting,
+  ): Promise<Guide | undefined> {
+    if (planting.crop.source === 'own') {
+      return { status: 'own-crop', ...(snapshot ? { release: snapshot.release } : {}) };
+    }
+    if (!snapshot) {
+      return { status: 'no-catalog' };
+    }
+    const subjects = await this.subjectChain(snapshot.id, planting, guidePredicates);
+    return subjects && growingGuide(subjects, planting.variety, snapshot.release);
+  }
+
   private async windowsIn(
     snapshot: CatalogSnapshotRef,
     planting: EvidencePlanting,
@@ -257,16 +312,18 @@ export class CatalogEvidenceService {
 
   /**
    * The records of a planting's catalog variety, crop and broader crop that are in the
-   * snapshot; `undefined` when the snapshot is no longer active.
+   * snapshot, with what the facts of `predicates` refer to; `undefined` when the snapshot is
+   * no longer active.
    */
   private async subjectChain(
     snapshotId: string,
     { crop, variety }: EvidencePlanting,
+    predicates: readonly string[] = wateringPredicates,
   ): Promise<SubjectRecords[] | undefined> {
     const subjects: SubjectRecords[] = [];
     const queue: EvidenceSubject[] = evidenceSubjects(crop, variety);
     for (let next = queue.shift(); next; next = queue.shift()) {
-      const records = await this.subjectRecords(snapshotId, next);
+      const records = await this.subjectRecords(snapshotId, next, predicates);
       if (records === undefined) {
         return undefined;
       }
@@ -407,6 +464,7 @@ export class CatalogEvidenceService {
   private subjectRecords(
     snapshotId: string,
     { scope, subjectId }: EvidenceSubject,
+    predicates: readonly string[],
   ): Promise<SubjectRecords | null | undefined> {
     return this.persistence.withSubject(snapshotId, subjectId, async (entries, get) => {
       const subject = (await get(subjectId))?.record;
@@ -422,7 +480,7 @@ export class CatalogEvidenceService {
         return record;
       };
       for (const { kind, record } of entries) {
-        if (kind === 'plant-fact' && record['predicate'] === 'watering_guidance') {
+        if (kind === 'plant-fact' && predicates.includes(String(record['predicate']))) {
           for (const id of factReferenceIds(record)) {
             await load(sourceIdOf(await load(id)));
           }

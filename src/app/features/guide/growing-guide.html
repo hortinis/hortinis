@@ -1,0 +1,215 @@
+<ng-template #heading>
+  <h3 class="name" id="guide-name" tabindex="-1" #nameHeading>{{ name() }}</h3>
+  @if (release(); as release) {
+    <p class="release">
+      <span>{{ language.text('catalogRelease', { release }) }}</span>
+      @if (guide()) {
+        &ngsp;
+        <span class="release__separator" aria-hidden="true">·</span>
+        &ngsp;
+        <span>{{ language.text('guideAsWritten') }}</span>
+      }
+    </p>
+  }
+</ng-template>
+
+<ng-template #details let-list>
+  @if (list.length) {
+    <dl class="details">
+      @for (detail of asDetails(list); track $index) {
+        @let shownValue = value(detail);
+        <div>
+          <dt>{{ label(detail) }}</dt>
+          &ngsp;
+          <dd>
+            <span [attr.lang]="shownValue.language">{{ shownValue.text }}</span>
+            @if (shownValue.french) {
+              &ngsp;
+              <span class="french">
+                FR
+                <span class="cdk-visually-hidden">{{ language.text('guideFrench') }}</span>
+              </span>
+            }
+            @if (shownValue.after) {
+              &ngsp;{{ shownValue.after }}
+            }
+          </dd>
+        </div>
+      }
+    </dl>
+  }
+</ng-template>
+
+<div class="guide" [class.guide--wide]="data.wide">
+  <header class="head">
+    @if (data.wide) {
+      <div class="head__text">
+        <h2 id="guide-title">{{ language.text('growingGuide') }}</h2>
+        <ng-container [ngTemplateOutlet]="heading" />
+      </div>
+      <button matIconButton type="button" matDialogClose [aria-label]="language.text('close')">
+        <mat-icon svgIcon="hortinis:close" />
+      </button>
+    } @else {
+      <button matIconButton type="button" matDialogClose [aria-label]="language.text('back')">
+        <mat-icon svgIcon="hortinis:back" />
+      </button>
+      <h2 id="guide-title">{{ language.text('growingGuide') }}</h2>
+    }
+  </header>
+
+  <div class="columns">
+    @if (data.wide && options().length > 1 && current(); as section) {
+      <nav [attr.aria-label]="language.text('guideSections')">
+        <hortinis-guide-section-list
+          [sections]="options()"
+          [current]="section.id"
+          (choose)="jump($event)" />
+      </nav>
+    }
+    <div class="scroller" #scroller (scroll)="scrolled()">
+      @if (!data.wide) {
+        <ng-container [ngTemplateOutlet]="heading" />
+      }
+      @if (read.error()) {
+        <div class="message message--error" role="alert">
+          <mat-icon svgIcon="hortinis:error" />
+          <h3>{{ language.text('guideFailedH') }}</h3>
+          <p>{{ language.text('guideFailedP') }}</p>
+          <button matButton="filled" type="button" (click)="retry()">
+            <mat-icon svgIcon="hortinis:retry" />
+            {{ language.text('tryAgain') }}
+          </button>
+        </div>
+      } @else if (message(); as message) {
+        <div class="message">
+          <mat-icon [svgIcon]="message.icon" />
+          <h3>{{ message.heading }}</h3>
+          <p>{{ message.text }}</p>
+        </div>
+      } @else if (guide(); as guide) {
+        @if (varietyNote(); as note) {
+          <p class="note">
+            <mat-icon svgIcon="hortinis:info" />
+            <span>{{ note }}</span>
+          </p>
+        }
+        @for (option of options(); track option.id; let index = $index) {
+          <section class="section" [attr.aria-labelledby]="'guide-' + option.id">
+            <h3 [id]="'guide-' + option.id" tabindex="-1" [attr.data-section]="option.id">
+              <mat-icon [svgIcon]="option.icon" />
+              <span>{{ option.name }}</span>
+              &ngsp;
+              <span class="section__count">{{ language.number(option.count) }}</span>
+            </h3>
+            @for (group of guide.sections[index]?.scopes ?? []; track group.scope) {
+              @let who = subject(group);
+              <div [class]="'scope scope--' + group.scope">
+                <h4>
+                  <mat-icon
+                    [svgIcon]="group.scope === 'variety' ? 'hortinis:tag' : 'hortinis:book'" />
+                  <span>{{ language.text(scopeKeys[group.scope]) }}</span>
+                  &ngsp;
+                  <span class="scope__who" [attr.lang]="who.language">· {{ who.text }}</span>
+                </h4>
+                <div class="items">
+                  @for (item of group.items; track item.factId) {
+                    <div class="item">
+                      @for (parts of item.groups; track $index) {
+                        @if (relationship(parts.relationship); as line) {
+                          <p class="relationship">{{ line }}</p>
+                        }
+                        @for (part of parts.parts; track $index) {
+                          <div class="part">
+                            <p class="title">
+                              {{ title(part) }}
+                              @if (part.strength && part.strength !== 'prohibited') {
+                                <span class="title__strength">· {{ strength(part.strength) }}</span>
+                              }
+                            </p>
+                            @if (part.strength === 'prohibited') {
+                              <p class="prohibited">
+                                <mat-icon svgIcon="hortinis:block" />
+                                {{ strength(part.strength) }}
+                              </p>
+                            }
+                            @if (part.text) {
+                              @let written = shown(part.text);
+                              <p class="written" [attr.lang]="written.language">
+                                {{ written.text }}
+                              </p>
+                            }
+                            <ng-container
+                              [ngTemplateOutlet]="details"
+                              [ngTemplateOutletContext]="{ $implicit: part.details }" />
+                          </div>
+                        }
+                      }
+                      <ng-container
+                        [ngTemplateOutlet]="details"
+                        [ngTemplateOutletContext]="{ $implicit: item.details }" />
+                      <p class="source">
+                        @if (item.source; as source) {
+                          @if (source.url) {
+                            <a [href]="source.url" target="_blank" rel="noopener noreferrer">
+                              {{ source.label }}
+                              <mat-icon svgIcon="hortinis:external" />
+                              <span class="cdk-visually-hidden">
+                                {{ language.text('opensOutside') }}
+                              </span>
+                            </a>
+                          } @else {
+                            <span class="source__name">{{ source.label }}</span>
+                          }
+                        }
+                        @if (item.reviewStatus === 'accepted') {
+                          <span class="source__review">
+                            <mat-icon svgIcon="hortinis:shield" />
+                            {{ language.text('curatorAccepted') }}
+                          </span>
+                        } @else if (item.reviewStatus === 'unreviewed') {
+                          <span class="source__review">{{ language.text('notReviewed') }}</span>
+                        }
+                      </p>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </section>
+        }
+        @if (nothingOn(); as line) {
+          <p class="end">{{ line }}</p>
+        }
+      } @else {
+        <div class="loading">
+          <div class="skeleton" aria-hidden="true">
+            <div></div>
+            <div></div>
+            <div></div>
+            <div></div>
+          </div>
+          <p role="status">{{ language.text('guideLoading') }}</p>
+        </div>
+      }
+    </div>
+  </div>
+
+  @if (!data.wide && options().length > 1 && current(); as section) {
+    <div class="bar">
+      <button
+        type="button"
+        class="jump"
+        aria-haspopup="dialog"
+        [attr.aria-label]="language.text('guideJumpLabel', { section: section.name })"
+        (click)="openSections()">
+        <mat-icon svgIcon="hortinis:list" />
+        <span class="jump__text">
+          {{ section.name }}
+          <span class="jump__position">{{ position() }}</span>
+        </span>
+        <mat-icon svgIcon="hortinis:chevron-up" />
+      </button>
+    </div>
+  }
+</div>

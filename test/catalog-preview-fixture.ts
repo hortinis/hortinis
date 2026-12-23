@@ -35,6 +35,64 @@ export interface FixtureOptions {
   gardenForecast?: boolean;
   /** Adds the sowing and planting windows of the crop project form: see `gardenPlanRecords`. */
   gardenPlan?: boolean;
+  /** With `gardenChecks`, adds the care facts of the growing guide: see `gardenGuideFacts`. */
+  gardenGuide?: boolean;
+}
+
+/**
+ * Care facts for the growing guide: Check crop has a "Do not" and alternatives, its growing type
+ * has a pinching action, Bare crop has an observation without actions.
+ */
+function gardenGuideFacts() {
+  const fact = (id: string, subject: string, value: object) => ({
+    status: 'active',
+    id,
+    evidenceReferenceIds: ['check_evidence_url'],
+    subject: { type: 'plant-concept', id: subject },
+    predicate: 'care_guidance',
+    contextId: 'check_context',
+    reviewId: 'content_review',
+    value: { evaluation: 'observation-dependent', ...value },
+  });
+  return [
+    fact('check_crop_care', 'check_crop', {
+      groups: [
+        {
+          relationship: 'independent',
+          actions: [
+            {
+              action: 'maintenance-prune',
+              strength: 'prohibited',
+              target: { en: 'old stems', fr: 'vieilles tiges' },
+              method: { en: 'Do not cut into old wood.', fr: 'Ne taillez pas le vieux bois.' },
+            },
+          ],
+        },
+        {
+          relationship: 'alternatives',
+          actions: [
+            { action: 'mulch', strength: 'optional', target: { en: 'soil', fr: 'sol' } },
+            { action: 'remove-weeds', strength: 'optional', target: { en: 'weeds', fr: 'herbes' } },
+          ],
+        },
+      ],
+    }),
+    fact('check_growing_type_care', 'check_growing_type', {
+      groups: [
+        {
+          relationship: 'independent',
+          actions: [
+            { action: 'pinch', strength: 'recommended', target: { en: 'tips', fr: 'extrémités' } },
+          ],
+        },
+      ],
+    }),
+    fact('bare_crop_care', 'bare_crop', {
+      observations: [
+        { kind: 'risk', text: { en: 'Pots may become leggy.', fr: 'Les pots peuvent filer.' } },
+      ],
+    }),
+  ];
 }
 
 /**
@@ -716,6 +774,9 @@ export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer
     for (const [kind, records] of Object.entries(gardenCheckRecords(!!options.revisedGuidance))) {
       chunks[kind as keyof typeof chunks].push(...(records as never[]));
     }
+  }
+  if (options.gardenGuide) {
+    chunks['plant-fact'].push(...(gardenGuideFacts() as never[]));
   }
   if (options.gardenForecast) {
     for (const [kind, records] of Object.entries(gardenForecastRecords())) {
