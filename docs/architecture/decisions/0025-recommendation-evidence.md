@@ -50,6 +50,9 @@ after such changes, so that a cleared release can replace it later.
 - **Contents.** Each item carries its fact and subject IDs, the subject's names, each step's
   text as recorded (a language pair or one string), the stage, setting, context and
   qualifications, its source, its review status and the catalog release.
+  Watering and harvest guidance shows only its own qualifications: the notes of its cultivation
+  context (`observation.qualifications`) are curation notes. Frost and germination facts keep
+  their context notes, which hold limits their values cannot.
 - **Source label.** The link text is the host of the URL in the source's name without `www.`
   (for example `biaugerme.com`), linked to that URL. A source with a real name keeps it and
   links its homepage when it has one. Guidance is not filtered by site.

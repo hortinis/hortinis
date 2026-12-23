@@ -196,7 +196,7 @@ describe('catalog evidence rules', () => {
           },
         ],
         context: { growingSystem: 'outdoor', productionSetting: 'commercial-field' },
-        qualifications: ['Seed supplier garden guidance'],
+        qualifications: [],
         source: {
           label: 'biaugerme.com',
           url: 'https://www.biaugerme.com/carotte',
@@ -226,10 +226,7 @@ describe('catalog evidence rules', () => {
         ],
         setting: { en: 'Outdoor soil culture', fr: 'Culture en pleine terre' },
         context: { growingSystem: 'outdoor', productionSetting: 'commercial-field' },
-        qualifications: [
-          { en: 'No local dose', fr: 'Aucune dose locale' },
-          'Seed supplier garden guidance',
-        ],
+        qualifications: [{ en: 'No local dose', fr: 'Aucune dose locale' }],
         source: {
           label: 'biaugerme.com',
           url: 'https://www.biaugerme.com/carotte',
@@ -415,6 +412,25 @@ describe('catalog evidence rules', () => {
     expect(watering.map(({ factId }) => factId)).toEqual(['water_a', 'water_b']);
     expect(sowing.map(({ factId }) => factId)).toEqual(['harvest_a']);
     expect(sowing[0]?.harvestTimes).toEqual([{ start: 'sowing', unit: 'd', minimum: 70 }]);
+  });
+
+  it('shows context notes for frost facts and leaves them out of harvest guidance', () => {
+    const timing = [
+      { role: 'time-to-harvest', start: 'sowing', end: 'harvest', duration: { unit: 'd' } },
+    ];
+    const entries = [
+      fact('frost', 'carrot', 'hardy', { predicate: 'frost_sensitivity' }),
+      fact('harvest', 'carrot', { timing }, { predicate: 'harvest_guidance' }),
+    ];
+    const items = evidenceItems([records('crop', carrot, entries)], '1', [
+      'frost_sensitivity',
+      'harvest_guidance',
+    ]);
+
+    expect(items.map(({ factId, qualifications }) => [factId, qualifications])).toEqual([
+      ['frost', ['Seed supplier garden guidance']],
+      ['harvest', []],
+    ]);
   });
 
   it('keeps a fact whose superseding fact is not shown', () => {

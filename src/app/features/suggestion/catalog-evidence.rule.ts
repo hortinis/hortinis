@@ -227,6 +227,12 @@ export function evidenceItems(
   });
 }
 
+/**
+ * Guidance carries its limits in its own text, so its context's curation notes are left out, as
+ * the growing guide does. Other facts have no such text: their context notes hold their limits.
+ */
+const guidancePredicates: readonly EvidencePredicate[] = ['watering_guidance', 'harvest_guidance'];
+
 function toItem(
   scope: EvidenceScope,
   subject: CatalogRecord,
@@ -248,7 +254,9 @@ function toItem(
     context: toContext(context),
     qualifications: [
       ...texts(value['qualifications']),
-      ...texts(object(context?.['observation'])['qualifications']),
+      ...(guidancePredicates.includes(predicate)
+        ? []
+        : texts(object(context?.['observation'])['qualifications'])),
     ],
     release,
   };
