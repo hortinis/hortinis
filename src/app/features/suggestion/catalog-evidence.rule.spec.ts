@@ -414,23 +414,34 @@ describe('catalog evidence rules', () => {
     expect(sowing[0]?.harvestTimes).toEqual([{ start: 'sowing', unit: 'd', minimum: 70 }]);
   });
 
-  it('shows context notes for frost facts and leaves them out of harvest guidance', () => {
+  it('shows context notes for frost and germination facts only', () => {
     const timing = [
       { role: 'time-to-harvest', start: 'sowing', end: 'harvest', duration: { unit: 'd' } },
     ];
+    const { sourceSetting } = bilingual;
+    const qualifier = { en: 'Usual range', fr: 'Plage habituelle' };
+    const firstHarvest = { anchor: 'after_sowing', minimum: 70, maximum: 90, unit: 'd', qualifier };
     const entries = [
       fact('frost', 'carrot', 'hardy', { predicate: 'frost_sensitivity' }),
-      fact('harvest', 'carrot', { timing }, { predicate: 'harvest_guidance' }),
+      fact('germination', 'carrot', {}, { predicate: 'germination_profile' }),
+      fact('first_harvest', 'carrot', firstHarvest, { predicate: 'days_to_first_harvest' }),
+      fact('harvest', 'carrot', { timing, sourceSetting }, { predicate: 'harvest_guidance' }),
     ];
     const items = evidenceItems([records('crop', carrot, entries)], '1', [
-      'frost_sensitivity',
-      'harvest_guidance',
+      ...frostPredicates,
+      ...sowingPredicates,
     ]);
 
-    expect(items.map(({ factId, qualifications }) => [factId, qualifications])).toEqual([
+    expect(items.map((item) => [item.factId, item.qualifications])).toEqual([
+      ['first_harvest', [qualifier]],
       ['frost', ['Seed supplier garden guidance']],
+      ['germination', ['Seed supplier garden guidance']],
       ['harvest', []],
     ]);
+    expect(items[3]).toMatchObject({
+      setting: sourceSetting,
+      context: { productionSetting: 'commercial-field' },
+    });
   });
 
   it('keeps a fact whose superseding fact is not shown', () => {

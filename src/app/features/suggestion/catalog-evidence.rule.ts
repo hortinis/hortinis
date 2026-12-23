@@ -228,10 +228,14 @@ export function evidenceItems(
 }
 
 /**
- * Guidance carries its limits in its own text, so its context's curation notes are left out, as
- * the growing guide does. Other facts have no such text: their context notes hold their limits.
+ * The facts shown without the notes of their cultivation context, which are curation notes. A
+ * real limit belongs in a field of the fact or the context that is shown.
  */
-const guidancePredicates: readonly EvidencePredicate[] = ['watering_guidance', 'harvest_guidance'];
+const withoutContextNotes: readonly EvidencePredicate[] = [
+  'watering_guidance',
+  'harvest_guidance',
+  'days_to_first_harvest',
+];
 
 function toItem(
   scope: EvidenceScope,
@@ -254,7 +258,7 @@ function toItem(
     context: toContext(context),
     qualifications: [
       ...texts(value['qualifications']),
-      ...(guidancePredicates.includes(predicate)
+      ...(withoutContextNotes.includes(predicate)
         ? []
         : texts(object(context?.['observation'])['qualifications'])),
     ],
@@ -288,6 +292,7 @@ function toItem(
   }
   if (predicate === 'days_to_first_harvest') {
     item.harvestTimes = [toHarvestTime({ ...value, start: value['anchor'], duration: value })];
+    item.qualifications.push(...texts([value['qualifier']]));
   }
   if (predicate === 'frost_sensitivity' && frostValues.includes(String(fact['value']))) {
     item.frostSensitivity = fact['value'] as FrostSensitivity;
