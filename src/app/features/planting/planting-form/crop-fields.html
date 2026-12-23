@@ -1,12 +1,13 @@
 @let f = fields();
 @let crop = f.cropText();
-<mat-form-field class="field" subscriptSizing="dynamic">
+<mat-form-field #cropField class="field" subscriptSizing="dynamic">
   <mat-label>{{ language.text('crop') }}</mat-label>
   <input
     matInput
     #cropInput
     autocomplete="off"
     [formField]="f.cropText"
+    #cropTrigger="matAutocompleteTrigger"
     [matAutocomplete]="cropPanel"
     [matAutocompleteDisabled]="!installed()"
     (input)="cropTyped()" />
@@ -27,26 +28,37 @@
 <mat-autocomplete
   #cropPanel
   hideSingleSelectionIndicator
-  (opened)="cropPanelOpen.set(true)"
+  (opened)="cropPanelOpen.set(true); showPanel()"
   (closed)="cropPanelOpen.set(false)">
   @for (option of cropOptions(); track option.subject.subjectId) {
-    <mat-option [value]="option.text" (onSelectionChange)="selectCrop($event, option.subject)">
+    <mat-option
+      class="choice"
+      [value]="option.text"
+      (onSelectionChange)="selectCrop($event, option.subject)">
       <span class="option">
-        <span class="option__name">
-          <!-- prettier-ignore -->
-          <span [attr.lang]="option.language">{{ option.before }}<b>{{ option.match }}</b>{{ option.after }}</span>
-          @if (option.language !== language.language()) {
-            &ngsp;
-            <span class="tag" [attr.lang]="option.language">
-              <span aria-hidden="true">{{ option.language.toUpperCase() }}</span>
+        <span class="option__line">
+          <span class="option__name">
+            <!-- prettier-ignore -->
+            <span [attr.lang]="option.language">{{ option.before }}<b>{{ option.match }}</b>{{ option.after }}</span>
+            @if (option.language !== language.language()) {
               &ngsp;
-              <span class="cdk-visually-hidden">{{ tagLabel(option.language) }}</span>
-            </span>
+              <span class="tag" [attr.lang]="option.language">
+                <span aria-hidden="true">{{ option.language.toUpperCase() }}</span>
+                &ngsp;
+                <span class="cdk-visually-hidden">{{ tagLabel(option.language) }}</span>
+              </span>
+            }
+          </span>
+          @if (option.subject.varieties.length) {
+            &ngsp;
+            <span class="option__count">{{ varietyCount(option.subject.varieties.length) }}</span>
           }
         </span>
-        @if (option.subject.varieties.length) {
+        @if (option.subject.description; as description) {
           &ngsp;
-          <span class="option__hint">{{ varietyCount(option.subject.varieties.length) }}</span>
+          <span class="option__description" [attr.lang]="language.language()">
+            {{ description[language.language()] }}
+          </span>
         }
       </span>
     </mat-option>
@@ -65,12 +77,13 @@
   }
 </mat-autocomplete>
 
-<mat-form-field class="field" subscriptSizing="dynamic">
+<mat-form-field #varietyField class="field" subscriptSizing="dynamic">
   <mat-label>{{ language.text('variety') }}</mat-label>
   <input
     matInput
     autocomplete="off"
     [formField]="f.varietyText"
+    #varietyTrigger="matAutocompleteTrigger"
     [matAutocomplete]="varietyPanel"
     [matAutocompleteDisabled]="!varieties()?.length"
     (input)="varietyTyped()" />
@@ -84,12 +97,23 @@
 <mat-autocomplete
   #varietyPanel
   hideSingleSelectionIndicator
-  (opened)="varietyPanelOpen.set(true)"
+  (opened)="varietyPanelOpen.set(true); showPanel()"
   (closed)="varietyPanelOpen.set(false)">
   @for (option of varietyOptions(); track option.subject.subjectId) {
-    <mat-option [value]="option.text" (onSelectionChange)="selectVariety($event, option.subject)">
-      <!-- prettier-ignore -->
-      <span class="option__name">{{ option.before }}<b>{{ option.match }}</b>{{ option.after }}</span>
+    <mat-option
+      class="choice"
+      [value]="option.text"
+      (onSelectionChange)="selectVariety($event, option.subject)">
+      <span class="option">
+        <!-- prettier-ignore -->
+        <span class="option__name">{{ option.before }}<b>{{ option.match }}</b>{{ option.after }}</span>
+        @if (option.subject.description; as description) {
+          &ngsp;
+          <span class="option__description" [attr.lang]="language.language()">
+            {{ description[language.language()] }}
+          </span>
+        }
+      </span>
     </mat-option>
   }
   @if (varietyQuery()) {
