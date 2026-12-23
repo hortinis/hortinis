@@ -1,12 +1,19 @@
+import { ScrollDispatcher } from '@angular/cdk/scrolling';
 import {
+  afterNextRender,
+  afterRenderEffect,
   Component,
   computed,
   type ElementRef,
   inject,
+  Injector,
   input,
+  output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { type FieldTree, FormField } from '@angular/forms/signals';
 import { MatAutocomplete, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatOption, type MatOptionSelectionChange } from '@angular/material/core';
@@ -16,12 +23,21 @@ import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { AppLanguage, type Language } from '../../../localization/app-language';
 import { type MessageKey } from '../../../localization/messages.en';
+import { Device } from '../../../utils/device';
+import { GuideLink } from '../../guide/guide-link';
 import { type CatalogNames, type PlantName } from '../../planting';
+import { type EvidencePlanting } from '../../suggestion/catalog-evidence';
 import { type CatalogSubject, type CropCatalogState } from '../crop-catalog';
 import { displayName, searchNames } from '../crop-search.rule';
+import { plantingText } from './planting-model';
 
 /** At most this many catalog crops or varieties are offered at once. */
 const optionLimit = 30;
+
+/** Material's own suggestion panel height; with less room below, the panel may open above. */
+const stockPanelHeight = 256;
+/** Space kept between the suggestion panel and the edge of the viewport. */
+const panelMargin = 8;
 
 /** A crop and variety as a form edits them. A typed name without a catalog choice is own. */
 export interface CropNames {
@@ -48,8 +64,10 @@ interface NameOption<T> {
  * Planting and crop project forms share them; the parent owns the form.
  */
 @Component({
+  host: { '(window:resize)': 'showPanel()' },
   imports: [
     FormField,
+    GuideLink,
     MatAutocomplete,
     MatAutocompleteTrigger,
     MatDivider,
@@ -68,14 +86,24 @@ interface NameOption<T> {
 })
 export class CropFields {
   protected readonly language = inject(AppLanguage);
+  private readonly device = inject(Device);
+  private readonly injector = inject(Injector);
 
   readonly fields = input.required<FieldTree<CropNames>>();
   /** The installed crops; `undefined` while they load or after a failed read. */
   readonly catalog = input<CropCatalogState>();
   /** The message of a blank crop. */
   readonly blankMessage = input<MessageKey>('cropBlank');
+  /** Offers the growing guide of the chosen catalog crop; Log work does not. */
+  readonly guideLink = input(false);
+  /** The crop and variety whose growing guide to open. */
+  readonly openGuide = output<EvidencePlanting>();
 
   private readonly cropInput = viewChild.required<ElementRef<HTMLInputElement>>('cropInput');
+  private readonly cropTrigger = viewChild.required<MatAutocompleteTrigger>('cropTrigger');
+  private readonly cropField = viewChild.required<MatFormField>('cropField');
+  private readonly varietyTrigger = viewChild.required<MatAutocompleteTrigger>('varietyTrigger');
+  private readonly varietyField = viewChild.required<MatFormField>('varietyField');
 
   protected readonly installed = computed(() => {
     const catalog = this.catalog();
@@ -105,6 +133,15 @@ export class CropFields {
   protected readonly cropQuery = computed(() => this.fields().cropText().value().trim());
   protected readonly varietyQuery = computed(() => this.fields().varietyText().value().trim());
 
+  /** What the guide row opens: catalog choices only, and nothing without a catalog. */
+  protected readonly guidePlanting = computed<EvidencePlanting | undefined>(() => {
+    const crop = this.fields().crop().value();
+    const variety = this.fields().variety().value();
+    return this.guideLink() && crop && this.catalog()?.status !== 'none'
+      ? { crop, ...(variety ? { variety } : {}) }
+      : undefined;
+  });
+
   /** Whether a suggestion panel is open; the own-name mark waits until it closes. */
   protected readonly cropPanelOpen = signal(false);
   protected readonly varietyPanelOpen = signal(false);
@@ -124,6 +161,19 @@ export class CropFields {
       !!this.varietyQuery(),
   );
 
+  constructor() {
+    // Scrolling the form moves the panel with its field.
+    inject(ScrollDispatcher)
+      .scrolled(0)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.fitPanel());
+    // Descriptions can arrive while the panel is open and make it taller.
+    afterRenderEffect(() => {
+      this.catalog();
+      untracked(() => this.fitPanel());
+    });
+  }
+
   /** Focuses the crop when it has an error; `false` when it has none. */
   focusIfInvalid(): boolean {
     if (this.fields().cropText().invalid()) {
@@ -131,6 +181,55 @@ export class CropFields {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Fits the open suggestion panel once it is rendered. On a phone its field first scrolls to
+   * the top of the form, also when the on-screen keyboard resizes the window.
+   */
+  protected showPanel(): void {
+    afterNextRender(
+      () => {
+        const origin = this.openPanel()?.origin;
+        const form = origin?.closest('mat-dialog-content');
+        if (origin && form && !this.device.wide()) {
+          form.scrollTop += origin.getBoundingClientRect().top - form.getBoundingClientRect().top;
+        }
+        this.fitPanel();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /**
+   * Lets the open suggestion panel use the height below its field, down to the on-screen
+   * keyboard, or the height above when there is little below and more above.
+   */
+  private fitPanel(): void {
+    const open = this.openPanel();
+    if (!open) {
+      return;
+    }
+    const { top, bottom } = open.origin.getBoundingClientRect();
+    const below = window.innerHeight - bottom - panelMargin;
+    const height = below < stockPanelHeight ? Math.max(below, top - panelMargin) : below;
+    open.panel.style.maxHeight = `${height}px`;
+    open.trigger.updatePosition();
+  }
+
+  /** The open suggestion panel, its trigger and the field box it hangs from. */
+  private openPanel() {
+    const [trigger, field] = this.varietyPanelOpen()
+      ? [this.varietyTrigger(), this.varietyField()]
+      : [this.cropTrigger(), this.cropField()];
+    const panel = trigger.autocomplete.panel as ElementRef<HTMLElement> | undefined;
+    return trigger.panelOpen && panel
+      ? {
+          trigger,
+          panel: panel.nativeElement,
+          origin: field.getConnectedOverlayOrigin().nativeElement as HTMLElement,
+        }
+      : undefined;
   }
 
   protected selectCrop(event: MatOptionSelectionChange, subject: CatalogSubject | null): void {
@@ -182,6 +281,10 @@ export class CropFields {
 
   protected varietyTyped(): void {
     this.fields().variety().value.set(null);
+  }
+
+  protected guideName(planting: EvidencePlanting): string {
+    return plantingText(planting, this.language.language());
   }
 
   protected tagLabel(language: Language): string {

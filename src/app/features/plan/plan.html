@@ -477,7 +477,8 @@
                   [size]="gardenSize"
                   [windows]="selectedWindows.hasValue() ? selectedWindows.value() : undefined"
                   [windowsFailed]="!!selectedWindows.error()"
-                  (openSpace)="openProjectSpace(view)" />
+                  (openSpace)="openProjectSpace(view)"
+                  (openGuide)="guides.open(view.project)" />
               } @else if (selected(); as space) {
                 <button matButton type="button" class="panel__back" (click)="showProjects()">
                   <mat-icon svgIcon="hortinis:back" />

@@ -216,6 +216,15 @@
 
 <mat-menu #plantingMenu="matMenu" xPosition="before">
   <ng-template matMenuContent let-planting="planting">
+    <button mat-menu-item type="button" class="two-line" (click)="openGuide.emit(planting)">
+      <mat-icon svgIcon="hortinis:guide" />
+      <span class="item">
+        <span>{{ language.text('growingGuide') }}</span>
+        &ngsp;
+        <span class="item__note">{{ language.text('guideMenuNote') }}</span>
+      </span>
+    </button>
+    <mat-divider />
     <button mat-menu-item type="button" class="two-line" (click)="clearPlanting.emit(planting)">
       <mat-icon svgIcon="hortinis:flag" />
       <span class="item">

@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatCheckbox, type MatCheckboxChange } from '@angular/material/checkbox';
+import { MatDivider } from '@angular/material/divider';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { AppLanguage } from '../../localization/app-language';
@@ -42,6 +43,7 @@ export interface TaskToggle {
   imports: [
     MatButton,
     MatCheckbox,
+    MatDivider,
     MatIcon,
     MatIconButton,
     MatMenu,
@@ -77,6 +79,7 @@ export class SpaceWork {
   /** Log work for a planting, or for the whole space with `null`. */
   readonly logWork = output<HortinisUuid | null>();
   readonly addPlanting = output();
+  readonly openGuide = output<Planting>();
   readonly changePlanting = output<Planting>();
   readonly removePlanting = output<Planting>();
   readonly clearPlanting = output<Planting>();
@@ -213,6 +216,13 @@ export class SpaceWork {
    */
   focusPlanting(id: HortinisUuid): void {
     this.focusPlantingId.set(id);
+  }
+
+  /** Moves focus to a planting's menu button. The menu item that had it is gone. */
+  focusMenu(id: HortinisUuid): void {
+    this.host.nativeElement
+      .querySelector<HTMLElement>(`[data-planting="${id}"] [aria-haspopup="menu"]`)
+      ?.focus();
   }
 
   /**

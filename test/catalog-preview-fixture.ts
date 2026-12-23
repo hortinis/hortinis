@@ -35,6 +35,136 @@ export interface FixtureOptions {
   gardenForecast?: boolean;
   /** Adds the sowing and planting windows of the crop project form: see `gardenPlanRecords`. */
   gardenPlan?: boolean;
+  /** With `gardenChecks`, adds the facts of the growing guide: see `gardenGuideFacts`. */
+  gardenGuide?: boolean;
+}
+
+/**
+ * Facts for the growing guide. Care: Check crop has a "Do not" and alternatives, its growing type
+ * has a pinching action, Bare crop has an observation without actions. Feeding and Site: Check
+ * crop, with unresolved rates and a place to avoid. Traits: the growing type and the cultivar,
+ * with a French-only rating. Descriptions: Check crop and the cultivar, not the growing type.
+ */
+function gardenGuideFacts() {
+  const plantFact = (
+    id: string,
+    subject: { type: string; id: string },
+    predicate: string,
+    value: object,
+  ) => ({
+    status: 'active',
+    id,
+    evidenceReferenceIds: ['check_evidence_url'],
+    subject,
+    predicate,
+    contextId: 'check_context',
+    reviewId: 'content_review',
+    value,
+  });
+  const concept = (id: string) => ({ type: 'plant-concept', id });
+  const cultivar = { type: 'cultivar', id: 'check_cultivar' };
+  const fact = (id: string, subject: string, value: object) =>
+    plantFact(id, concept(subject), 'care_guidance', {
+      evaluation: 'observation-dependent',
+      ...value,
+    });
+  return [
+    plantFact('check_crop_description', concept('check_crop'), 'display_description', {
+      description: {
+        en: 'A leafy check crop, picked young.',
+        fr: 'Une culture témoin à feuilles, cueillie jeune.',
+      },
+    }),
+    plantFact('check_cultivar_description', cultivar, 'cultivar_description', {
+      description: { en: 'A compact, early variety.', fr: 'Une variété compacte et précoce.' },
+    }),
+    plantFact('check_crop_feeding', concept('check_crop'), 'nutrition_guidance', {
+      evaluation: 'source-guidance-only',
+      relationship: 'independent',
+      actions: [
+        {
+          action: 'apply-planting-fertilizer-benchmark',
+          prerequisites: ['soil-texture', 'product-label'],
+          purpose: 'increase-yield',
+          formulationExamples: [
+            { soilTexture: 'heavier', sourceGrade: '16-20-0' },
+            { soilTexture: 'lighter', sourceGrade: '10-30-10' },
+          ],
+          amount: {
+            basis: 'product-mass',
+            approximate: true,
+            original: [
+              { value: 7, unit: 'g' },
+              { value: 0.25, unit: 'oz' },
+            ],
+            per: 'seed-piece',
+            period: 'per-application',
+          },
+          timing: { kind: 'season', cue: { en: 'At planting', fr: 'À la plantation' } },
+          placement: {
+            locations: ['planting-row'],
+            soilBetweenProductAndSeedPiece: [{ value: 2.5, unit: 'cm' }],
+          },
+          unresolvedSourceRates: [{ printed: '200dg/ha', issue: 'ambiguous-area-unit' }],
+        },
+      ],
+    }),
+    plantFact('check_crop_site', concept('check_crop'), 'site_guidance', {
+      options: [
+        { role: 'preferred', light: 'full_sun', texture: 'loam', drainage: 'well_drained' },
+        { role: 'avoid', qualification: { en: 'Windy places.', fr: 'Les endroits venteux.' } },
+      ],
+    }),
+    plantFact('check_growing_type_traits', concept('check_growing_type'), 'variety_traits', {
+      traits: [{ trait: 'habit', text: { en: 'Bushy', fr: 'Buissonnant' } }],
+    }),
+    plantFact('check_cultivar_traits', cultivar, 'variety_traits', {
+      traits: [
+        { trait: 'shape', part: 'leaf', text: { en: 'Oval', fr: 'Ovale' } },
+        {
+          trait: 'vigour',
+          rating: { label: 'Moyenne', scheme: 'SEMAE/FN3PT reference', score: 5 },
+        },
+      ],
+    }),
+    fact('check_crop_care', 'check_crop', {
+      groups: [
+        {
+          relationship: 'independent',
+          actions: [
+            {
+              action: 'maintenance-prune',
+              strength: 'prohibited',
+              target: { en: 'old stems', fr: 'vieilles tiges' },
+              method: { en: 'Do not cut into old wood.', fr: 'Ne taillez pas le vieux bois.' },
+            },
+          ],
+        },
+        {
+          relationship: 'alternatives',
+          actions: [
+            { action: 'mulch', strength: 'optional', target: { en: 'soil', fr: 'sol' } },
+            { action: 'remove-weeds', strength: 'optional', target: { en: 'weeds', fr: 'herbes' } },
+          ],
+        },
+      ],
+    }),
+    fact('check_growing_type_care', 'check_growing_type', {
+      groups: [
+        {
+          relationship: 'independent',
+          actions: [
+            { action: 'pinch', strength: 'recommended', target: { en: 'tips', fr: 'extrémités' } },
+          ],
+        },
+      ],
+    }),
+    fact('bare_crop_care', 'bare_crop', {
+      observations: [
+        { kind: 'risk', text: { en: 'Pots may become leggy.', fr: 'Les pots peuvent filer.' } },
+      ],
+    }),
+  ];
 }
 
 /**
@@ -716,6 +846,9 @@ export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer
     for (const [kind, records] of Object.entries(gardenCheckRecords(!!options.revisedGuidance))) {
       chunks[kind as keyof typeof chunks].push(...(records as never[]));
     }
+  }
+  if (options.gardenGuide) {
+    chunks['plant-fact'].push(...(gardenGuideFacts() as never[]));
   }
   if (options.gardenForecast) {
     for (const [kind, records] of Object.entries(gardenForecastRecords())) {

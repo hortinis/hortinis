@@ -2,8 +2,10 @@ import 'fake-indexeddb/auto';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { previewFixture } from '../../../../test/catalog-preview-fixture';
+import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
+import { type Guide } from '../guide';
 import { type PlantName } from '../planting';
 import { CatalogEvidenceService, type EvidencePlanting } from './catalog-evidence';
 
@@ -366,6 +368,188 @@ describe('CatalogEvidenceService', () => {
   it('reports no catalog windows before a catalog is installed', async () => {
     await expect(service.readWindows({ crop: catalog('plan_crop') })).resolves.toEqual({
       status: 'no-catalog',
+    });
+  });
+
+  describe('growing guide', () => {
+    const outline = (guide: Guide) =>
+      guide.status === 'guide'
+        ? guide.sections.map(({ id, scopes }) => [
+            id,
+            scopes.map(({ scope, items }) => [scope, items.map(({ factId }) => factId)]),
+          ])
+        : guide.status;
+
+    it('says that no catalog is installed', async () => {
+      await expect(service.readGuide({ crop: catalog('check_crop') })).resolves.toEqual({
+        status: 'no-catalog',
+      });
+    });
+
+    describe('with the guide fixture', () => {
+      beforeEach(() => install(previewFixture({ gardenChecks: true, gardenGuide: true })));
+
+      it('keeps the variety, the crop and the broader crop apart', async () => {
+        const guide = await service.readGuide({
+          crop: catalog('check_growing_type'),
+          variety: catalog('check_cultivar'),
+        });
+
+        expect(outline(guide)).toEqual([
+          [
+            'care',
+            [
+              ['crop', ['check_growing_type_care']],
+              ['broader-crop', ['check_crop_care']],
+            ],
+          ],
+          [
+            'watering',
+            [
+              ['variety', ['check_cultivar_watering']],
+              ['broader-crop', ['check_crop_watering']],
+            ],
+          ],
+          ['feeding', [['broader-crop', ['check_crop_feeding']]]],
+          [
+            'harvest',
+            [
+              ['variety', ['check_cultivar_harvest']],
+              ['broader-crop', ['check_crop_harvest']],
+            ],
+          ],
+          ['site', [['broader-crop', ['check_crop_site']]]],
+          [
+            'traits',
+            [
+              ['variety', ['check_cultivar_traits']],
+              ['crop', ['check_growing_type_traits']],
+            ],
+          ],
+        ]);
+        expect(guide).toMatchObject({
+          release: '1.0.0',
+          empty: [],
+          description: {
+            scope: 'variety',
+            text: { en: 'A compact, early variety.' },
+            source: { label: 'seeds.example' },
+            reviewStatus: 'accepted',
+          },
+        });
+        expect(guide).not.toHaveProperty('note');
+      });
+
+      it('gives a growing type no description of its broader crop', async () => {
+        const guide = await service.readGuide({ crop: catalog('check_growing_type') });
+
+        expect(guide.status).toBe('guide');
+        expect(guide).not.toHaveProperty('description');
+      });
+
+      it('names the source and review status in every section', async () => {
+        const guide = await service.readGuide({ crop: catalog('check_crop') });
+
+        const sections = guide.status === 'guide' ? guide.sections : [];
+        expect(sections).toHaveLength(5);
+        for (const section of sections) {
+          expect(section.scopes[0]?.items[0]).toMatchObject({
+            source: { label: 'seeds.example' },
+            reviewStatus: 'accepted',
+          });
+        }
+      });
+
+      it.each<[string, EvidencePlanting, object]>([
+        [
+          'the crop with a note for a variety the gardener named',
+          { crop: catalog('check_crop'), variety: { source: 'own', name: 'Gold' } },
+          { status: 'guide', note: 'own-variety', description: { scope: 'crop' } },
+        ],
+        [
+          'the crop with a note for a variety gone from the catalog',
+          { crop: catalog('check_crop'), variety: catalog('gone') },
+          { status: 'guide', note: 'missing-variety' },
+        ],
+        [
+          'only the sections with guidance',
+          { crop: catalog('bare_crop') },
+          {
+            status: 'guide',
+            sections: [{ id: 'care' }],
+            empty: ['watering', 'feeding', 'harvest', 'site'],
+          },
+        ],
+        [
+          'a crop without guidance',
+          { crop: catalog('transplant_crop') },
+          { status: 'no-guidance', release: '1.0.0' },
+        ],
+        [
+          'a crop missing from the catalog',
+          { crop: catalog('gone') },
+          { status: 'not-in-catalog', release: '1.0.0' },
+        ],
+        [
+          'the variety with a note for a crop gone from the catalog',
+          { crop: catalog('gone'), variety: catalog('check_cultivar') },
+          { status: 'guide', note: 'missing-crop' },
+        ],
+        [
+          'a crop the gardener named',
+          { crop: { source: 'own', name: 'Lemon thyme' } },
+          { status: 'own-crop', release: '1.0.0' },
+        ],
+      ])('shows %s', async (_, planting, expected) => {
+        await expect(service.readGuide(planting)).resolves.toMatchObject(expected);
+      });
+
+      it('keeps an open guide when a write keeps the same active snapshot', async () => {
+        const guide = TestBed.runInInjectionContext(() =>
+          service.guide(() => ({ crop: catalog('check_crop') })),
+        );
+        await settled(() => guide.value()?.status === 'guide');
+        const shown = guide.value();
+        const read = vi.spyOn(TestBed.inject(CatalogPersistence), 'withSubject');
+        const active = vi.spyOn(TestBed.inject(CatalogPersistence), 'activeSnapshot');
+
+        // Starts staging another release, which writes the catalog state only.
+        await TestBed.inject(CatalogPersistence).begin();
+        await settled(() => active.mock.calls.length > 0);
+        await TestBed.inject(ApplicationRef).whenStable();
+
+        expect(read).not.toHaveBeenCalled();
+        expect(guide.value()).toBe(shown);
+      });
+
+      it('reports a failed snapshot read and reads it again', async () => {
+        const active = vi
+          .spyOn(TestBed.inject(CatalogPersistence), 'activeSnapshot')
+          .mockRejectedValueOnce(new Error('read failed'));
+        const guide = TestBed.runInInjectionContext(() =>
+          service.guide(() => ({ crop: catalog('check_crop') })),
+        );
+        await settled(() => guide.status() === 'error');
+        expect(guide.error()?.message).toBe('read failed');
+
+        active.mockRestore();
+        guide.reload();
+        await settled(() => guide.value()?.status === 'guide');
+        expect(guide.error()).toBeUndefined();
+      });
+
+      it('follows the active snapshot when it is replaced and rolled back', async () => {
+        const guide = TestBed.runInInjectionContext(() =>
+          service.guide(() => ({ crop: catalog('check_crop') })),
+        );
+        await settled(() => guide.value()?.status === 'guide');
+
+        await install(previewFixture({ version: '2.0.0' }));
+        await settled(() => guide.value()?.status === 'not-in-catalog');
+
+        await TestBed.inject(CatalogPreviewService).rollback();
+        await settled(() => guide.value()?.status === 'guide');
+      });
     });
   });
 });

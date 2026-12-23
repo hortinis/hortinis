@@ -38,7 +38,8 @@
         [size]="size()"
         [windows]="windows.hasValue() ? windows.value() : undefined"
         [windowsFailed]="!!windows.error()"
-        (openSpace)="openSpace()" />
+        (openSpace)="openSpace()"
+        (openGuide)="guides.open(current.project)" />
     } @else if (current === null) {
       <p class="sheet__alert" role="alert">
         <mat-icon svgIcon="hortinis:error" />

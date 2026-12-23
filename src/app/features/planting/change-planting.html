@@ -18,7 +18,9 @@
       [fields]="plantingForm"
       [catalog]="catalogState()"
       [spaces]="spaces()"
-      [lastDay]="cleared" />
+      [lastDay]="cleared"
+      [guideLink]="true"
+      (openGuide)="guides.open($event)" />
   </mat-dialog-content>
   <mat-dialog-actions class="sheet__foot">
     @if (gone(); as gone) {

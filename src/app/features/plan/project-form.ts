@@ -31,6 +31,7 @@ import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 import { type CropProject, type CropProjectInput, type ProjectPoint } from '../crop-project';
 import { CurrentGarden } from '../garden/current-garden';
+import { GuideDialogs } from '../guide/guide-dialogs';
 import { plantNameText } from '../planting/crop-search.rule';
 import { CropCatalog } from '../planting/crop-catalog';
 import { CropFields, type CropNames } from '../planting/planting-form/crop-fields';
@@ -103,6 +104,7 @@ interface ProjectModel {
 export class ProjectForm {
   protected readonly language = inject(AppLanguage);
   protected readonly device = inject(Device);
+  protected readonly guides = inject(GuideDialogs);
   protected readonly data = inject<ProjectFormData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject<MatDialogRef<ProjectForm, CropProject>>(MatDialogRef);
   private readonly dialog = inject(MatDialog);

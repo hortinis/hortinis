@@ -42,6 +42,7 @@ import { ForecastDialogs } from '../forecast/forecast-dialogs';
 import { ForecastLine } from '../forecast/forecast-line';
 import { ForecastService } from '../forecast/forecast-service';
 import { GardenSwitcher } from '../garden/garden-switcher/garden-switcher';
+import { GuideDialogs } from '../guide/guide-dialogs';
 import { type ProjectView } from '../crop-project';
 import { CropProjectService } from '../plan/crop-project-service';
 import { ProjectDialogs } from '../plan/project-dialogs';
@@ -109,6 +110,7 @@ export class Walk {
   private readonly today = inject(Today).date;
   private readonly logWorkHandler = inject(LogWorkHandler);
   private readonly plantingDialogs = inject(PlantingDialogs);
+  private readonly guideDialogs = inject(GuideDialogs);
   private readonly suggestionDialogs = inject(SuggestionDialogs);
   private readonly forecastDialogs = inject(ForecastDialogs);
   private readonly projectDialogs = inject(ProjectDialogs);
@@ -431,6 +433,12 @@ export class Walk {
     if (space) {
       await this.plantingDialogs.add(space);
     }
+  }
+
+  /** The growing guide of a planting; closing it returns focus to the planting's menu button. */
+  protected async openGuide({ id, crop, variety }: Planting): Promise<void> {
+    await this.guideDialogs.open({ crop, variety });
+    this.spaceWork()?.focusMenu(id);
   }
 
   protected async changePlanting(planting: Planting): Promise<void> {

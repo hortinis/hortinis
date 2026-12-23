@@ -100,13 +100,13 @@ const frostValues: readonly string[] = ['sensitive', 'tolerant', 'hardy', 'unkno
 export function isShownFact(
   kind: string,
   record: CatalogRecord,
-  predicates: readonly EvidencePredicate[],
+  predicates: readonly string[],
   review?: CatalogRecord,
 ) {
   const status = review?.['status'];
   return (
     kind === 'plant-fact' &&
-    predicates.includes(record['predicate'] as EvidencePredicate) &&
+    predicates.includes(String(record['predicate'])) &&
     record['status'] === 'active' &&
     status !== 'rejected' &&
     status !== 'superseded'
@@ -260,18 +260,7 @@ function toItem(
   if (setting !== undefined) {
     item.setting = setting;
   }
-  const reference = strings(fact['evidenceReferenceIds'])
-    .map((id) => related.get(id))
-    .find((record) => record !== undefined);
-  const source = related.get(sourceIdOf(reference) ?? '');
-  if (source) {
-    const locator = reference?.['locator'];
-    item.source = sourceLabel(source, typeof locator === 'string' ? locator : undefined);
-  }
-  const review = related.get(String(fact['reviewId']))?.['status'];
-  if (typeof review === 'string') {
-    item.reviewStatus = review as ReviewStatus;
-  }
+  Object.assign(item, factSource(fact, related));
   if (predicate === 'germination_profile') {
     item.germination = toGermination(value);
   }
@@ -296,6 +285,25 @@ function toItem(
     item.frostSensitivity = fact['value'] as FrostSensitivity;
   }
   return item;
+}
+
+/** A fact's source and review status, each only when the snapshot has it. */
+export function factSource(
+  fact: CatalogRecord,
+  related: SubjectRecords['related'],
+): { source?: EvidenceSource; reviewStatus?: ReviewStatus } {
+  const reference = strings(fact['evidenceReferenceIds'])
+    .map((id) => related.get(id))
+    .find((record) => record !== undefined);
+  const source = related.get(sourceIdOf(reference) ?? '');
+  const locator = reference?.['locator'];
+  const review = related.get(String(fact['reviewId']))?.['status'];
+  return {
+    ...(source
+      ? { source: sourceLabel(source, typeof locator === 'string' ? locator : undefined) }
+      : {}),
+    ...(typeof review === 'string' ? { reviewStatus: review as ReviewStatus } : {}),
+  };
 }
 
 function toGermination(value: Readonly<Record<string, unknown>>): GerminationTime {
@@ -343,7 +351,8 @@ function numbers<K extends string>(
   return result;
 }
 
-function toStep(step: Readonly<Record<string, unknown>>): GuidanceStep {
+/** A watering step as recorded. */
+export function toStep(step: Readonly<Record<string, unknown>>): GuidanceStep {
   const result: GuidanceStep = {
     role: step['role'] as GuidanceStep['role'],
     guidance: text(step['guidance']) ?? '',
@@ -373,7 +382,8 @@ function toStep(step: Readonly<Record<string, unknown>>): GuidanceStep {
   return result;
 }
 
-function toContext(context: CatalogRecord | undefined): EvidenceContext {
+/** The known codes of a cultivation context. */
+export function toContext(context: CatalogRecord | undefined): EvidenceContext {
   const result: EvidenceContext = {};
   const known = (field: string) => {
     const value = context?.[field];
@@ -411,7 +421,7 @@ export function texts(value: unknown): CatalogText[] {
     .filter((item) => item !== undefined);
 }
 
-function array(value: unknown): unknown[] {
+export function array(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 

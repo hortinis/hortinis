@@ -6,6 +6,7 @@ import { type LocalDate } from '../../utils/local-date.rule';
 import { Today } from '../../utils/today';
 import { type ProjectView } from '../crop-project';
 import { type GardenSize } from '../garden';
+import { GuideLink } from '../guide/guide-link';
 import { plantingText } from '../planting/planting-form/planting-model';
 import { type CatalogWindows as Windows } from '../suggestion';
 import { CatalogWindows } from './catalog-windows';
@@ -23,11 +24,11 @@ import {
 
 /**
  * A crop project: its status, planned window with the earlier ones, where it goes with a map
- * of its space, and the catalog windows, collapsed. The phone shows it full screen, the
+ * of its space, the way into its growing guide, and the catalog windows, collapsed. The phone shows it full screen, the
  * desktop in the Plan page's side panel; the parent owns the actions.
  */
 @Component({
-  imports: [CatalogWindows, GardenPlan, MatButton, MatIcon],
+  imports: [CatalogWindows, GardenPlan, GuideLink, MatButton, MatIcon],
   selector: 'hortinis-project-detail',
   styleUrl: './project-detail.scss',
   templateUrl: './project-detail.html',
@@ -46,9 +47,15 @@ export class ProjectDetail {
   readonly headingId = input('project-name');
   /** "Open North bed to clear them". */
   readonly openSpace = output();
+  /** Opens the growing guide of the project's crop and variety. */
+  readonly openGuide = output();
 
   protected readonly project = computed(() => this.view().project);
   protected readonly name = computed(() => projectName(this.project(), this.language));
+  /** Only a catalog crop has a guide, and only with a catalog. */
+  protected readonly hasGuide = computed(
+    () => this.project().crop.source === 'catalog' && this.windows()?.status !== 'no-catalog',
+  );
   protected readonly sow = computed(() => this.project().start === 'sown');
   protected readonly space = computed(() =>
     this.spaces().find(({ id }) => id === this.project().spaceId),

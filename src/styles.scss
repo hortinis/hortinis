@@ -220,6 +220,15 @@ html {
   );
 }
 
+// A sheet on the right edge of a larger screen, full height: the growing guide.
+.hortinis-side-sheet {
+  @include mat.dialog-overrides(
+    (
+      container-shape: 20px 0 0 20px,
+    )
+  );
+}
+
 // A short phone sheet at the bottom of the screen: the forecast form.
 .hortinis-bottom-dialog {
   @include mat.dialog-overrides(
