@@ -110,15 +110,17 @@ export class GrowingGuide {
     });
   });
 
-  protected readonly varietyNote = computed(() => {
-    const note = this.guide()?.varietyNote;
+  protected readonly note = computed(() => {
+    const note = this.guide()?.note;
     const keys = {
-      own: 'guideOwnVariety',
-      missing: 'guideVarietyGone',
-      nothing: 'guideVarietyNothing',
+      'own-variety': 'guideOwnVariety',
+      'missing-variety': 'guideVarietyGone',
+      'nothing-on-variety': 'guideVarietyNothing',
+      'missing-crop': 'guideCropGoneVariety',
     } as const;
     return note && this.data.variety
       ? this.language.text(keys[note], {
+          crop: plantNameText(this.data.crop, this.language.language()).text,
           variety: plantNameText(this.data.variety, this.language.language()).text,
         })
       : '';

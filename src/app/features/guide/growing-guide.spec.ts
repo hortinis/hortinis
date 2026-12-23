@@ -77,7 +77,7 @@ const full: Guide = {
   release: '2026.12',
   sections: [care, harvest],
   empty: ['watering'],
-  varietyNote: 'own',
+  note: 'own-variety',
 };
 
 /** Stands in for the browser's CloseWatcher; Back asks the newest one to close. */
@@ -278,6 +278,16 @@ describe('GrowingGuide', () => {
 
     expect(all('.message p')[0]).toContain('You chose it from catalog 2026.1.');
     expect(all('.release')).toEqual(['Catalog 2026.12']);
+  });
+
+  it('says when only the variety is in the catalog', async () => {
+    value.set({ ...full, note: 'missing-crop' });
+    await open({ crop, variety });
+
+    expect(all('.note')).toEqual([
+      'Onion isn’t in the current catalog. This guide is about Gold only.',
+    ]);
+    expect(all('.section')).toHaveLength(2);
   });
 
   it('says it is opening the guide, and offers Try again after a failed read', async () => {

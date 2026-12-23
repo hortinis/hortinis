@@ -124,6 +124,18 @@ export function withFacts<I, T>(
 }
 
 /**
+ * The active snapshot, `undefined` until it is read. Equal by ID: a write to the catalog state
+ * that keeps the same snapshot emits a new object but changes nothing.
+ */
+function activeSnapshot(
+  snapshot: ResourceRef<CatalogSnapshotRef | null | undefined>,
+): Signal<CatalogSnapshotRef | null | undefined> {
+  return computed(() => (snapshot.hasValue() ? snapshot.value() : undefined), {
+    equal: (a, b) => a === b || (!!a && !!b && a.id === b.id),
+  });
+}
+
+/**
  * Watering evidence and sowing and planting windows from the active catalog snapshot for a
  * planting or a crop project (ADR-0025). The catalog only supplies what is shown; Hortinis
  * evaluates nothing in it.
@@ -237,15 +249,24 @@ export class CatalogEvidenceService {
   guide(planting: () => EvidencePlanting): FactsRead<Guide> {
     const current = computed(planting, { equal: sameEvidencePlanting });
     const snapshot = liveResource({ query: () => this.snapshot() });
+    const active = activeSnapshot(snapshot);
     const guide = resource({
-      params: ({ chain }) => ({ active: chain(snapshot), planting: current() }),
+      params: () => {
+        const shown = active();
+        return shown === undefined ? undefined : { active: shown, planting: current() };
+      },
       loader: async ({ params: { active, planting } }) =>
         (await this.guideIn(active, planting)) ?? this.readGuide(planting),
     });
     return {
       value: computed(() => (guide.hasValue() ? guide.value() : undefined)),
-      status: guide.status,
-      error: guide.error,
+      status: computed(() => {
+        if (snapshot.error()) {
+          return 'error';
+        }
+        return guide.status() === 'idle' ? 'loading' : guide.status();
+      }),
+      error: computed(() => snapshot.error() ?? guide.error()),
       hasValue: () => guide.hasValue(),
       reload: () => {
         if (snapshot.error()) {
@@ -345,11 +366,7 @@ export class CatalogEvidenceService {
    */
   liveFacts(load: FactsLoader): LiveFacts {
     const snapshot = liveResource({ query: () => this.snapshot() });
-    // Equal by ID: a write to the catalog state that keeps the same snapshot emits a new
-    // object but changes nothing.
-    const active = computed(() => (snapshot.hasValue() ? snapshot.value() : undefined), {
-      equal: (a, b) => a === b || (!!a && !!b && a.id === b.id),
-    });
+    const active = activeSnapshot(snapshot);
     const facts = resource({
       params: () => {
         const current = active();

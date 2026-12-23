@@ -26,7 +26,7 @@
             @if (shownValue.french) {
               &ngsp;
               <span class="french">
-                FR
+                {{ language.text('guideFrenchTag') }}
                 <span class="cdk-visually-hidden">{{ language.text('guideFrench') }}</span>
               </span>
             }
@@ -88,7 +88,7 @@
           <p>{{ message.text }}</p>
         </div>
       } @else if (guide(); as guide) {
-        @if (varietyNote(); as note) {
+        @if (note(); as note) {
           <p class="note">
             <mat-icon svgIcon="hortinis:info" />
             <span>{{ note }}</span>

@@ -52,7 +52,7 @@ export type GuideValue =
 /** A labelled detail. `label` is a label name of the guide or a measure code of the catalog. */
 export interface GuideDetail {
   label: string;
-  /** For a time to harvest or to maturity: the event it counts from. */
+  /** For a time: the event it counts from, or `unknown` when the source does not say. */
   start?: string;
   value: GuideValue;
 }
@@ -100,10 +100,10 @@ export interface GuideSection {
 }
 
 /**
- * Why a guide with a variety shows nothing on it: the gardener named the variety, it is not in
- * the current catalog, or the catalog has nothing on it.
+ * What a guide leaves out: the variety, because the gardener named it, it is not in the current
+ * catalog or the catalog has nothing on it; or the crop, when only its variety is in the catalog.
  */
-export type GuideVarietyNote = 'own' | 'missing' | 'nothing';
+export type GuideNote = 'own-variety' | 'missing-variety' | 'nothing-on-variety' | 'missing-crop';
 
 /** The growing guide of a crop and variety, or why there is none. */
 export type Guide =
@@ -118,5 +118,5 @@ export type Guide =
       sections: GuideSection[];
       /** The sections without guidance, in order. */
       empty: GuideSectionId[];
-      varietyNote?: GuideVarietyNote;
+      note?: GuideNote;
     };

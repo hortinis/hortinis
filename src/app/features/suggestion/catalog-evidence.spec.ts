@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { previewFixture } from '../../../../test/catalog-preview-fixture';
+import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
 import { type Guide } from '../guide';
@@ -418,7 +419,7 @@ describe('CatalogEvidenceService', () => {
           ],
         ]);
         expect(guide).toMatchObject({ release: '1.0.0', empty: [] });
-        expect(guide).not.toHaveProperty('varietyNote');
+        expect(guide).not.toHaveProperty('note');
       });
 
       it('names the source and review status in every section', async () => {
@@ -438,12 +439,12 @@ describe('CatalogEvidenceService', () => {
         [
           'the crop with a note for a variety the gardener named',
           { crop: catalog('check_crop'), variety: { source: 'own', name: 'Gold' } },
-          { status: 'guide', varietyNote: 'own' },
+          { status: 'guide', note: 'own-variety' },
         ],
         [
           'the crop with a note for a variety gone from the catalog',
           { crop: catalog('check_crop'), variety: catalog('gone') },
-          { status: 'guide', varietyNote: 'missing' },
+          { status: 'guide', note: 'missing-variety' },
         ],
         [
           'only the sections with guidance',
@@ -461,12 +462,51 @@ describe('CatalogEvidenceService', () => {
           { status: 'not-in-catalog', release: '1.0.0' },
         ],
         [
+          'the variety with a note for a crop gone from the catalog',
+          { crop: catalog('gone'), variety: catalog('check_cultivar') },
+          { status: 'guide', note: 'missing-crop' },
+        ],
+        [
           'a crop the gardener named',
           { crop: { source: 'own', name: 'Lemon thyme' } },
           { status: 'own-crop', release: '1.0.0' },
         ],
       ])('shows %s', async (_, planting, expected) => {
         await expect(service.readGuide(planting)).resolves.toMatchObject(expected);
+      });
+
+      it('keeps an open guide when a write keeps the same active snapshot', async () => {
+        const guide = TestBed.runInInjectionContext(() =>
+          service.guide(() => ({ crop: catalog('check_crop') })),
+        );
+        await settled(() => guide.value()?.status === 'guide');
+        const shown = guide.value();
+        const read = vi.spyOn(TestBed.inject(CatalogPersistence), 'withSubject');
+        const active = vi.spyOn(TestBed.inject(CatalogPersistence), 'activeSnapshot');
+
+        // Starts staging another release, which writes the catalog state only.
+        await TestBed.inject(CatalogPersistence).begin();
+        await settled(() => active.mock.calls.length > 0);
+        await TestBed.inject(ApplicationRef).whenStable();
+
+        expect(read).not.toHaveBeenCalled();
+        expect(guide.value()).toBe(shown);
+      });
+
+      it('reports a failed snapshot read and reads it again', async () => {
+        const active = vi
+          .spyOn(TestBed.inject(CatalogPersistence), 'activeSnapshot')
+          .mockRejectedValueOnce(new Error('read failed'));
+        const guide = TestBed.runInInjectionContext(() =>
+          service.guide(() => ({ crop: catalog('check_crop') })),
+        );
+        await settled(() => guide.status() === 'error');
+        expect(guide.error()?.message).toBe('read failed');
+
+        active.mockRestore();
+        guide.reload();
+        await settled(() => guide.value()?.status === 'guide');
+        expect(guide.error()).toBeUndefined();
       });
 
       it('follows the active snapshot when it is replaced and rolled back', async () => {

@@ -1101,4 +1101,9 @@ export const french: Record<MessageKey, string> = {
   guideUnitFootOne: '{v} pied',
   guideUnitFootOther: '{v} pieds',
   guidePercent: '{v} %',
+  guideFrenchTag: 'FR',
+  guideCropGoneVariety:
+    '{crop} : absent du catalogue actuel. Ce guide porte seulement sur {variety}.',
+  guideCountedFrom: '{v}, à compter {start}',
+  guideStartNotStated: '{v}, départ non précisé',
 };

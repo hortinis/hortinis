@@ -155,7 +155,8 @@ crop and variety. It works offline, stores nothing and creates no task, reminder
   groups that each name their subject. Only sections with guidance appear, and one closing line
   names the empty ones. A crop the gardener named, a crop missing from the active snapshot, no
   guidance and no catalog each say so. A variety the gardener named, one missing from the
-  snapshot or one without guidance leaves the crop's guidance, with a line that says so.
+  snapshot or one without guidance leaves the crop's guidance, with a line that says so. When only the variety is in the
+  snapshot, its guidance stays with a line saying that the crop is missing.
 - **As recorded.** Written text is shown in full with its setting, growing context, conditions,
   stage, applicability and qualifications. Items are never filtered, merged or hidden, even when
   two are identical or a detail repeats the text. The notes on a fact's cultivation context

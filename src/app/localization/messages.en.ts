@@ -1074,6 +1074,10 @@ export const english = {
   guideUnitFootOne: '{v} foot',
   guideUnitFootOther: '{v} feet',
   guidePercent: '{v}%',
+  guideFrenchTag: 'FR',
+  guideCropGoneVariety: '{crop} isn’t in the current catalog. This guide is about {variety} only.',
+  guideCountedFrom: '{v}, counted from {start}',
+  guideStartNotStated: '{v}, start not stated',
 };
 
 export type MessageKey = keyof typeof english;

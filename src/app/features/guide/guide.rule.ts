@@ -13,7 +13,7 @@ import {
   type GuideValue,
 } from '../guide';
 import { type PlantName } from '../planting';
-import { type CatalogText, type GuidanceStep } from '../suggestion';
+import { type CatalogText, type EvidenceScope, type GuidanceStep } from '../suggestion';
 import {
   array,
   type CatalogRecord,
@@ -69,9 +69,7 @@ export function growingGuide(
   variety: PlantName | undefined,
   release: string,
 ): Guide {
-  if (!subjects.length) {
-    return { status: 'not-in-catalog', release };
-  }
+  const found = (wanted: EvidenceScope) => subjects.some(({ scope }) => scope === wanted);
   const all = sections.map(({ id, predicate, project }): GuideSection => ({
     id,
     scopes: subjects.flatMap((subject) => {
@@ -81,7 +79,7 @@ export function growingGuide(
   }));
   const shown = all.filter(({ scopes }) => scopes.length);
   if (!shown.length) {
-    return { status: 'no-guidance', release };
+    return { status: found('crop') ? 'no-guidance' : 'not-in-catalog', release };
   }
   const guide: Guide = {
     status: 'guide',
@@ -89,15 +87,17 @@ export function growingGuide(
     sections: shown,
     empty: all.filter(({ scopes }) => !scopes.length).map(({ id }) => id),
   };
-  if (variety?.source === 'own') {
-    guide.varietyNote = 'own';
-  } else if (variety && !subjects.some(({ scope }) => scope === 'variety')) {
-    guide.varietyNote = 'missing';
+  if (!found('crop')) {
+    guide.note = 'missing-crop';
+  } else if (variety?.source === 'own') {
+    guide.note = 'own-variety';
+  } else if (variety && !found('variety')) {
+    guide.note = 'missing-variety';
   } else if (
     variety &&
     !shown.some(({ scopes }) => scopes.some(({ scope }) => scope === 'variety'))
   ) {
-    guide.varietyNote = 'nothing';
+    guide.note = 'nothing-on-variety';
   }
   return guide;
 }
@@ -208,7 +208,19 @@ function amountDetail(step: GuidanceStep): GuideDetail[] {
   return [
     {
       label: step.amounts.length ? 'amount' : 'often',
-      value: { kind: 'watering-amount', step },
+      value: {
+        kind: 'watering-amount',
+        step:
+          step.amountTiming?.kind === 'per-application'
+            ? {
+                ...step,
+                amountTiming: {
+                  ...step.amountTiming,
+                  event: inCelsius(step.amountTiming.event),
+                },
+              }
+            : step,
+      },
     },
   ];
 }
@@ -243,6 +255,14 @@ function harvest(value: Fields) {
   };
 }
 
+/** The times whose start says something: the others always start alike or not at all. */
+const startedTimes: readonly string[] = [
+  'time-to-harvest',
+  'time-to-maturity',
+  'best-quality-window',
+  'postharvest-treatment',
+];
+
 function harvestTime(timing: Fields): GuideDetail {
   const role = String(timing['role']);
   const value: GuideValue = {
@@ -253,7 +273,7 @@ function harvestTime(timing: Fields): GuideDetail {
   if (condition !== undefined) {
     value.condition = inCelsius(condition);
   }
-  return role === 'time-to-harvest' || role === 'time-to-maturity'
+  return startedTimes.includes(role)
     ? { label: role, start: String(timing['start']), value }
     : { label: role, value };
 }
@@ -349,7 +369,10 @@ function rating(value: Fields): GuideDetail[] {
     },
   ];
   if (scale !== undefined) {
-    details.push({ label: 'scale', value: { kind: 'rating', text: scale, french: french.scheme } });
+    details.push({
+      label: 'scale',
+      value: { kind: 'rating', text: inCelsius(scale), french: french.scheme },
+    });
   }
   return details;
 }

@@ -107,7 +107,7 @@ describe('growing guide rule', () => {
         },
       ],
     });
-    expect(guide).not.toHaveProperty('varietyNote');
+    expect(guide).not.toHaveProperty('note');
   });
 
   it.each<[string, SubjectRecords[], PlantName | undefined, Partial<Guide>]>([
@@ -117,19 +117,31 @@ describe('growing guide rule', () => {
       'an own variety',
       [subject('crop', [care('c', { action: 'mulch' })])],
       { source: 'own', name: 'Gold' },
-      { status: 'guide', varietyNote: 'own' },
+      { status: 'guide', note: 'own-variety' },
     ],
     [
       'a variety not in the catalog',
       [subject('crop', [care('c', { action: 'mulch' })])],
       catalogVariety,
-      { status: 'guide', varietyNote: 'missing' },
+      { status: 'guide', note: 'missing-variety' },
     ],
     [
       'a variety without guidance',
       [subject('variety', []), subject('crop', [care('c', { action: 'mulch' })])],
       catalogVariety,
-      { status: 'guide', varietyNote: 'nothing' },
+      { status: 'guide', note: 'nothing-on-variety' },
+    ],
+    [
+      'a crop gone from the catalog whose variety has guidance',
+      [subject('variety', [care('c', { action: 'mulch' })])],
+      catalogVariety,
+      { status: 'guide', note: 'missing-crop' },
+    ],
+    [
+      'a crop gone from the catalog whose variety has none',
+      [subject('variety', [])],
+      catalogVariety,
+      { status: 'not-in-catalog' },
     ],
   ])('reports %s', (_, subjects, variety, expected) => {
     expect(growingGuide(subjects, variety, '1')).toMatchObject(expected);
@@ -341,6 +353,38 @@ describe('growing guide rule', () => {
     ]);
   });
 
+  it('converts °F in the event of a watering amount and in a rating’s scale', () => {
+    const [watered] = items(
+      'watering',
+      fact('w', 'watering_guidance', {
+        steps: [
+          {
+            role: 'irrigation',
+            guidance: both('Water'),
+            sourceAmounts: [
+              { dimension: 'depth-over-area', unit: 'cm', qualifier: 'stated', value: 1 },
+            ],
+            amountTiming: { kind: 'per-application', event: both('Above 86 °F') },
+            waterAccounting: 'irrigation-only',
+          },
+        ],
+      }),
+    );
+    const [rated] = items(
+      'harvest',
+      fact('h', 'harvest_guidance', {
+        operation: 'storage-rating',
+        guidance: both('Keeps'),
+        rating: { label: both('good'), scheme: both('Keeping at 41 °F') },
+      }),
+    );
+
+    expect(detail(watered, 'amount')).toMatchObject({
+      step: { amountTiming: { event: both('Above 30\u00a0°C') } },
+    });
+    expect(detail(rated, 'scale')).toMatchObject({ text: both('Keeping at 5\u00a0°C') });
+  });
+
   describe('harvest and storage', () => {
     const harvest = (id: string, value: object) =>
       fact(id, 'harvest_guidance', {
@@ -433,6 +477,7 @@ describe('growing guide rule', () => {
         },
         {
           label: 'best-quality-window',
+          start: 'harvest',
           value: { kind: 'quantity', quantity: { maximum: 2, unit: 'wk' } },
         },
       ]);
