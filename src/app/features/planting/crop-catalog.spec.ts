@@ -292,16 +292,55 @@ describe('CropCatalog', () => {
       const get = vi.spyOn(database.catalogRecords, 'get');
       const crops = TestBed.runInInjectionContext(() => TestBed.inject(CropCatalog).crops());
 
-      await settled(() => crops.value()?.status === 'installed');
+      await settled(() => !!described(crops.value())?.['bean']);
       expect(described(crops.value())).toEqual({
         bean: sentence,
         bush: undefined,
         contender: variety,
         plain: undefined,
       });
-      // Only the reviews of description facts are read.
+      // Only the reviews of description facts are read, each once though two facts share one.
       const read = get.mock.calls.map(([key]) => (key as unknown as string[])[1]);
-      expect(new Set(read)).toEqual(new Set(['accepted', 'rejected']));
+      expect(read.sort()).toEqual(['accepted', 'rejected']);
+    });
+
+    it('offers the crops while their descriptions load', async () => {
+      const active = await store('r7', [fact('bean-text', 'plant-concept', 'bean', sentence)]);
+      await database.catalogState.put({ id: 'preview', active });
+      const persistence = TestBed.inject(CatalogPersistence);
+      const read = persistence.withSnapshot.bind(persistence);
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      vi.spyOn(persistence, 'withSnapshot').mockImplementation(async (id, project) => {
+        await held;
+        return await read(id, project);
+      });
+      const browse = vi.spyOn(persistence, 'browse');
+      const crops = TestBed.runInInjectionContext(() => TestBed.inject(CropCatalog).crops());
+
+      await settled(() => crops.value()?.status === 'installed');
+      expect(described(crops.value())).toHaveProperty('contender', undefined);
+      expect(described(crops.value())?.['bean']).toBeUndefined();
+
+      release();
+      await settled(() => !!described(crops.value())?.['bean']);
+      expect(browse).toHaveBeenCalledTimes(1);
+      expect(persistence.withSnapshot).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the crops when their descriptions cannot be read', async () => {
+      const active = await store('r7', [fact('bean-text', 'plant-concept', 'bean', sentence)]);
+      await database.catalogState.put({ id: 'preview', active });
+      const failed = vi
+        .spyOn(TestBed.inject(CatalogPersistence), 'withSnapshot')
+        .mockRejectedValue(new Error('Storage failed.'));
+      const crops = TestBed.runInInjectionContext(() => TestBed.inject(CropCatalog).crops());
+
+      await settled(() => failed.mock.settledResults[0]?.type === 'rejected');
+      await settled(() => crops.value()?.status === 'installed');
+      expect(crops.error()).toBeUndefined();
+      expect(Object.keys(described(crops.value()) ?? {})).toContain('bean');
+      expect(described(crops.value())?.['bean']).toBeUndefined();
     });
 
     it('follows a replaced and a rolled back snapshot, also one without descriptions', async () => {
@@ -313,7 +352,8 @@ describe('CropCatalog', () => {
 
       const active = await store('r7', [fact('bean-text', 'plant-concept', 'bean', sentence)]);
       await database.catalogState.put({ id: 'preview', active, previous: old });
-      await settled(() => release(crops.value()) === 'r7');
+      await settled(() => !!described(crops.value())?.['bean']);
+      expect(release(crops.value())).toBe('r7');
       expect(described(crops.value())?.['bean']).toEqual(sentence);
 
       await TestBed.inject(CatalogPersistence).rollback();

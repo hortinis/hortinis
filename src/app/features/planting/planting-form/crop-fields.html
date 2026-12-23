@@ -28,7 +28,7 @@
 <mat-autocomplete
   #cropPanel
   hideSingleSelectionIndicator
-  (opened)="cropPanelOpen.set(true); fitPanel(cropTrigger, cropField)"
+  (opened)="cropPanelOpen.set(true); showPanel()"
   (closed)="cropPanelOpen.set(false)">
   @for (option of cropOptions(); track option.subject.subjectId) {
     <mat-option
@@ -97,7 +97,7 @@
 <mat-autocomplete
   #varietyPanel
   hideSingleSelectionIndicator
-  (opened)="varietyPanelOpen.set(true); fitPanel(varietyTrigger, varietyField)"
+  (opened)="varietyPanelOpen.set(true); showPanel()"
   (closed)="varietyPanelOpen.set(false)">
   @for (option of varietyOptions(); track option.subject.subjectId) {
     <mat-option

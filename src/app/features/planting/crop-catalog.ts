@@ -1,4 +1,11 @@
-import { inject, resource, type ResourceRef, Service } from '@angular/core';
+import {
+  inject,
+  resource,
+  type ResourceRef,
+  type ResourceStreamItem,
+  Service,
+  signal,
+} from '@angular/core';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { liveResource } from '../../persistence/live-resource';
 import { type CatalogNames } from '../planting';
@@ -103,19 +110,27 @@ export class CropCatalog {
     return resource({
       // Chaining passes the pointer's loading and error status on to the crops.
       params: ({ chain }) => chain(snapshotId),
-      loader: async () => {
+      // The crops are offered at once; their descriptions follow when they are read.
+      stream: async () => {
         const catalog = await this.persistence.browse();
-        return toCropCatalog(
-          catalog,
-          catalog ? await this.descriptions(catalog.active.id) : new Map(),
-        );
+        const state = signal<ResourceStreamItem<CropCatalogState>>({
+          value: toCropCatalog(catalog, new Map()),
+        });
+        if (catalog) {
+          this.descriptions(catalog.active.id).then(
+            (descriptions) => state.set({ value: toCropCatalog(catalog, descriptions) }),
+            // Without descriptions every crop can still be chosen.
+            () => undefined,
+          );
+        }
+        return state;
       },
     });
   }
 
   /**
    * The description of each subject that has one. Reviews are the largest kind of the catalog,
-   * so only those of description facts are read. Empty when the snapshot was just replaced;
+   * so only those of description facts are read, each once. Empty when the snapshot was just replaced;
    * the live pointer then loads the crops again.
    */
   private async descriptions(snapshotId: string): Promise<Descriptions> {
@@ -125,10 +140,13 @@ export class CropCatalog {
       for (const { subjectId, record } of await byKind('plant-fact')) {
         if (subjectId && isDescriptionFact(record)) {
           facts.set(subjectId, [...(facts.get(subjectId) ?? []), record]);
-          const review = await get(String(record['reviewId']));
-          if (review) {
-            reviews.set(review.record.id, review.record);
-          }
+        }
+      }
+      const reviewIds = [...facts.values()].flat().map((fact) => String(fact['reviewId']));
+      for (const id of new Set(reviewIds)) {
+        const review = await get(id);
+        if (review) {
+          reviews.set(id, review.record);
         }
       }
       const texts = new Map<string, CropDescription['text']>();

@@ -1,5 +1,7 @@
+import { ScrollDispatcher } from '@angular/cdk/scrolling';
 import {
   afterNextRender,
+  afterRenderEffect,
   Component,
   computed,
   type ElementRef,
@@ -7,8 +9,10 @@ import {
   Injector,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { type FieldTree, FormField } from '@angular/forms/signals';
 import { MatAutocomplete, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatOption, type MatOptionSelectionChange } from '@angular/material/core';
@@ -56,7 +60,7 @@ interface NameOption<T> {
  * Planting and crop project forms share them; the parent owns the form.
  */
 @Component({
-  host: { '(window:resize)': 'fitOpenPanel()' },
+  host: { '(window:resize)': 'showPanel()' },
   imports: [
     FormField,
     MatAutocomplete,
@@ -139,6 +143,19 @@ export class CropFields {
       !!this.varietyQuery(),
   );
 
+  constructor() {
+    // Scrolling the form moves the panel with its field.
+    inject(ScrollDispatcher)
+      .scrolled(0)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.fitPanel());
+    // Descriptions can arrive while the panel is open and make it taller.
+    afterRenderEffect(() => {
+      this.catalog();
+      untracked(() => this.fitPanel());
+    });
+  }
+
   /** Focuses the crop when it has an error; `false` when it has none. */
   focusIfInvalid(): boolean {
     if (this.fields().cropText().invalid()) {
@@ -149,38 +166,52 @@ export class CropFields {
   }
 
   /**
-   * Lets the open suggestion panel use the height below its field, down to the on-screen
-   * keyboard. On a phone the field first scrolls to the top of the form.
+   * Fits the open suggestion panel once it is rendered. On a phone its field first scrolls to
+   * the top of the form, also when the on-screen keyboard resizes the window.
    */
-  protected fitPanel(trigger: MatAutocompleteTrigger, field: MatFormField): void {
+  protected showPanel(): void {
     afterNextRender(
       () => {
-        const panel = trigger.autocomplete.panel as ElementRef<HTMLElement> | undefined;
-        if (!trigger.panelOpen || !panel) {
-          return;
-        }
-        const origin = field.getConnectedOverlayOrigin().nativeElement as HTMLElement;
-        const form = origin.closest('mat-dialog-content');
-        if (form && !this.device.wide()) {
+        const origin = this.openPanel()?.origin;
+        const form = origin?.closest('mat-dialog-content');
+        if (origin && form && !this.device.wide()) {
           form.scrollTop += origin.getBoundingClientRect().top - form.getBoundingClientRect().top;
         }
-        const { top, bottom } = origin.getBoundingClientRect();
-        const below = window.innerHeight - bottom - panelMargin;
-        const height = below < stockPanelHeight ? Math.max(below, top - panelMargin) : below;
-        panel.nativeElement.style.maxHeight = `${height}px`;
-        trigger.updatePosition();
+        this.fitPanel();
       },
       { injector: this.injector },
     );
   }
 
-  /** The on-screen keyboard resizes the window after the panel opened. */
-  protected fitOpenPanel(): void {
-    if (this.cropPanelOpen()) {
-      this.fitPanel(this.cropTrigger(), this.cropField());
-    } else if (this.varietyPanelOpen()) {
-      this.fitPanel(this.varietyTrigger(), this.varietyField());
+  /**
+   * Lets the open suggestion panel use the height below its field, down to the on-screen
+   * keyboard, or the height above when there is little below and more above.
+   */
+  private fitPanel(): void {
+    const open = this.openPanel();
+    if (!open) {
+      return;
     }
+    const { top, bottom } = open.origin.getBoundingClientRect();
+    const below = window.innerHeight - bottom - panelMargin;
+    const height = below < stockPanelHeight ? Math.max(below, top - panelMargin) : below;
+    open.panel.style.maxHeight = `${height}px`;
+    open.trigger.updatePosition();
+  }
+
+  /** The open suggestion panel, its trigger and the field box it hangs from. */
+  private openPanel() {
+    const [trigger, field] = this.varietyPanelOpen()
+      ? [this.varietyTrigger(), this.varietyField()]
+      : [this.cropTrigger(), this.cropField()];
+    const panel = trigger.autocomplete.panel as ElementRef<HTMLElement> | undefined;
+    return trigger.panelOpen && panel
+      ? {
+          trigger,
+          panel: panel.nativeElement,
+          origin: field.getConnectedOverlayOrigin().nativeElement as HTMLElement,
+        }
+      : undefined;
   }
 
   protected selectCrop(event: MatOptionSelectionChange, subject: CatalogSubject | null): void {
