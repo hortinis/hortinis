@@ -7,6 +7,7 @@ import { AppLanguage } from '../../localization/app-language';
 import { Device } from '../../utils/device';
 import { Today } from '../../utils/today';
 import { generateUuidV7 } from '../../utils/uuid-v7';
+import { GuideDialogs } from '../guide/guide-dialogs';
 import { type Planting } from '../planting';
 import { type Space } from '../space';
 import { CropCatalog } from './crop-catalog';
@@ -34,6 +35,7 @@ export class AddPlanting {
   protected readonly language = inject(AppLanguage);
   protected readonly device = inject(Device);
   protected readonly data = inject<AddPlantingData>(MAT_DIALOG_DATA);
+  protected readonly guides = inject(GuideDialogs);
 
   private readonly dialog = inject<MatDialogRef<AddPlanting, Planting>>(MatDialogRef);
   private readonly plantings = inject(PlantingService);

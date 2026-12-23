@@ -17,10 +17,14 @@ import { firstValueFrom } from 'rxjs';
 import { AppLanguage } from '../../localization/app-language';
 import { type MessageKey } from '../../localization/messages.en';
 import {
+  type GuideDescription,
   type GuideDetail,
   type GuidePart,
   type GuideScopeGroup,
   type GuideSectionId,
+  type GuideSource,
+  type GuideTrait,
+  type GuideValue,
 } from '../guide';
 import { displayName, plantNameText } from '../planting/crop-search.rule';
 import { plantingText } from '../planting/planting-form/planting-model';
@@ -31,7 +35,14 @@ import { closeOnBack } from './close-watcher';
 import { relationshipKeys, sectionKeys, strengthKeys } from './guide-labels';
 import { GuideSectionList, type SectionOption } from './guide-section-list';
 import { GuideSections, type GuideSectionsData } from './guide-sections';
-import { codeText, detailLabel, detailText, type DetailText } from './guide-text';
+import {
+  codeText,
+  detailLabel,
+  detailText,
+  type DetailText,
+  traitName,
+  traitValue,
+} from './guide-text';
 
 export interface GrowingGuideData extends EvidencePlanting {
   /** The side sheet of a larger screen, with its section list beside the text. */
@@ -48,7 +59,10 @@ interface GuideMessage {
 const sectionIcons: Record<GuideSectionId, string> = {
   care: 'hortinis:care',
   watering: 'hortinis:water',
+  feeding: 'hortinis:feed',
   harvest: 'hortinis:harvest',
+  site: 'hortinis:sun',
+  traits: 'hortinis:tag',
 };
 
 const scopeKeys: Record<EvidenceScope, MessageKey> = {
@@ -244,7 +258,7 @@ export class GrowingGuide {
     return shownText(text, this.language);
   }
 
-  protected subject(group: GuideScopeGroup): Shown {
+  protected subject(group: GuideScopeGroup | GuideDescription): Shown {
     return displayName(group.subjectNames, this.language.language()) ?? { text: group.subjectId };
   }
 
@@ -258,6 +272,11 @@ export class GrowingGuide {
     return codeText(part.title, this.language);
   }
 
+  /** A site option to avoid: its title stands out like "Do not". */
+  protected avoided({ title }: GuidePart): boolean {
+    return title.kind === 'role' && title.code === 'avoid';
+  }
+
   protected strength(code: string): string {
     const key = strengthKeys[code];
     return key ? this.language.text(key) : code;
@@ -266,6 +285,24 @@ export class GrowingGuide {
   /** Types the details a template passes to another one. */
   protected asDetails(list: unknown): readonly GuideDetail[] {
     return list as readonly GuideDetail[];
+  }
+
+  /** Types the value a template passes to another one. */
+  protected asValue(value: unknown): DetailText {
+    return value as DetailText;
+  }
+
+  /** Types the fact or description a template passes to another one. */
+  protected asSource(item: unknown): GuideSource {
+    return item as GuideSource;
+  }
+
+  protected traitName(trait: GuideTrait): string {
+    return traitName(trait, this.language);
+  }
+
+  protected traitValue(value: GuideValue): DetailText {
+    return traitValue(value, this.language);
   }
 
   protected label(detail: GuideDetail): string {

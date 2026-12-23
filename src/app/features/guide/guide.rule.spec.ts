@@ -89,7 +89,7 @@ describe('growing guide rule', () => {
     expect(guide).toMatchObject({
       status: 'guide',
       release: '2026.12',
-      empty: ['harvest'],
+      empty: ['feeding', 'harvest', 'site', 'traits'],
       sections: [
         {
           id: 'care',
@@ -425,8 +425,8 @@ describe('growing guide rule', () => {
         fr: 'Conservez à 4–7\u00a0°C.',
       });
       expect(detail(item, 'part')).toEqual({
-        kind: 'code',
-        code: { kind: 'part', code: 'fruit' },
+        kind: 'codes',
+        codes: [{ kind: 'part', code: 'fruit' }],
       });
       expect(detail(item, 'temperature')).toEqual({
         kind: 'quantity',
@@ -501,5 +501,514 @@ describe('growing guide rule', () => {
     ['long', undefined, { label: false, scheme: false }],
   ])('marks the French-only parts of the rating %j on %j', (label, scheme, expected) => {
     expect(frenchOnly(label, scheme)).toEqual(expected);
+  });
+
+  describe('description', () => {
+    const described = (id: string, type: string, extra: object = {}) =>
+      fact(
+        id,
+        type === 'cultivar' ? 'cultivar_description' : 'display_description',
+        { description: both(`${id}.`) },
+        { subject: { type, id }, ...extra },
+      );
+    const shown = (...subjects: SubjectRecords[]) => {
+      const guide = growingGuide(subjects, catalogVariety, '1');
+      return guide.status === 'guide'
+        ? { from: guide.description?.scope, text: guide.description?.text, note: guide.note }
+        : guide.status;
+    };
+    const mulch = care('c', { action: 'mulch' });
+
+    it('is the variety’s own, which is then not said to have nothing', () => {
+      expect(
+        shown(
+          subject('variety', [described('v', 'cultivar')]),
+          subject('crop', [mulch, described('p', 'plant-concept')]),
+        ),
+      ).toEqual({ from: 'variety', text: both('v.'), note: undefined });
+    });
+
+    it('falls back to the crop’s, with its source and review status', () => {
+      const guide = growingGuide(
+        [
+          subject('variety', [described('v', 'cultivar', { reviewId: 'rejected' })]),
+          subject('crop', [mulch, described('p', 'plant-concept')]),
+        ],
+        catalogVariety,
+        '1',
+      );
+      expect(guide).toMatchObject({
+        note: 'nothing-on-variety',
+        description: {
+          scope: 'crop',
+          text: both('p.'),
+          source: { label: 'Seed house' },
+          reviewStatus: 'accepted',
+        },
+      });
+    });
+
+    it('shows without any guidance, with every section named as empty', () => {
+      const crop = growingGuide(
+        [subject('crop', [described('p', 'plant-concept')])],
+        undefined,
+        '1',
+      );
+      expect(crop).toMatchObject({
+        status: 'guide',
+        sections: [],
+        empty: ['care', 'watering', 'feeding', 'harvest', 'site'],
+        description: {
+          scope: 'crop',
+          text: both('p.'),
+          source: { label: 'Seed house' },
+          reviewStatus: 'accepted',
+        },
+      });
+      expect(crop).not.toHaveProperty('note');
+    });
+
+    it('shows for a variety without guidance whose crop is gone from the catalog', () => {
+      expect(
+        growingGuide([subject('variety', [described('v', 'cultivar')])], catalogVariety, '1'),
+      ).toMatchObject({
+        status: 'guide',
+        note: 'missing-crop',
+        sections: [],
+        description: { scope: 'variety', text: both('v.') },
+      });
+    });
+
+    it('is never the broader crop’s', () => {
+      const guide = growingGuide(
+        [subject('crop', [mulch]), subject('broader-crop', [described('b', 'plant-concept')])],
+        undefined,
+        '1',
+      );
+      expect(guide.status).toBe('guide');
+      expect(guide).not.toHaveProperty('description');
+    });
+  });
+
+  describe('feeding', () => {
+    const codes = (kind: string, ...list: string[]) => ({
+      kind: 'codes',
+      codes: list.map((code) => ({ kind, code })),
+    });
+    const feed = (action: object, extra: object = {}) =>
+      items(
+        'feeding',
+        fact('n', 'nutrition_guidance', {
+          relationship: 'independent',
+          actions: [action],
+          ...extra,
+        }),
+      )[0];
+
+    it('keeps every detail of an action, with the fact’s setting', () => {
+      const item = feed(
+        {
+          action: 'feed',
+          strength: 'recommended',
+          product: both('Feed at 50 °F'),
+          dose: 'product-label',
+          allOfTiming: [
+            { kind: 'after', anchor: both('flowering') },
+            { kind: 'before', anchor: both('ripening') },
+          ],
+          interval: { minimum: 2, maximum: 3, unit: 'wk' },
+          allOfConditions: [both('In pots')],
+          adjustFor: [both('Growth')],
+          nutrient: 'K',
+          risk: both('Leaf burn'),
+          setting: 'container',
+        },
+        { sourceSetting: both('Home garden') },
+      );
+
+      expect(part(item)).toMatchObject({
+        title: { kind: 'feeding', code: 'feed' },
+        strength: 'recommended',
+      });
+      expect(part(item)?.details).toEqual([
+        { label: 'product', value: { kind: 'texts', texts: [both('Feed at 10\u00a0°C')] } },
+        { label: 'nutrient', value: codes('nutrition', 'K') },
+        { label: 'amount', value: codes('nutrition', 'dose:product-label') },
+        {
+          label: 'after',
+          value: {
+            kind: 'timing',
+            timings: [{ kind: 'after', texts: [both('flowering')], months: [] }],
+          },
+        },
+        {
+          label: 'before',
+          value: {
+            kind: 'timing',
+            timings: [{ kind: 'before', texts: [both('ripening')], months: [] }],
+          },
+        },
+        {
+          label: 'interval',
+          value: { kind: 'quantity', quantity: { minimum: 2, maximum: 3, unit: 'wk' } },
+        },
+        { label: 'conditions', value: { kind: 'texts', texts: [both('In pots')] } },
+        { label: 'adjust', value: { kind: 'texts', texts: [both('Growth')] } },
+        { label: 'risk', value: { kind: 'texts', texts: [both('Leaf burn')] } },
+        { label: 'place', value: codes('site', 'container') },
+      ]);
+      expect(item?.details).toEqual([
+        { label: 'setting', value: { kind: 'texts', texts: [both('Home garden')] } },
+      ]);
+    });
+
+    it('gives a planting amount in both units and leaves unresolved rates out', () => {
+      const item = feed({
+        action: 'apply-planting-fertilizer-benchmark',
+        prerequisites: ['soil-texture'],
+        purpose: 'increase-yield',
+        formulationExamples: [{ soilTexture: 'heavier', sourceGrade: '16-20-0' }],
+        amount: {
+          approximate: true,
+          original: [
+            { value: 7, unit: 'g' },
+            { value: 0.25, unit: 'oz' },
+          ],
+          per: 'seed-piece',
+        },
+        placement: {
+          locations: ['planting-row'],
+          soilBetweenProductAndSeedPiece: [{ value: 2.5, unit: 'cm' }],
+        },
+        unresolvedSourceRates: [{ printed: '200dg/ha', issue: 'ambiguous-area-unit' }],
+      });
+
+      expect(part(item)?.details).toEqual([
+        { label: 'product', value: codes('nutrition', '16-20-0', 'heavier') },
+        {
+          label: 'amount',
+          value: {
+            kind: 'amounts',
+            phrase: 'seed-piece',
+            quantities: [
+              { minimum: 7, maximum: 7, unit: 'g', qualifier: 'approximate' },
+              { minimum: 0.25, maximum: 0.25, unit: 'oz' },
+            ],
+          },
+        },
+        { label: 'why', value: codes('nutrition', 'increase-yield') },
+        { label: 'where', value: codes('nutrition', 'planting-row') },
+        {
+          label: 'where',
+          value: {
+            kind: 'amounts',
+            phrase: 'soil-between',
+            quantities: [{ minimum: 2.5, maximum: 2.5, unit: 'cm' }],
+          },
+        },
+        { label: 'needs', value: codes('nutrition', 'soil-texture') },
+      ]);
+      expect(JSON.stringify(item)).not.toContain('200dg');
+    });
+
+    it('keeps a programme’s total, first dose and remaining doses', () => {
+      const item = feed({
+        action: 'apply-split-nutrient-program',
+        soil: 'mineral',
+        total: { nutrient: 'N', original: [{ value: 98, unit: 'lb' }], per: 'acre' },
+        preferredSources: ['calcium-nitrate'],
+        first: { fractionOfTotal: 0.5, timing: { kind: 'season', cue: both('spring') } },
+        remainder: {
+          method: 'side-dress',
+          applicationOptions: [2, 3],
+          repeatInterval: { value: 3, unit: 'wk' },
+        },
+      });
+
+      expect(part(item)?.details.map(({ label }) => label)).toEqual([
+        'sources',
+        'nutrient',
+        'total',
+        'first-dose',
+        'when',
+        'then',
+        'interval',
+        'soil',
+      ]);
+      expect(detail(item, 'first-dose')).toMatchObject({
+        phrase: 'share',
+        quantities: [{ maximum: 50, unit: '%' }],
+      });
+      expect(detail(item, 'then')).toMatchObject({
+        phrase: 'side-dress',
+        quantities: [{ maximum: 2, unit: 'count' }, { maximum: 3 }],
+      });
+    });
+
+    it('keeps seasons, limits, tests and cautions', () => {
+      expect(
+        detail(
+          feed({
+            action: 'switch-seasonal-feed',
+            phases: [
+              {
+                formulation: 'balanced-winter-citrus-feed',
+                from: { month: 11, part: 'whole-month' },
+                through: { month: 3, part: 'mid' },
+              },
+            ],
+          }),
+          'by-season',
+        ),
+      ).toEqual({
+        kind: 'phase',
+        product: { kind: 'nutrition', code: 'balanced-winter-citrus-feed' },
+        from: { month: 11, part: 'whole-month' },
+        through: { month: 3, part: 'mid' },
+      });
+      expect(
+        detail(
+          feed({
+            action: 'limit-nutrient-input',
+            limit: { relation: 'maximum', quantity: { amount: 90, unit: 'kg/ha' }, period: 'year' },
+          }),
+          'limit',
+        ),
+      ).toEqual({
+        kind: 'amounts',
+        phrase: 'year',
+        quantities: [{ maximum: 90, unit: 'kg/ha' }],
+      });
+      expect(
+        detail(
+          feed({
+            action: 'test-soil',
+            interval: { amount: 8, unit: 'a' },
+            intervalLimit: 'maximum',
+          }),
+          'interval',
+        ),
+      ).toEqual({ kind: 'quantity', quantity: { maximum: 8, unit: 'a' } });
+      expect(
+        detail(feed({ action: 'base-fertilization-on-soil-test', tests: ['pH', 'P'] }), 'tests'),
+      ).toEqual(codes('nutrition', 'pH', 'P'));
+      expect(
+        detail(
+          feed({ action: 'assess-possible-deficiency', cautions: ['new-caution'] }),
+          'caution',
+        ),
+      ).toEqual(codes('nutrition', 'new-caution'));
+    });
+
+    it('labels what an excess comes from as something to avoid', () => {
+      const labels = (action: string) =>
+        part(
+          feed({ action, product: both('High nitrogen'), productOptions: [both('A'), both('B')] }),
+        )?.details.map(({ label }) => label);
+      expect(labels('avoid-excess-nutrient')).toEqual(['avoid', 'avoid']);
+      expect(labels('feed')).toEqual(['product', 'product']);
+    });
+
+    it('reads a plain string as text in °C, and only the schema’s codes as codes', () => {
+      const written = feed({
+        action: 'feed',
+        purpose: 'Warm soil above 50 °F',
+        frequency: 'Weekly above 50 °F',
+      });
+      expect(detail(written, 'why')).toEqual({
+        kind: 'texts',
+        texts: ['Warm soil above 10\u00a0°C'],
+      });
+      expect(detail(written, 'often')).toEqual({
+        kind: 'texts',
+        texts: ['Weekly above 10\u00a0°C'],
+      });
+      const coded = feed({ action: 'x', purpose: 'allow-decomposition', frequency: 'uncommon' });
+      expect(detail(coded, 'why')).toEqual(codes('nutrition', 'allow-decomposition'));
+      expect(detail(coded, 'often')).toEqual(codes('nutrition', 'uncommon'));
+    });
+
+    it('keeps a product and its options', () => {
+      const item = feed({
+        action: 'feed',
+        product: both('Feed'),
+        productOptions: [both('Compost'), both('Manure')],
+      });
+      expect(part(item)?.details).toEqual([
+        { label: 'product', value: { kind: 'texts', texts: [both('Feed')] } },
+        { label: 'product', value: { kind: 'texts', texts: [both('Compost'), both('Manure')] } },
+      ]);
+    });
+
+    it('says extra feed is not needed, and keeps alternatives together', () => {
+      const [item] = items(
+        'feeding',
+        fact('n', 'nutrition_guidance', {
+          relationship: 'alternatives',
+          actions: [
+            { action: 'supplemental-feed-unnecessary', when: 'growing-in-border' },
+            { action: 'mulch', strength: 'optional' },
+          ],
+        }),
+      );
+      expect(item?.groups[0]).toMatchObject({
+        relationship: 'alternatives',
+        parts: [{ strength: 'unnecessary' }, { strength: 'optional' }],
+      });
+    });
+  });
+
+  it('shows a site option from its codes alone, a place to avoid, and pH', () => {
+    const [item] = items(
+      'site',
+      fact('s', 'site_guidance', {
+        options: [
+          {
+            role: 'preferred',
+            light: 'full_sun',
+            minimumSunHoursPerDay: 8,
+            setting: 'in_ground',
+            exposure: 'sheltered',
+            humidity: 'high',
+            texture: 'loam',
+            drainage: 'well_drained',
+            organicMatter: 'high',
+            clayContent: { minimum: 30, unit: '%' },
+            phClass: 'acidic',
+            phRange: { minimum: 6, maximum: 6.5 },
+            appliesWhen: both('In pots'),
+          },
+          { role: 'avoid', qualification: both('Frost below 32 °F') },
+        ],
+      }),
+    );
+
+    const site = (...list: string[]) => ({
+      kind: 'codes',
+      codes: list.map((code) => ({ kind: 'site', code })),
+    });
+    expect(item?.groups[0]?.parts).toEqual([
+      {
+        title: { kind: 'role', code: 'preferred' },
+        details: [
+          { label: 'light', value: site('full_sun') },
+          {
+            label: 'sun',
+            value: { kind: 'amounts', phrase: 'day', quantities: [{ minimum: 8, unit: 'h' }] },
+          },
+          { label: 'place', value: site('in_ground', 'sheltered', 'humidity:high') },
+          { label: 'soil', value: site('loam', 'well_drained', 'organic:high') },
+          { label: 'clay', value: { kind: 'quantity', quantity: { minimum: 30, unit: '%' } } },
+          { label: 'ph', value: site('acidic') },
+          {
+            label: 'ph',
+            value: { kind: 'quantity', quantity: { minimum: 6, maximum: 6.5, unit: 'count' } },
+          },
+          { label: 'applies', value: { kind: 'texts', texts: [both('In pots')] } },
+        ],
+      },
+      { title: { kind: 'role', code: 'avoid' }, text: both('Frost below 0\u00a0°C'), details: [] },
+    ]);
+  });
+
+  describe('variety traits', () => {
+    const traits = (...list: object[]) =>
+      items('traits', fact('t', 'variety_traits', { traits: list }))[0]?.traits;
+
+    it('keeps text, quantity, rating, stature and the compared variety', () => {
+      expect(
+        traits(
+          { trait: 'shape', part: 'tuber', text: both('Oval') },
+          {
+            trait: 'count',
+            text: both('Cloves per bulb'),
+            quantity: { minimum: 9, maximum: 16, unit: '1' },
+          },
+          { trait: 'length', quantity: { maximum: 10, unit: 'cm' }, qualifier: 'up-to' },
+          { trait: 'length', quantity: { amount: 80, unit: 'mm' }, qualifier: 'mean' },
+          { trait: 'stature', stature: 'dwarf' },
+          { trait: 'earliness', text: both('Earlier'), comparedWith: 'Fina' },
+        ),
+      ).toEqual([
+        {
+          name: { kind: 'trait', code: 'shape' },
+          part: { kind: 'part', code: 'tuber' },
+          values: [{ kind: 'texts', texts: [both('Oval')] }],
+        },
+        {
+          name: { kind: 'trait', code: 'count' },
+          values: [
+            { kind: 'texts', texts: [both('Cloves per bulb')] },
+            { kind: 'quantity', quantity: { minimum: 9, maximum: 16, unit: 'count' } },
+          ],
+        },
+        {
+          name: { kind: 'trait', code: 'length' },
+          values: [{ kind: 'quantity', quantity: { maximum: 10, unit: 'cm' } }],
+        },
+        {
+          name: { kind: 'trait', code: 'length' },
+          values: [
+            {
+              kind: 'quantity',
+              quantity: { minimum: 80, maximum: 80, unit: 'mm', qualifier: 'mean' },
+            },
+          ],
+        },
+        {
+          name: { kind: 'trait', code: 'stature' },
+          values: [{ kind: 'codes', codes: [{ kind: 'stature', code: 'dwarf' }] }],
+        },
+        {
+          name: { kind: 'trait', code: 'earliness' },
+          values: [{ kind: 'texts', texts: [both('Earlier')] }],
+          comparedWith: 'Fina',
+        },
+      ]);
+    });
+
+    it('marks a French-only rating and leaves out a score its label repeats', () => {
+      expect(
+        traits(
+          {
+            trait: 'other',
+            label: both('Large tubers'),
+            rating: { label: 'Moyenne', scheme: 'SEMAE/FN3PT reference', score: 5 },
+          },
+          { trait: 'pungency', rating: { label: '8', scheme: 'Heat scale', score: 8 } },
+        ),
+      ).toEqual([
+        {
+          name: { kind: 'label', text: both('Large tubers') },
+          values: [{ kind: 'rating', text: 'Moyenne', score: 5, french: true }],
+          scale: { kind: 'rating', text: 'SEMAE/FN3PT reference', french: false },
+        },
+        {
+          name: { kind: 'trait', code: 'pungency' },
+          values: [{ kind: 'rating', text: '8', french: false }],
+          scale: { kind: 'rating', text: 'Heat scale', french: false },
+        },
+      ]);
+    });
+
+    it('are named as missing only for a catalog variety, and exist on a growing type', () => {
+      const mulch = care('c', { action: 'mulch' });
+      const habit = fact('t', 'variety_traits', {
+        traits: [{ trait: 'habit', text: both('Bushy') }],
+      });
+      const empty = (guide: Guide) => (guide.status === 'guide' ? guide.empty : undefined);
+
+      expect(empty(growingGuide([subject('crop', [mulch])], undefined, '1'))).not.toContain(
+        'traits',
+      );
+      expect(
+        empty(
+          growingGuide([subject('variety', []), subject('crop', [mulch])], catalogVariety, '1'),
+        ),
+      ).toContain('traits');
+      expect(growingGuide([subject('crop', [habit])], undefined, '1')).toMatchObject({
+        sections: [{ id: 'traits', scopes: [{ scope: 'crop' }] }],
+      });
+    });
   });
 });

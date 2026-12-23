@@ -410,6 +410,7 @@ describe('CatalogEvidenceService', () => {
               ['broader-crop', ['check_crop_watering']],
             ],
           ],
+          ['feeding', [['broader-crop', ['check_crop_feeding']]]],
           [
             'harvest',
             [
@@ -417,16 +418,40 @@ describe('CatalogEvidenceService', () => {
               ['broader-crop', ['check_crop_harvest']],
             ],
           ],
+          ['site', [['broader-crop', ['check_crop_site']]]],
+          [
+            'traits',
+            [
+              ['variety', ['check_cultivar_traits']],
+              ['crop', ['check_growing_type_traits']],
+            ],
+          ],
         ]);
-        expect(guide).toMatchObject({ release: '1.0.0', empty: [] });
+        expect(guide).toMatchObject({
+          release: '1.0.0',
+          empty: [],
+          description: {
+            scope: 'variety',
+            text: { en: 'A compact, early variety.' },
+            source: { label: 'seeds.example' },
+            reviewStatus: 'accepted',
+          },
+        });
         expect(guide).not.toHaveProperty('note');
+      });
+
+      it('gives a growing type no description of its broader crop', async () => {
+        const guide = await service.readGuide({ crop: catalog('check_growing_type') });
+
+        expect(guide.status).toBe('guide');
+        expect(guide).not.toHaveProperty('description');
       });
 
       it('names the source and review status in every section', async () => {
         const guide = await service.readGuide({ crop: catalog('check_crop') });
 
         const sections = guide.status === 'guide' ? guide.sections : [];
-        expect(sections).toHaveLength(3);
+        expect(sections).toHaveLength(5);
         for (const section of sections) {
           expect(section.scopes[0]?.items[0]).toMatchObject({
             source: { label: 'seeds.example' },
@@ -439,7 +464,7 @@ describe('CatalogEvidenceService', () => {
         [
           'the crop with a note for a variety the gardener named',
           { crop: catalog('check_crop'), variety: { source: 'own', name: 'Gold' } },
-          { status: 'guide', note: 'own-variety' },
+          { status: 'guide', note: 'own-variety', description: { scope: 'crop' } },
         ],
         [
           'the crop with a note for a variety gone from the catalog',
@@ -449,7 +474,11 @@ describe('CatalogEvidenceService', () => {
         [
           'only the sections with guidance',
           { crop: catalog('bare_crop') },
-          { status: 'guide', sections: [{ id: 'care' }], empty: ['watering', 'harvest'] },
+          {
+            status: 'guide',
+            sections: [{ id: 'care' }],
+            empty: ['watering', 'feeding', 'harvest', 'site'],
+          },
         ],
         [
           'a crop without guidance',

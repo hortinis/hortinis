@@ -124,7 +124,7 @@ Inner views can be replaced outright. Milestone 1 removed the Home, Schedule and
 **Depends on** milestones 2–3 for plantings and the evidence contract, and on an imported release with the `display_description` (crops), `cultivar_description` (varieties) and `variety_traits` facts (2026.12.22-internal-r7 or later). Deliver two slices in order:
 
 1. **Descriptions in the picker.** Show the catalog's short description of each crop and variety in the shared crop fields, so Add planting and the crop project form both have it.
-2. **Growing guide.** Open a read-only guide from the ⋮ menu of a planting on the walk. Start with care, watering, and harvest and storage. Then add feeding, site and variety traits, the description at the top, and the ways in from the crop picker and crop projects. Log work has no way in.
+2. **Growing guide.** Open a read-only guide from the ⋮ menu of a planting on the walk, from a Growing guide row under the crop and variety fields, and from a crop project. It shows the description at the top, then care, watering, feeding, harvest and storage, site and variety traits. Log work has no way in.
 
 Extend the [evidence contract](../architecture/decisions/0025-recommendation-evidence.md) with the facts the guide shows before building it. Show them as written, with their scope, source, review status and release. Hortinis evaluates none of them and creates no care or feeding tasks from them.
 
@@ -133,7 +133,11 @@ Extend the [evidence contract](../architecture/decisions/0025-recommendation-evi
 - Sections follow the order Care, Watering, Feeding, Harvest and storage, Site, Variety traits. Pollination moves to a later milestone.
 - On a phone the guide is full screen, with a button at the bottom that names the current section and opens the section list. On a larger screen it is a side sheet with the section list beside the text.
 - Everything is shown as recorded, apart from °F, which becomes °C. The phone's Back closes only the guide.
+- Fertiliser rates the catalog marks as unresolved are left out. Eating quality, photos, the separate soil pH fact and spacing are not shown.
+- In crop projects, "What the catalog says" is now "Sowing and planting windows". The forecast keeps its own "What the catalog says".
 - The guide also shows the plant part of harvest guidance and the source's growing context, and leaves out curation notes on that context.
+
+**Delivered.** Both slices are in place. The acceptance suite is [e2e/garden-guide.spec.ts](../../e2e/garden-guide.spec.ts). Playwright cannot press a phone's Back, so the suite stands in for the browser's `CloseWatcher`; check Back on a real phone.
 
 **Accept when** a gardener can tell similar crops or varieties apart while choosing, and can open the guide of a planting to read its variety, crop and broader-crop guidance separately. A crop or variety without a description stays selectable with no empty line. A section without guidance, a crop the gardener named and a missing catalog each say so.
 

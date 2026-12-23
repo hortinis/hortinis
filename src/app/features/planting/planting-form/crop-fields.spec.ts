@@ -4,6 +4,7 @@ import { form } from '@angular/forms/signals';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
 import { AppLanguage } from '../../../localization/app-language';
+import { type EvidencePlanting } from '../../suggestion/catalog-evidence';
 import { type CropCatalogState } from '../crop-catalog';
 import { CropFields, type CropNames } from './crop-fields';
 
@@ -37,10 +38,17 @@ const catalog: CropCatalogState = {
 @Component({
   imports: [CropFields],
   selector: 'hortinis-crop-fields-host',
-  template: '<hortinis-crop-fields [fields]="fields" [catalog]="catalog" />',
+  template: `<hortinis-crop-fields
+    [fields]="fields"
+    [catalog]="catalog()"
+    [guideLink]="guideLink()"
+    (openGuide)="opened.push($event)"
+  />`,
 })
 class Host {
-  readonly catalog = catalog;
+  readonly catalog = signal<CropCatalogState | undefined>(catalog);
+  readonly guideLink = signal(false);
+  readonly opened: EvidencePlanting[] = [];
   readonly model = signal<CropNames>({ cropText: '', crop: null, varietyText: '', variety: null });
   readonly fields = form(this.model);
 }
@@ -85,8 +93,8 @@ describe('CropFields', () => {
     await type(0, 'aubergine');
 
     expect(options().map(text)).toEqual([
-      'Aubergine 2 catalog varieties A heat-loving crop.',
-      'Chinese-type aubergine 1 catalog variety A slender aubergine.',
+      'Aubergine 2 varieties A heat-loving crop.',
+      'Chinese-type aubergine 1 variety A slender aubergine.',
       'Japanese-type aubergine',
       'Use “aubergine” as your own crop',
     ]);
@@ -99,16 +107,14 @@ describe('CropFields', () => {
 
     const option = options()[0]!;
     expect(text(option)).toBe(
-      'Chinese-type aubergine EN nom anglais 1 variété au catalogue Une aubergine fine.',
+      'Chinese-type aubergine EN nom anglais 1 variété Une aubergine fine.',
     );
     expect(option.querySelector('.option__name [lang]')?.getAttribute('lang')).toBe('en');
     expect(option.querySelector('.option__description')?.getAttribute('lang')).toBe('fr');
 
     TestBed.inject(AppLanguage).select('en');
     await fixture.whenStable();
-    expect(text(options()[0])).toBe(
-      'Chinese-type aubergine 1 catalog variety A slender aubergine.',
-    );
+    expect(text(options()[0])).toBe('Chinese-type aubergine 1 variety A slender aubergine.');
     expect(options()[0]!.querySelector('.option__description')?.getAttribute('lang')).toBe('en');
   });
 
@@ -133,5 +139,77 @@ describe('CropFields', () => {
     expect(options().map(text)).toEqual(['Use “slender” as your own crop']);
     await choose(/own crop/);
     expect(fixture.componentInstance.model()).toMatchObject({ cropText: 'slender', crop: null });
+  });
+
+  describe('the growing guide row', () => {
+    const row = () =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+        'hortinis-guide-link button',
+      );
+
+    async function chooseAubergine(): Promise<void> {
+      await type(0, 'aubergine');
+      await choose(/^Aubergine/);
+    }
+
+    it('names and opens the catalog crop, then its variety', async () => {
+      fixture.componentInstance.guideLink.set(true);
+      await fixture.whenStable();
+      expect(row()).toBeNull();
+
+      await chooseAubergine();
+      expect(text(row())).toBe('Growing guide Aubergine');
+
+      await type(1, '');
+      await choose(/^Black Beauty/);
+      expect(text(row())).toBe('Growing guide Aubergine · Black Beauty');
+      row()!.click();
+      expect(fixture.componentInstance.opened).toMatchObject([
+        { crop: { subjectId: 'aubergine' }, variety: { subjectId: 'beauty' } },
+      ]);
+    });
+
+    it('names the crop alone for a variety the gardener named', async () => {
+      fixture.componentInstance.guideLink.set(true);
+      await chooseAubergine();
+      await type(1, 'Grandma’s');
+      await choose(/own variety/);
+
+      expect(text(row())).toBe('Growing guide Aubergine');
+      row()!.click();
+      expect(fixture.componentInstance.opened).toEqual([
+        { crop: expect.objectContaining({ subjectId: 'aubergine' }) as unknown },
+      ]);
+    });
+
+    it('goes away for an own crop and once the crop is cleared', async () => {
+      fixture.componentInstance.guideLink.set(true);
+      await chooseAubergine();
+      expect(row()).not.toBeNull();
+
+      await type(0, '');
+      expect(row()).toBeNull();
+
+      await type(0, 'slender');
+      await choose(/own crop/);
+      expect(row()).toBeNull();
+    });
+
+    it('stays while the catalog is read again, and goes away without one', async () => {
+      fixture.componentInstance.guideLink.set(true);
+      await chooseAubergine();
+      fixture.componentInstance.catalog.set(undefined);
+      await fixture.whenStable();
+      expect(row()).not.toBeNull();
+
+      fixture.componentInstance.catalog.set({ status: 'none' });
+      await fixture.whenStable();
+      expect(row()).toBeNull();
+    });
+
+    it('is not offered unless the form asks for it', async () => {
+      await chooseAubergine();
+      expect(row()).toBeNull();
+    });
   });
 });

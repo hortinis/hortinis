@@ -5,8 +5,11 @@ import {
   type GuideCode,
   type GuideCodeKind,
   type GuideDetail,
+  type GuideMonth,
   type GuideQuantity,
   type GuideTiming,
+  type GuideTrait,
+  type GuideValue,
 } from '../guide';
 import {
   amountText,
@@ -16,15 +19,23 @@ import {
   shownText,
 } from '../suggestion/catalog-text';
 import {
+  amountPhraseKeys,
   careActionKeys,
+  feedingActionKeys,
   labelKeys,
   methodKeys,
+  monthPartKeys,
+  nutritionKeys,
   observationKeys,
   operationKeys,
   partKeys,
   qualifierKeys,
+  roleKeys,
+  siteKeys,
   stageKeys,
   startKeys,
+  statureKeys,
+  traitKeys,
   unitKeys,
   wateringRoleKeys,
 } from './guide-labels';
@@ -34,9 +45,15 @@ const codeKeys: Record<GuideCodeKind, Readonly<Record<string, MessageKey>>> = {
   observation: observationKeys,
   method: methodKeys,
   watering: wateringRoleKeys,
+  feeding: feedingActionKeys,
+  nutrition: nutritionKeys,
   operation: operationKeys,
   stage: stageKeys,
   part: partKeys,
+  role: roleKeys,
+  site: siteKeys,
+  trait: traitKeys,
+  stature: statureKeys,
 };
 
 /** The value of a detail: its text, what follows it, and whether it is in French only. */
@@ -72,16 +89,26 @@ export function detailText(detail: GuideDetail, language: AppLanguage): DetailTe
   switch (value.kind) {
     case 'texts':
       return joinedText(value.texts, language, value.path ? ' › ' : ' · ');
-    case 'code':
-      return { text: codeText(value.code, language) };
+    case 'codes':
+      return { text: value.codes.map((code) => codeText(code, language)).join(' · ') };
     case 'quantity': {
       const text = withStart(detail, quantityText(value.quantity, language), language);
       return {
         text: value.condition ? `${text} · ${shownText(value.condition, language).text}` : text,
       };
     }
+    case 'amounts':
+      return { text: amountsText(value.quantities, value.phrase, language) };
     case 'timing':
       return timingsText(value.timings, language);
+    case 'phase':
+      return {
+        text: language.text('guidePhase', {
+          product: codeText(value.product, language),
+          from: monthText(value.from, language),
+          through: monthText(value.through, language),
+        }),
+      };
     case 'rating': {
       const shown = shownText(value.text, language);
       const french = value.french && language.language() === 'en';
@@ -96,6 +123,57 @@ export function detailText(detail: GuideDetail, language: AppLanguage): DetailTe
     case 'context':
       return { text: contextText(value.context, language) };
   }
+}
+
+/** "Shape (tuber)", or a name that already says its part: the catalog's own, or "Plant height". */
+export function traitName({ name, part }: GuideTrait, language: AppLanguage): string {
+  if (name.kind === 'label') {
+    return shownText(name.text, language).text;
+  }
+  const trait = codeText(name, language);
+  return part && name.code !== 'plant-height' ? `${trait} (${codeText(part, language)})` : trait;
+}
+
+/** The value of a trait, which has no label of its own. */
+export function traitValue(value: GuideValue, language: AppLanguage): DetailText {
+  return detailText({ label: '', value }, language);
+}
+
+/** "about 7 g · 0.25 oz of product per seed piece" or "2 or 3 side dressings". */
+function amountsText(
+  quantities: readonly GuideQuantity[],
+  phrase: string,
+  language: AppLanguage,
+): string {
+  const amounts = quantities.map((quantity) => quantityText(quantity, language));
+  // Numbers of applications are options; amounts are one figure in several units.
+  const v =
+    phrase === 'side-dress'
+      ? new Intl.ListFormat(language.language(), { type: 'disjunction' }).format(amounts)
+      : amounts.join(' · ');
+  const key =
+    phrase === 'side-dress'
+      ? language.plural(
+          Math.max(...quantities.map(({ maximum }) => maximum ?? 0)),
+          'guidePhraseSideDressOne',
+          'guidePhraseSideDressOther',
+        )
+      : amountPhraseKeys[phrase];
+  return key ? language.text(key, { v }) : `${v} (${phrase})`;
+}
+
+function monthName(month: number, language: AppLanguage): string {
+  return new Intl.DateTimeFormat(dateLocale(language.language()), {
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(2000, month - 1, 1)));
+}
+
+/** "late March", or "October" for a whole month. */
+function monthText({ month, part }: GuideMonth, language: AppLanguage): string {
+  const name = monthName(month, language);
+  const key = monthPartKeys[part];
+  return key ? language.text(key, { month: name }) : name;
 }
 
 /** "2 weeks, counted from harvest", for a time whose label does not name its start. */
@@ -117,12 +195,7 @@ function withStart({ label, start }: GuideDetail, time: string, language: AppLan
 /** One timing as "flowering (6 weeks)", or alternatives, each saying Before or After. */
 function timingsText(timings: readonly GuideTiming[], language: AppLanguage): Shown {
   const one = (timing: GuideTiming): string => {
-    const months = timing.months.map((month) =>
-      new Intl.DateTimeFormat(dateLocale(language.language()), {
-        month: 'long',
-        timeZone: 'UTC',
-      }).format(new Date(Date.UTC(2000, month - 1, 1))),
-    );
+    const months = timing.months.map((month) => monthName(month, language));
     const text = [...timing.texts.map((item) => shownText(item, language).text), months.join(', ')]
       .filter(Boolean)
       .join(' · ');

@@ -327,7 +327,7 @@ describe('ProjectForm', () => {
       await until(() => !!query('.window'));
 
       const windows = query('hortinis-catalog-windows')!;
-      expect(text(windows.querySelector('h3'))).toBe('What the catalog says · 5 windows');
+      expect(text(windows.querySelector('h3'))).toBe('Sowing and planting windows · 5 windows');
       const first = windows.querySelector('.window')!;
       expect(text(first.querySelector('.window__action'))).toBe('Sow indoors or under cover');
       expect(text(first.querySelector('.window__when'))).toBe('15 March to 16 April');
@@ -347,6 +347,29 @@ describe('ProjectForm', () => {
         'Broader crop · Plan family',
       );
     });
+    it('opens the growing guide of the chosen crop and keeps the form', async () => {
+      await open({ spaceId: west });
+      await until(() => !!query('hortinis-crop-fields mat-icon[svgIcon="hortinis:search"]'));
+      expect(query('hortinis-guide-link')).toBeNull();
+      await type(query<HTMLInputElement>('hortinis-crop-fields input')!, 'Plan crop');
+      Array.from(document.body.querySelectorAll<HTMLElement>('mat-option'))
+        .find((element) => text(element).startsWith('Plan crop'))!
+        .click();
+      await until(() => !!query('hortinis-guide-link'));
+
+      query('hortinis-guide-link button')!.click();
+      // The guide is a second dialog, above the form's.
+      const guide = () => document.body.querySelector<HTMLElement>('hortinis-growing-guide');
+      await until(() => !!text(guide()?.querySelector('#guide-name')));
+      expect(text(guide()!.querySelector('#guide-name'))).toBe('Plan crop');
+      guide()!.querySelector<HTMLElement>('[aria-label="Back"]')!.click();
+      await until(() => !guide());
+      expect(guide()).toBeNull();
+
+      expect(query<HTMLInputElement>('hortinis-crop-fields input')!.value).toBe('Plan crop');
+      expect(result).toBe('open');
+    });
+
     it('heads the catalog windows in French as the design says', async () => {
       TestBed.inject(AppLanguage).select('fr');
       await open({ spaceId: west });
@@ -357,9 +380,7 @@ describe('ProjectForm', () => {
         .click();
       await until(() => !!query('.window'));
 
-      expect(text(query('hortinis-catalog-windows h3'))).toBe(
-        'Ce que dit le catalogue · 5 périodes',
-      );
+      expect(text(query('hortinis-catalog-windows h3'))).toBe('Semis et plantation · 5 périodes');
     });
   });
 });

@@ -65,6 +65,10 @@
   </dd>
 </dl>
 
+@if (hasGuide()) {
+  <hortinis-guide-link [name]="name()" (openGuide)="openGuide.emit()" />
+}
+
 @if (space()?.rectangle && size(); as gardenSize) {
   <div class="map">
     <hortinis-garden-plan

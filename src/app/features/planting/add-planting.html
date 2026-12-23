@@ -15,7 +15,11 @@
   </div>
   <mat-dialog-content class="sheet__body">
     <p class="sheet__context">{{ language.text('inSpace', { space: data.space.name }) }}</p>
-    <hortinis-planting-fields [fields]="plantingForm" [catalog]="catalogState()" />
+    <hortinis-planting-fields
+      [fields]="plantingForm"
+      [catalog]="catalogState()"
+      [guideLink]="true"
+      (openGuide)="guides.open($event)" />
   </mat-dialog-content>
   <mat-dialog-actions class="sheet__foot">
     @if (gone(); as gone) {
