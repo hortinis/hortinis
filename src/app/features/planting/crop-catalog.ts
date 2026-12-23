@@ -2,11 +2,15 @@ import { inject, resource, type ResourceRef, Service } from '@angular/core';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { liveResource } from '../../persistence/live-resource';
 import { type CatalogNames } from '../planting';
+import { type CatalogRecord } from '../suggestion/catalog-evidence.rule';
+import { cropDescription, type CropDescription, isDescriptionFact } from './crop-description.rule';
 
 /** A catalog crop or variety, named by its common names or its cultivar denomination. */
 export interface CatalogSubject {
   subjectId: string;
   names: CatalogNames;
+  /** Its own short catalog description; a growing type does not borrow its broader crop's. */
+  description?: CropDescription['text'];
 }
 
 export interface CatalogCrop extends CatalogSubject {
@@ -18,6 +22,7 @@ export type CropCatalogState =
   { status: 'none' } | { status: 'installed'; release: string; crops: CatalogCrop[] };
 
 type Catalog = Awaited<ReturnType<CatalogPersistence['browse']>>;
+type Descriptions = ReadonlyMap<string, CropDescription['text']>;
 
 /** Plant concept kinds a gardener plants. Crop-use groups and source scopes are not crops. */
 const cropKinds = new Set([undefined, 'generic', 'growing-type']);
@@ -26,7 +31,7 @@ const cropKinds = new Set([undefined, 'generic', 'growing-type']);
  * Active generic and growing-type concepts with an English or French common name, each with
  * its active cultivars as varieties. A preferred common name wins over another common name.
  */
-function toCropCatalog(catalog: Catalog): CropCatalogState {
+function toCropCatalog(catalog: Catalog, descriptions: Descriptions): CropCatalogState {
   if (!catalog) {
     return { status: 'none' };
   }
@@ -43,6 +48,10 @@ function toCropCatalog(catalog: Catalog): CropCatalogState {
     names.set(subjectId, known);
   }
 
+  const subject = (subjectId: string, names: CatalogNames): CatalogSubject => {
+    const description = descriptions.get(subjectId);
+    return { subjectId, names, ...(description && { description }) };
+  };
   const crops = new Map<string, CatalogCrop>();
   for (const { kind, record } of catalog.subjects) {
     if (
@@ -54,7 +63,7 @@ function toCropCatalog(catalog: Catalog): CropCatalogState {
     }
     const names = { ...common.get(record.id), ...preferred.get(record.id) };
     if (names.en || names.fr) {
-      crops.set(record.id, { subjectId: record.id, names, varieties: [] });
+      crops.set(record.id, { ...subject(record.id, names), varieties: [] });
     }
   }
   for (const { kind, record } of catalog.subjects) {
@@ -67,7 +76,7 @@ function toCropCatalog(catalog: Catalog): CropCatalogState {
       typeof denomination === 'string'
     ) {
       // A cultivar denomination is the same in every language.
-      crop.varieties.push({ subjectId: record.id, names: { en: denomination, fr: denomination } });
+      crop.varieties.push(subject(record.id, { en: denomination, fr: denomination }));
     }
   }
   return {
@@ -94,7 +103,43 @@ export class CropCatalog {
     return resource({
       // Chaining passes the pointer's loading and error status on to the crops.
       params: ({ chain }) => chain(snapshotId),
-      loader: async () => toCropCatalog(await this.persistence.browse()),
+      loader: async () => {
+        const catalog = await this.persistence.browse();
+        return toCropCatalog(
+          catalog,
+          catalog ? await this.descriptions(catalog.active.id) : new Map(),
+        );
+      },
     });
+  }
+
+  /**
+   * The description of each subject that has one. Reviews are the largest kind of the catalog,
+   * so only those of description facts are read. Empty when the snapshot was just replaced;
+   * the live pointer then loads the crops again.
+   */
+  private async descriptions(snapshotId: string): Promise<Descriptions> {
+    const descriptions = await this.persistence.withSnapshot(snapshotId, async (byKind, get) => {
+      const facts = new Map<string, CatalogRecord[]>();
+      const reviews = new Map<string, CatalogRecord>();
+      for (const { subjectId, record } of await byKind('plant-fact')) {
+        if (subjectId && isDescriptionFact(record)) {
+          facts.set(subjectId, [...(facts.get(subjectId) ?? []), record]);
+          const review = await get(String(record['reviewId']));
+          if (review) {
+            reviews.set(review.record.id, review.record);
+          }
+        }
+      }
+      const texts = new Map<string, CropDescription['text']>();
+      for (const [subjectId, subjectFacts] of facts) {
+        const description = cropDescription(subjectFacts, reviews);
+        if (description) {
+          texts.set(subjectId, description.text);
+        }
+      }
+      return texts;
+    });
+    return descriptions ?? new Map();
   }
 }

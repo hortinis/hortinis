@@ -1,5 +1,14 @@
+@use '@angular/material' as mat;
+
 :host {
   display: block;
+
+  // The suggestion panels open inside this component, so they inherit this.
+  @include mat.autocomplete-overrides(
+    (
+      background-color: var(--hortinis-dialog),
+    )
+  );
 }
 
 .field {
@@ -14,26 +23,53 @@
   font-size: 0.8125rem;
 }
 
+.choice {
+  box-sizing: border-box;
+  padding-block: 9px;
+
+  + .choice {
+    border-top: 1px solid color-mix(in srgb, var(--mat-sys-outline-variant) 70%, transparent);
+  }
+
+  // Material shrinks the text to its content; the variety count sits at the end of the line.
+  ::ng-deep > .mdc-list-item__primary-text {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
 .option {
-  display: flex;
-  flex-direction: column;
-  padding: 4px 0;
+  display: block;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+
+  &__line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
+  }
 
   &__name {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+    flex: 1 1 auto;
+    font: 500 1rem/1.375rem system-ui;
 
     b {
-      font-weight: 700;
+      font-weight: 800;
     }
   }
 
-  &__hint {
+  &__count {
     color: var(--mat-sys-on-surface-variant);
-    font-size: 0.8125rem;
-    line-height: 1.125rem;
+    font: 400 0.8125rem/1.125rem system-ui;
+    white-space: nowrap;
+  }
+
+  &__description {
+    display: block;
+    margin-top: 1px;
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.875rem/1.25rem system-ui;
   }
 }
 
@@ -49,4 +85,9 @@
 .own-option {
   color: var(--mat-sys-primary);
   font-weight: 600;
+
+  // Material also sets a color on the text itself.
+  ::ng-deep > .mdc-list-item__primary-text {
+    color: var(--mat-sys-primary);
+  }
 }

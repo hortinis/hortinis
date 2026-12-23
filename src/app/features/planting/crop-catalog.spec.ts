@@ -190,4 +190,135 @@ describe('CropCatalog', () => {
       ],
     });
   });
+
+  describe('descriptions', () => {
+    const sentence = {
+      en: 'A bean grown for its pods.',
+      fr: 'Un haricot cultivé pour ses gousses.',
+    };
+    const variety = { en: 'A dwarf bean.', fr: 'Un haricot nain.' };
+
+    const fact = (
+      id: string,
+      type: 'plant-concept' | 'cultivar',
+      subjectId: string,
+      description: { en: string; fr: string },
+      extra: object = {},
+    ): [CatalogRecordKind, Record<string, unknown>, string] => [
+      'plant-fact',
+      {
+        id,
+        status: 'active',
+        subject: { type, id: subjectId },
+        predicate: type === 'cultivar' ? 'cultivar_description' : 'display_description',
+        reviewId: 'accepted',
+        value: { description },
+        ...extra,
+      },
+      subjectId,
+    ];
+
+    /** A bean with a growing type, each with a variety, and the given facts. */
+    async function store(
+      snapshotId: string,
+      facts: [CatalogRecordKind, Record<string, unknown>, string][],
+    ) {
+      const name = (subject: string): [CatalogRecordKind, Record<string, unknown>, string] => [
+        'localized-name',
+        { id: `name-${subject}`, languageTag: 'en', value: subject, kind: 'common' },
+        subject,
+      ];
+      const entries: [CatalogRecordKind, Record<string, unknown>, string?][] = [
+        ['plant-concept', { id: 'bean', kind: 'generic', status: 'active' }],
+        [
+          'plant-concept',
+          { id: 'bush', kind: 'growing-type', status: 'active', parentPlantConceptId: 'bean' },
+        ],
+        name('bean'),
+        name('bush'),
+        [
+          'cultivar',
+          { id: 'contender', plantConceptId: 'bush', denomination: 'Contender', status: 'active' },
+        ],
+        [
+          'cultivar',
+          { id: 'plain', plantConceptId: 'bush', denomination: 'Plain', status: 'active' },
+        ],
+        ['review', { id: 'accepted', status: 'accepted' }],
+        ['review', { id: 'rejected', status: 'rejected' }],
+        ['review', { id: 'unrelated', status: 'accepted' }],
+        ...facts,
+      ];
+      await database.catalogRecords.bulkAdd(
+        entries.map(([kind, record, subjectId]) => ({
+          snapshotId,
+          id: String(record['id']),
+          kind,
+          record: record as { id: string },
+          ...(subjectId ? { subjectId } : {}),
+        })),
+      );
+      return {
+        id: snapshotId,
+        catalogVersion: snapshotId,
+        generatedAt: '2026-12-01T00:00:00Z',
+        profile: 'dev-validation' as const,
+        schemaVersion: '1.0.0',
+        recordCount: entries.length,
+      };
+    }
+
+    /** The description of every crop and variety, by subject ID. */
+    const described = (state: CropCatalogState | undefined) =>
+      state?.status === 'installed'
+        ? Object.fromEntries(
+            state.crops
+              .flatMap((crop) => [crop, ...crop.varieties])
+              .map(({ subjectId, description }) => [subjectId, description]),
+          )
+        : undefined;
+
+    it('describes crops and varieties, and never borrows the broader crop’s text', async () => {
+      const active = await store('r7', [
+        fact('bean-text', 'plant-concept', 'bean', sentence),
+        fact('contender-text', 'cultivar', 'contender', variety),
+        fact('plain-text', 'cultivar', 'plain', variety, { reviewId: 'rejected' }),
+        fact('other', 'plant-concept', 'bush', sentence, {
+          predicate: 'watering_guidance',
+          reviewId: 'unrelated',
+        }),
+      ]);
+      await database.catalogState.put({ id: 'preview', active });
+      const get = vi.spyOn(database.catalogRecords, 'get');
+      const crops = TestBed.runInInjectionContext(() => TestBed.inject(CropCatalog).crops());
+
+      await settled(() => crops.value()?.status === 'installed');
+      expect(described(crops.value())).toEqual({
+        bean: sentence,
+        bush: undefined,
+        contender: variety,
+        plain: undefined,
+      });
+      // Only the reviews of description facts are read.
+      const read = get.mock.calls.map(([key]) => (key as unknown as string[])[1]);
+      expect(new Set(read)).toEqual(new Set(['accepted', 'rejected']));
+    });
+
+    it('follows a replaced and a rolled back snapshot, also one without descriptions', async () => {
+      const old = await store('old', []);
+      await database.catalogState.put({ id: 'preview', active: old });
+      const crops = TestBed.runInInjectionContext(() => TestBed.inject(CropCatalog).crops());
+      await settled(() => release(crops.value()) === 'old');
+      expect(described(crops.value())?.['bean']).toBeUndefined();
+
+      const active = await store('r7', [fact('bean-text', 'plant-concept', 'bean', sentence)]);
+      await database.catalogState.put({ id: 'preview', active, previous: old });
+      await settled(() => release(crops.value()) === 'r7');
+      expect(described(crops.value())?.['bean']).toEqual(sentence);
+
+      await TestBed.inject(CatalogPersistence).rollback();
+      await settled(() => release(crops.value()) === 'old');
+      expect(described(crops.value())?.['bean']).toBeUndefined();
+    });
+  });
 });

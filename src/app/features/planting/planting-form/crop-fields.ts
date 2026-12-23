@@ -1,8 +1,10 @@
 import {
+  afterNextRender,
   Component,
   computed,
   type ElementRef,
   inject,
+  Injector,
   input,
   signal,
   viewChild,
@@ -16,12 +18,18 @@ import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { AppLanguage, type Language } from '../../../localization/app-language';
 import { type MessageKey } from '../../../localization/messages.en';
+import { Device } from '../../../utils/device';
 import { type CatalogNames, type PlantName } from '../../planting';
 import { type CatalogSubject, type CropCatalogState } from '../crop-catalog';
 import { displayName, searchNames } from '../crop-search.rule';
 
 /** At most this many catalog crops or varieties are offered at once. */
 const optionLimit = 30;
+
+/** Material's own suggestion panel height; with less room below, the panel may open above. */
+const stockPanelHeight = 256;
+/** Space kept between the suggestion panel and the edge of the viewport. */
+const panelMargin = 8;
 
 /** A crop and variety as a form edits them. A typed name without a catalog choice is own. */
 export interface CropNames {
@@ -48,6 +56,7 @@ interface NameOption<T> {
  * Planting and crop project forms share them; the parent owns the form.
  */
 @Component({
+  host: { '(window:resize)': 'fitOpenPanel()' },
   imports: [
     FormField,
     MatAutocomplete,
@@ -68,6 +77,8 @@ interface NameOption<T> {
 })
 export class CropFields {
   protected readonly language = inject(AppLanguage);
+  private readonly device = inject(Device);
+  private readonly injector = inject(Injector);
 
   readonly fields = input.required<FieldTree<CropNames>>();
   /** The installed crops; `undefined` while they load or after a failed read. */
@@ -76,6 +87,10 @@ export class CropFields {
   readonly blankMessage = input<MessageKey>('cropBlank');
 
   private readonly cropInput = viewChild.required<ElementRef<HTMLInputElement>>('cropInput');
+  private readonly cropTrigger = viewChild.required<MatAutocompleteTrigger>('cropTrigger');
+  private readonly cropField = viewChild.required<MatFormField>('cropField');
+  private readonly varietyTrigger = viewChild.required<MatAutocompleteTrigger>('varietyTrigger');
+  private readonly varietyField = viewChild.required<MatFormField>('varietyField');
 
   protected readonly installed = computed(() => {
     const catalog = this.catalog();
@@ -131,6 +146,41 @@ export class CropFields {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Lets the open suggestion panel use the height below its field, down to the on-screen
+   * keyboard. On a phone the field first scrolls to the top of the form.
+   */
+  protected fitPanel(trigger: MatAutocompleteTrigger, field: MatFormField): void {
+    afterNextRender(
+      () => {
+        const panel = trigger.autocomplete.panel as ElementRef<HTMLElement> | undefined;
+        if (!trigger.panelOpen || !panel) {
+          return;
+        }
+        const origin = field.getConnectedOverlayOrigin().nativeElement as HTMLElement;
+        const form = origin.closest('mat-dialog-content');
+        if (form && !this.device.wide()) {
+          form.scrollTop += origin.getBoundingClientRect().top - form.getBoundingClientRect().top;
+        }
+        const { top, bottom } = origin.getBoundingClientRect();
+        const below = window.innerHeight - bottom - panelMargin;
+        const height = below < stockPanelHeight ? Math.max(below, top - panelMargin) : below;
+        panel.nativeElement.style.maxHeight = `${height}px`;
+        trigger.updatePosition();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** The on-screen keyboard resizes the window after the panel opened. */
+  protected fitOpenPanel(): void {
+    if (this.cropPanelOpen()) {
+      this.fitPanel(this.cropTrigger(), this.cropField());
+    } else if (this.varietyPanelOpen()) {
+      this.fitPanel(this.varietyTrigger(), this.varietyField());
+    }
   }
 
   protected selectCrop(event: MatOptionSelectionChange, subject: CatalogSubject | null): void {
