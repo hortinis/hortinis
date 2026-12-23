@@ -1,4 +1,12 @@
-import { Component, computed, type ElementRef, inject, input, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  type ElementRef,
+  inject,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
 import { type FieldTree, FormField } from '@angular/forms/signals';
 import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
 import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
@@ -8,6 +16,7 @@ import { MatSelect } from '@angular/material/select';
 import { AppLanguage } from '../../../localization/app-language';
 import { type LocalDate } from '../../../utils/local-date.rule';
 import { type Space } from '../../space';
+import { type EvidencePlanting } from '../../suggestion/catalog-evidence';
 import { type CropCatalogState } from '../crop-catalog';
 import { CropFields } from './crop-fields';
 import { PastDateField } from './past-date-field';
@@ -47,6 +56,10 @@ export class PlantingFields {
   readonly spaces = input<readonly Space[]>();
   /** A cleared planting's cleared day, the latest its date may be. */
   readonly lastDay = input<LocalDate>();
+  /** Offers the growing guide of the chosen catalog crop. */
+  readonly guideLink = input(false);
+  /** The crop and variety whose growing guide to open. */
+  readonly openGuide = output<EvidencePlanting>();
 
   protected readonly startLabelId = `planting-start-${nextId++}`;
   private readonly cropFields = viewChild.required(CropFields);

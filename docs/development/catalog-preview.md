@@ -292,7 +292,14 @@ basil shows no watering guidance.
 `HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR` also runs the French bean and cucumber
 windows test in [the garden plan suite](../../e2e/garden-plan.spec.ts).
 
-The same variable runs the Garden walk forecast test in
+Set `HORTINIS_DECEMBER_22_R7_CATALOG_PREVIEW_DIR` to the 2026.12.22-internal-r7 release root
+to run the growing guide test in [the garden guide suite](../../e2e/garden-guide.spec.ts). It
+imports the release, plants Yellow onion · Yellow Sweet Spanish, Outdoor potato · Charlotte and
+Tomato, and reads their guides in English and French. It checks the descriptions, the separate
+variety, crop and broader-crop groups, the potato's fertiliser amount without its unresolved
+rates, the French-only rating's tag, and that no °F appears.
+
+`HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR` runs the Garden walk forecast test in
 [the garden forecast suite](../../e2e/garden-forecast.spec.ts), which evaluates
 `frost_sensitivity`. It imports the release, adds Courgette, Leek and Tomate
 plantings and enters a frost forecast. Courgette is

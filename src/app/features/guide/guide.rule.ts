@@ -1,8 +1,11 @@
 import {
   type Guide,
+  type GuideCode,
   type GuideCodeKind,
+  type GuideDescription,
   type GuideDetail,
   type GuideItem,
+  type GuideMonth,
   type GuidePart,
   type GuidePartGroup,
   type GuideQuantity,
@@ -10,9 +13,11 @@ import {
   type GuideSection,
   type GuideSectionId,
   type GuideTiming,
+  type GuideTrait,
   type GuideValue,
 } from '../guide';
 import { type PlantName } from '../planting';
+import { cropDescription } from '../planting/crop-description.rule';
 import { type CatalogText, type EvidenceScope, type GuidanceStep } from '../suggestion';
 import {
   array,
@@ -20,6 +25,7 @@ import {
   factSource,
   isShownFact,
   object,
+  strings,
   type SubjectRecords,
   subjectNames,
   text,
@@ -32,17 +38,24 @@ import { celsius, inCelsius } from './celsius.rule';
 type Fields = Readonly<Record<string, unknown>>;
 
 /** What a fact's value gives an item: its parts and the details of the whole fact. */
-type Projection = (value: Fields) => Pick<GuideItem, 'groups' | 'details'>;
+type Projection = (value: Fields) => Pick<GuideItem, 'groups' | 'details' | 'traits'>;
 
 /** The sections in the order shown, each with the fact it reads. */
 const sections: readonly { id: GuideSectionId; predicate: string; project: Projection }[] = [
   { id: 'care', predicate: 'care_guidance', project: care },
   { id: 'watering', predicate: 'watering_guidance', project: watering },
+  { id: 'feeding', predicate: 'nutrition_guidance', project: feeding },
   { id: 'harvest', predicate: 'harvest_guidance', project: harvest },
+  { id: 'site', predicate: 'site_guidance', project: site },
+  { id: 'traits', predicate: 'variety_traits', project: traits },
 ];
 
 /** The facts the growing guide shows. Hortinis evaluates none of them (ADR-0025). */
-export const guidePredicates: readonly string[] = sections.map(({ predicate }) => predicate);
+export const guidePredicates: readonly string[] = [
+  'display_description',
+  'cultivar_description',
+  ...sections.map(({ predicate }) => predicate),
+];
 
 /** Harvest and storage follows the order of the work; an unknown operation comes last. */
 const operationOrder: readonly string[] = [
@@ -85,8 +98,15 @@ export function growingGuide(
     status: 'guide',
     release,
     sections: shown,
-    empty: all.filter(({ scopes }) => !scopes.length).map(({ id }) => id),
+    // Traits tell varieties apart: a crop without a catalog variety does not miss them.
+    empty: all
+      .filter(({ id, scopes }) => !scopes.length && (id !== 'traits' || found('variety')))
+      .map(({ id }) => id),
   };
+  const top = description(subjects);
+  if (top) {
+    guide.description = top;
+  }
   if (!found('crop')) {
     guide.note = 'missing-crop';
   } else if (variety?.source === 'own') {
@@ -95,11 +115,30 @@ export function growingGuide(
     guide.note = 'missing-variety';
   } else if (
     variety &&
+    top?.scope !== 'variety' &&
     !shown.some(({ scopes }) => scopes.some(({ scope }) => scope === 'variety'))
   ) {
     guide.note = 'nothing-on-variety';
   }
   return guide;
+}
+
+/** The variety's own description, or else the crop's; never the broader crop's. */
+function description(subjects: readonly SubjectRecords[]): GuideDescription | undefined {
+  for (const { scope, subject, entries, related } of subjects) {
+    const facts = entries.filter(({ kind }) => kind === 'plant-fact').map(({ record }) => record);
+    const found = scope === 'broader-crop' ? undefined : cropDescription(facts, related);
+    if (found) {
+      return {
+        text: inCelsius(found.text),
+        scope,
+        subjectId: subject.id,
+        subjectNames: subjectNames(subject, entries),
+        ...factSource(found.fact, related),
+      };
+    }
+  }
+  return undefined;
 }
 
 function scopeGroup(
@@ -122,11 +161,12 @@ function scopeGroup(
       .map(({ record }) => record)
       .sort((a, b) => order(a) - order(b) || a.id.localeCompare(b.id))
       .map((fact) => {
-        const { groups, details } = project(object(fact['value']));
+        const { groups, details, traits } = project(object(fact['value']));
         const context = toContext(related.get(String(fact['contextId'])));
         return {
           factId: fact.id,
           groups,
+          ...(traits ? { traits } : {}),
           details: Object.keys(context).length
             ? [...details, { label: 'context', value: { kind: 'context', context } }]
             : details,
@@ -156,14 +196,11 @@ function careAction(action: Fields): GuidePart {
   return part('care', action['action'], action['method'], action['strength'], [
     ...textDetail('what', action['target']),
     ...textDetail('why', action['purpose']),
-    ...codeDetail('method', 'method', action['methodKind']),
+    ...codesDetail('method', 'method', action['methodKind']),
     ...textDetail('material', action['material']),
     ...textDetail('tool', action['tool']),
     ...textDetail('cut', action['cutPosition']),
-    ...array(action['allOfTiming']).map((item): GuideDetail => {
-      const timing = toTiming(object(item));
-      return { label: timingLabel(timing.kind), value: { kind: 'timing', timings: [timing] } };
-    }),
+    ...timingDetails(array(action['allOfTiming'])),
     ...(anyTimings.length
       ? [{ label: 'when-any', value: { kind: 'timing', timings: anyTimings } } as const]
       : []),
@@ -179,7 +216,7 @@ function careAction(action: Fields): GuidePart {
 function observation(value: Fields): GuidePart {
   return part('observation', value['kind'], value['text'], undefined, [
     ...textDetail('what', value['target']),
-    ...codeDetail('about', 'care', value['relatedAction']),
+    ...codesDetail('about', 'care', value['relatedAction']),
     ...conditions(value),
   ]);
 }
@@ -225,10 +262,210 @@ function amountDetail(step: GuidanceStep): GuideDetail[] {
   ];
 }
 
+/**
+ * Feeding: the actions with their amounts as the source gives them. Rates the catalog could not
+ * resolve (`unresolvedSourceRates`) are left out.
+ */
+function feeding(value: Fields) {
+  return {
+    groups: [
+      {
+        relationship: String(value['relationship']),
+        parts: array(value['actions']).map((action) => feedingAction(object(action))),
+      },
+    ],
+    details: [...applies(value), ...tail(value)],
+  };
+}
+
+function feedingAction(action: Fields): GuidePart {
+  const strength =
+    action['action'] === 'supplemental-feed-unnecessary' ? 'unnecessary' : action['strength'];
+  const total = object(action['total']);
+  const first = object(action['first']);
+  const remainder = object(action['remainder']);
+  const limit = object(action['limit']);
+  const placement = object(action['placement']);
+  const nutrition = (label: string, codes: unknown) => codesDetail(label, 'nutrition', codes);
+  return part('feeding', action['action'], action['method'], strength, [
+    ...textDetail('product', action['product']),
+    ...textDetail('product', action['productOptions']),
+    ...nutrition('product', action['material']),
+    ...array(action['formulationExamples'])
+      .map(object)
+      .flatMap(({ sourceGrade, soilTexture }) => nutrition('product', [sourceGrade, soilTexture])),
+    ...nutrition('sources', action['preferredSources']),
+    ...textDetail('allowed', action['allowedInputs']),
+    ...textDetail('not-allowed', action['excludedInputs']),
+    ...nutrition('nutrient', action['nutrient'] ?? action['nutrients'] ?? total['nutrient']),
+    ...nutrition('level', action['fertilityLevel']),
+    ...sourceAmounts('amount', object(action['amount'])),
+    ...(action['dose'] === undefined ? [] : nutrition('amount', `dose:${String(action['dose'])}`)),
+    ...sourceAmounts('total', total),
+    ...amountsDetail(
+      'limit',
+      action['limit'] === undefined
+        ? []
+        : [toQuantity(object(limit['quantity']), limit['relation'])],
+      limit['period'],
+    ),
+    ...amountsDetail(
+      'first-dose',
+      typeof first['fractionOfTotal'] === 'number'
+        ? [toQuantity({ amount: first['fractionOfTotal'] * 100, unit: '%' })]
+        : [],
+      'share',
+    ),
+    ...timingDetails([first['timing']]),
+    ...amountsDetail(
+      'then',
+      array(remainder['applicationOptions']).map((amount) => toQuantity({ amount, unit: '1' })),
+      remainder['method'],
+    ),
+    ...quantityDetail('interval', remainder['repeatInterval']),
+    ...array(action['phases']).map(phase),
+    ...textOrCode('why', action['purpose']),
+    ...textDetail('where', action['placement']),
+    ...nutrition('where', placement['locations']),
+    ...amountsDetail(
+      'where',
+      array(placement['soilBetweenProductAndSeedPiece']).map((depth) => toQuantity(object(depth))),
+      'soil-between',
+    ),
+    ...timingDetails([...array(action['allOfTiming']), action['timing']]),
+    ...textOrCode('often', action['frequency']),
+    ...quantityDetail('interval', action['interval'], action['intervalLimit']),
+    ...nutrition('when', action['when']),
+    ...nutrition('when', action['riskCondition']),
+    ...conditions(action),
+    ...textDetail('adjust', action['adjustFor']),
+    ...nutrition('needs', action['prerequisites']),
+    ...nutrition('tests', action['tests']),
+    ...nutrition('effects', action['effects']),
+    ...textDetail('risk', action['risk']),
+    ...nutrition('caution', action['cautions']),
+    ...codesDetail('soil', 'site', action['soil']),
+    ...codesDetail('place', 'site', action['setting']),
+  ]);
+}
+
+/** A feeding text, or one of the codes the schema has in its place. */
+function textOrCode(label: string, value: unknown): GuideDetail[] {
+  return typeof value === 'string'
+    ? codesDetail(label, 'nutrition', value)
+    : textDetail(label, value);
+}
+
+/** An amount in each unit the source prints: "about 7 g · 0.25 oz". */
+function sourceAmounts(label: string, amount: Fields): GuideDetail[] {
+  const quantities = array(amount['original']).map((original, index) =>
+    toQuantity({
+      ...object(original),
+      ...(index === 0 ? { approximate: amount['approximate'] } : {}),
+    }),
+  );
+  return amountsDetail(label, quantities, amount['per']);
+}
+
+function amountsDetail(label: string, quantities: GuideQuantity[], phrase: unknown): GuideDetail[] {
+  return quantities.length
+    ? [{ label, value: { kind: 'amounts', quantities, phrase: String(phrase) } }]
+    : [];
+}
+
+function phase(value: unknown): GuideDetail {
+  const { formulation, from, through } = object(value);
+  const month = (at: unknown): GuideMonth => ({
+    month: Number(object(at)['month']),
+    part: String(object(at)['part']),
+  });
+  return {
+    label: 'by-season',
+    value: {
+      kind: 'phase',
+      product: { kind: 'nutrition', code: String(formulation) },
+      from: month(from),
+      through: month(through),
+    },
+  };
+}
+
+/** Site: one part per option, each with its role and what makes it up. */
+function site(value: Fields) {
+  const parts = array(value['options']).map((item) => {
+    const option = object(item);
+    const prefixed = (field: string, prefix: string) =>
+      option[field] === undefined ? [] : [`${prefix}:${String(option[field])}`];
+    const codes = (...fields: string[]) => strings(fields.map((field) => option[field]));
+    const sun = option['minimumSunHoursPerDay'];
+    return part('role', option['role'], option['qualification'], undefined, [
+      ...codesDetail('light', 'site', option['light']),
+      ...amountsDetail(
+        'sun',
+        sun === undefined ? [] : [toQuantity({ amount: sun, unit: 'h' }, 'minimum')],
+        'day',
+      ),
+      ...codesDetail('place', 'site', [
+        ...codes('setting', 'structureType', 'exposure', 'warmth'),
+        ...prefixed('humidity', 'humidity'),
+      ]),
+      ...codesDetail('soil', 'site', [
+        ...codes('texture', 'material', 'soilDescription', 'substrate', 'structure', 'stones'),
+        ...codes('depth', 'drainage', 'moisture', 'fertility'),
+        ...prefixed('organicMatter', 'organic'),
+        ...codes('soilTemperature'),
+      ]),
+      ...quantityDetail('clay', option['clayContent']),
+      ...codesDetail('ph', 'site', option['phClass']),
+      ...(option['phRange'] === undefined
+        ? []
+        : quantityDetail('ph', { ...object(option['phRange']), unit: 'count' })),
+      ...codesDetail('choose', 'site', option['selectionCriteria']),
+      ...textDetail('applies', option['appliesWhen']),
+    ]);
+  });
+  return { groups: [{ relationship: 'independent', parts }], details: [] };
+}
+
+/** Variety traits: label and value rows. */
+function traits(value: Fields) {
+  return { groups: [], details: [], traits: array(value['traits']).map(object).map(toTrait) };
+}
+
+function toTrait(value: Fields): GuideTrait {
+  const label = text(value['label']);
+  const written = text(value['text']);
+  const [rated, scale] = rating(value);
+  const result: GuideTrait = {
+    name:
+      label === undefined
+        ? { kind: 'trait', code: String(value['trait']) }
+        : { kind: 'label', text: label },
+    values: [
+      ...(written === undefined
+        ? []
+        : [{ kind: 'texts', texts: [inCelsius(written)] } satisfies GuideValue]),
+      ...quantityDetail('value', value['quantity'], value['qualifier']).map(({ value }) => value),
+      ...(rated ? [rated.value] : []),
+      ...codesDetail('value', 'stature', value['stature']).map(({ value }) => value),
+    ],
+  };
+  if (typeof value['part'] === 'string') {
+    result.part = { kind: 'part', code: value['part'] };
+  }
+  if (scale) {
+    result.scale = scale.value;
+  }
+  if (typeof value['comparedWith'] === 'string') {
+    result.comparedWith = value['comparedWith'];
+  }
+  return result;
+}
+
 /** Harvest and storage: one part, the fact's guidance with its details. */
 function harvest(value: Fields) {
   const details: GuideDetail[] = [
-    ...codeDetail('part', 'part', value['part']),
+    ...codesDetail('part', 'part', value['part']),
     ...applies(value),
     ...rating(value),
     ...array(value['timing']).map((timing) => harvestTime(object(timing))),
@@ -242,7 +479,7 @@ function harvest(value: Fields) {
     ...textDetail('first', value['preparation']),
     ...textDetail('signs', value['cues']),
     ...textDetail('why', value['purpose']),
-    ...codeDetail('stage', 'stage', value['stage']),
+    ...codesDetail('stage', 'stage', value['stage']),
   ];
   return {
     groups: [
@@ -303,8 +540,23 @@ function textDetail(label: string, value: unknown): GuideDetail[] {
   return list.length ? [{ label, value: { kind: 'texts', texts: list } }] : [];
 }
 
-function codeDetail(label: string, kind: GuideCodeKind, code: unknown): GuideDetail[] {
-  return typeof code === 'string' ? [{ label, value: { kind: 'code', code: { kind, code } } }] : [];
+/** A detail with one code or a list of codes; none when there is no code. */
+function codesDetail(label: string, kind: GuideCodeKind, value: unknown): GuideDetail[] {
+  const codes = strings(Array.isArray(value) ? value : [value]).map((code): GuideCode => ({
+    kind,
+    code,
+  }));
+  return codes.length ? [{ label, value: { kind: 'codes', codes } }] : [];
+}
+
+/** One detail per timing that must hold, labelled Before, After, Repeat or When. */
+function timingDetails(values: readonly unknown[]): GuideDetail[] {
+  return values
+    .filter((value) => value !== undefined)
+    .map((value) => {
+      const timing = toTiming(object(value));
+      return { label: timingLabel(timing.kind), value: { kind: 'timing', timings: [timing] } };
+    });
 }
 
 function quantityDetail(label: string, value: unknown, qualifier?: unknown): GuideDetail[] {
@@ -363,7 +615,7 @@ function rating(value: Fields): GuideDetail[] {
       value: {
         kind: 'rating',
         text: inCelsius(name),
-        ...(typeof score === 'number' ? { score } : {}),
+        ...(typeof score === 'number' && String(score) !== name ? { score } : {}),
         french: french.label,
       },
     },
@@ -432,18 +684,30 @@ function toQuantity(value: Fields, qualifier?: unknown): GuideQuantity {
     return typeof figure === 'number' ? (fahrenheit ? celsius(figure) : figure) : undefined;
   };
   const amount = number('amount') ?? number('value');
-  const minimum = qualifier === 'maximum' ? undefined : (amount ?? number('minimum'));
-  const maximum = qualifier === 'minimum' ? undefined : (amount ?? number('maximum'));
-  const result: GuideQuantity = { unit: fahrenheit ? 'Cel' : String(value['unit']) };
+  const upTo = qualifier === 'maximum' || qualifier === 'up-to';
+  const atLeast = qualifier === 'minimum' || qualifier === 'at-least';
+  const minimum = upTo ? undefined : (amount ?? number('minimum'));
+  const maximum = atLeast ? undefined : (amount ?? number('maximum'));
+  const unit = value['unit'] === '1' ? 'count' : String(value['unit']);
+  const result: GuideQuantity = { unit: fahrenheit ? 'Cel' : unit };
   if (minimum !== undefined) {
     result.minimum = minimum;
   }
   if (maximum !== undefined) {
     result.maximum = maximum;
   }
-  const plain: readonly unknown[] = ['minimum', 'maximum', 'exact', 'upper-limit'];
+  const plain: readonly unknown[] = [
+    'minimum',
+    'maximum',
+    'exact',
+    'upper-limit',
+    'up-to',
+    'at-least',
+  ];
   if (typeof qualifier === 'string' && !plain.includes(qualifier)) {
     result.qualifier = qualifier;
+  } else if (value['approximate'] === true) {
+    result.qualifier = 'approximate';
   }
   return result;
 }

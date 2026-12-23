@@ -146,21 +146,37 @@ sowing and planting windows.
 From Garden walk milestone 6 on, a read-only guide shows what the catalog says about growing a
 crop and variety. It works offline, stores nothing and creates no task, reminder or other record.
 
-- **Facts shown.** Active `care_guidance`, `watering_guidance` and `harvest_guidance` facts whose
-  content review is not rejected or superseded, in the sections Care, Watering, and Harvest and
-  storage. Feeding, Site and Variety traits follow. Hortinis evaluates none of them, even
+- **Facts shown.** Active facts whose content review is not rejected or superseded, in the
+  sections Care (`care_guidance`), Watering (`watering_guidance`), Feeding
+  (`nutrition_guidance`), Harvest and storage (`harvest_guidance`), Site (`site_guidance`) and
+  Variety traits (`variety_traits`). Hortinis evaluates none of them, even
   when a check evaluates the same fact elsewhere: the guide shows every `harvest_guidance` fact,
   with or without a time to harvest.
+- **Description.** The top of the guide shows the variety's own short description
+  (`cultivar_description`), or else the crop's (`display_description`), never the broader crop's.
+  It names whose it is and shows its source and review status. Without one, nothing shows.
+- **Feeding.** Amounts are shown in each unit the source gives and never converted or evaluated.
+  Rates the catalog marks as unresolved (`unresolvedSourceRates`) are left out; the rest of the
+  fact still shows.
+- **Site.** Each option keeps its role, its codes and its text, including the soil pH recorded in
+  the option. "Avoid" stands out as "Do not" does. The separate `soil_ph_range` fact, spacing,
+  pollination, eating quality and photos are not shown.
+- **Variety traits.** Label and value rows on a cultivar or a growing type, with the plant part,
+  the rating's scale and the compared variety. A score that only repeats its label shows once.
+- **Ways in.** A planting's menu on the walk, the crop fields of Add planting, Change planting and
+  Plan a crop once a catalog crop is chosen, and a crop project. Log work has none. In a form, the
+  guide is about the catalog crop and variety chosen, not a variety the gardener named.
 - **Subject chain.** As for evidence items: variety, crop and broader crop, kept in separate
   groups that each name their subject. Only sections with guidance appear, and one closing line
   names the empty ones. A crop the gardener named, a crop missing from the active snapshot, no
-  guidance and no catalog each say so. A variety the gardener named, one missing from the
-  snapshot or one without guidance leaves the crop's guidance, with a line that says so. When only the variety is in the
-  snapshot, its guidance stays with a line saying that the crop is missing.
+  guidance and no catalog each say so. The closing line names Variety traits only for a catalog
+  variety. A variety the gardener named, one missing from the snapshot or one with neither
+  guidance nor a description leaves the crop's guidance, with a line that says so. When only the
+  variety is in the snapshot, its guidance stays with a line saying that the crop is missing.
 - **As recorded.** Written text is shown in full with its setting, growing context, conditions,
   stage, applicability and qualifications. Items are never filtered, merged or hidden, even when
   two are identical or a detail repeats the text. The notes on a fact's cultivation context
-  (`observation.qualifications`) are the one thing left out: they are curation notes, such as
+  (`observation.qualifications`) are left out: they are curation notes, such as
   "Life stage: ripe fruit". The evidence of the checks still shows them.
 - **Codes.** Hortinis gives the catalog's codes short English and French labels: nouns for
   actions, never a composed sentence. The labels cover every code of the pinned schema bundle; a
@@ -175,7 +191,7 @@ crop and variety. It works offline, stores nothing and creates no task, reminder
 - **Source and release.** Each item shows its source link and review status. The release is
   shown once, at the top of the guide.
 - **Descriptions in the crop picker.** The short description under a crop or variety in the
-  picker has no source line, review status or release: an option holds no link. The guide will show
+  picker has no source line, review status or release: an option holds no link. The guide shows
   the description with its source.
 - **Back.** The guide closes on the phone's Back through the browser's `CloseWatcher`, so what is
   under it stays open. Browsers without it (Safari) leave the page, as they do for any dialog.

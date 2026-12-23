@@ -36,6 +36,7 @@ import { CreateGardenHandler } from '../garden/create-garden/create-garden-handl
 import { CurrentGarden } from '../garden/current-garden';
 import { GardenService } from '../garden/garden-service';
 import { GardenSwitcher } from '../garden/garden-switcher/garden-switcher';
+import { GuideDialogs } from '../guide/guide-dialogs';
 import { type Planting } from '../planting';
 import { PlantingDialogs } from '../planting/planting-dialogs';
 import { PlantingService } from '../planting/planting-service';
@@ -109,6 +110,7 @@ export class Plan {
   private readonly planDialogs = inject(PlanDialogs);
   private readonly createGardenHandler = inject(CreateGardenHandler);
   private readonly projectDialogs = inject(ProjectDialogs);
+  protected readonly guides = inject(GuideDialogs);
   private readonly plantingDialogs = inject(PlantingDialogs);
   private readonly today = inject(Today).date;
 

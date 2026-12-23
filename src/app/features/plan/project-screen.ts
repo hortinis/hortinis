@@ -8,6 +8,7 @@ import { AppLanguage } from '../../localization/app-language';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type ProjectView } from '../crop-project';
 import { CurrentGarden } from '../garden/current-garden';
+import { GuideDialogs } from '../guide/guide-dialogs';
 import { PlantingService } from '../planting/planting-service';
 import { SpaceService } from '../space/space-service';
 import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
@@ -48,6 +49,7 @@ export interface ProjectScreenData {
 export class ProjectScreen {
   protected readonly language = inject(AppLanguage);
   protected readonly data = inject<ProjectScreenData>(MAT_DIALOG_DATA);
+  protected readonly guides = inject(GuideDialogs);
   private readonly dialogRef = inject<MatDialogRef<ProjectScreen, 'deleted'>>(MatDialogRef);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);

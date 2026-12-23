@@ -8,6 +8,7 @@ import {
   inject,
   Injector,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -23,9 +24,12 @@ import { MatInput } from '@angular/material/input';
 import { AppLanguage, type Language } from '../../../localization/app-language';
 import { type MessageKey } from '../../../localization/messages.en';
 import { Device } from '../../../utils/device';
+import { GuideLink } from '../../guide/guide-link';
 import { type CatalogNames, type PlantName } from '../../planting';
+import { type EvidencePlanting } from '../../suggestion/catalog-evidence';
 import { type CatalogSubject, type CropCatalogState } from '../crop-catalog';
 import { displayName, searchNames } from '../crop-search.rule';
+import { plantingText } from './planting-model';
 
 /** At most this many catalog crops or varieties are offered at once. */
 const optionLimit = 30;
@@ -63,6 +67,7 @@ interface NameOption<T> {
   host: { '(window:resize)': 'showPanel()' },
   imports: [
     FormField,
+    GuideLink,
     MatAutocomplete,
     MatAutocompleteTrigger,
     MatDivider,
@@ -89,6 +94,10 @@ export class CropFields {
   readonly catalog = input<CropCatalogState>();
   /** The message of a blank crop. */
   readonly blankMessage = input<MessageKey>('cropBlank');
+  /** Offers the growing guide of the chosen catalog crop; Log work does not. */
+  readonly guideLink = input(false);
+  /** The crop and variety whose growing guide to open. */
+  readonly openGuide = output<EvidencePlanting>();
 
   private readonly cropInput = viewChild.required<ElementRef<HTMLInputElement>>('cropInput');
   private readonly cropTrigger = viewChild.required<MatAutocompleteTrigger>('cropTrigger');
@@ -123,6 +132,15 @@ export class CropFields {
 
   protected readonly cropQuery = computed(() => this.fields().cropText().value().trim());
   protected readonly varietyQuery = computed(() => this.fields().varietyText().value().trim());
+
+  /** What the guide row opens: catalog choices only, and nothing without a catalog. */
+  protected readonly guidePlanting = computed<EvidencePlanting | undefined>(() => {
+    const crop = this.fields().crop().value();
+    const variety = this.fields().variety().value();
+    return this.guideLink() && crop && this.catalog()?.status !== 'none'
+      ? { crop, ...(variety ? { variety } : {}) }
+      : undefined;
+  });
 
   /** Whether a suggestion panel is open; the own-name mark waits until it closes. */
   protected readonly cropPanelOpen = signal(false);
@@ -263,6 +281,10 @@ export class CropFields {
 
   protected varietyTyped(): void {
     this.fields().variety().value.set(null);
+  }
+
+  protected guideName(planting: EvidencePlanting): string {
+    return plantingText(planting, this.language.language());
   }
 
   protected tagLabel(language: Language): string {

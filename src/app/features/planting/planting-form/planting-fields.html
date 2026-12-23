@@ -1,5 +1,9 @@
 @let f = fields();
-<hortinis-crop-fields [fields]="f" [catalog]="catalog()" />
+<hortinis-crop-fields
+  [fields]="f"
+  [catalog]="catalog()"
+  [guideLink]="guideLink()"
+  (openGuide)="openGuide.emit($event)" />
 
 <p class="group-label" [id]="startLabelId">{{ language.text('plantingStart') }}</p>
 <mat-button-toggle-group

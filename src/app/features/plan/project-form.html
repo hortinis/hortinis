@@ -30,7 +30,9 @@
         <hortinis-crop-fields
           [fields]="f.names"
           [catalog]="catalog()"
-          blankMessage="cropRequired" />
+          blankMessage="cropRequired"
+          [guideLink]="true"
+          (openGuide)="guides.open($event)" />
 
         <mat-form-field class="field" subscriptSizing="dynamic">
           <mat-label>{{ language.text('space') }}</mat-label>

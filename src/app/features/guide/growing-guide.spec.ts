@@ -221,6 +221,94 @@ describe('GrowingGuide', () => {
     expect(all('.written')).toEqual(['Ne jamais tailler.', 'Se garde.']);
   });
 
+  it('shows the description at the top, naming whose it is, with its source', async () => {
+    value.set({
+      ...full,
+      description: {
+        text: both('A bulb onion.', 'Un oignon.'),
+        scope: 'crop',
+        subjectId: 'onion',
+        subjectNames: { en: 'Onion', fr: 'Oignon' },
+        source: { label: 'seeds.example', url: 'https://seeds.example/onion' },
+        reviewStatus: 'unreviewed',
+      },
+    });
+    await open();
+
+    expect(Array.from(guide()!.querySelector('.description')!.children, clean)).toEqual([
+      'A bulb onion.',
+      'Crop · Onion',
+      'seeds.example (opens outside Hortinis) Not reviewed',
+    ]);
+    expect(guide()!.querySelector('.description')!.nextElementSibling?.className).toBe('section');
+
+    value.set(full);
+    await settle();
+    expect(guide()!.querySelector('.description')).toBeNull();
+  });
+
+  it('makes a place to avoid stand out, above its text', async () => {
+    const site = section(
+      'site',
+      item('s1', {
+        title: { kind: 'role', code: 'avoid' },
+        text: both('Windy places.'),
+      }),
+    );
+    value.set({ ...full, sections: [site] });
+    await open();
+
+    const [heading, written] = Array.from(guide()!.querySelector('.part')!.children);
+    expect(heading?.className).toBe('prohibited');
+    expect(clean(heading)).toBe('Avoid');
+    expect(heading?.querySelector('mat-icon')).not.toBeNull();
+    expect(clean(written)).toBe('Windy places.');
+  });
+
+  it('shows variety traits as label and value rows', async () => {
+    const traits: GuideSection = {
+      id: 'traits',
+      scopes: [
+        {
+          scope: 'variety',
+          subjectId: 'gold',
+          subjectNames: { en: 'Gold', fr: 'Gold' },
+          items: [
+            {
+              factId: 't1',
+              groups: [],
+              details: [],
+              traits: [
+                {
+                  name: { kind: 'trait', code: 'count' },
+                  part: { kind: 'part', code: 'clove' },
+                  values: [
+                    { kind: 'texts', texts: [both('Per bulb')] },
+                    { kind: 'quantity', quantity: { minimum: 9, maximum: 16, unit: 'count' } },
+                  ],
+                  comparedWith: 'Fina',
+                },
+                {
+                  name: { kind: 'trait', code: 'vigour' },
+                  values: [{ kind: 'rating', text: 'Moyenne', score: 5, french: true }],
+                  scale: { kind: 'rating', text: 'SEMAE scale', french: false },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    value.set({ ...full, sections: [traits] });
+    await open();
+
+    expect(all('.traits dt')).toEqual(['Count (clove)', 'Vigour']);
+    expect(all('.traits dd')).toEqual([
+      'Per bulb · 9–16 Compared with Fina',
+      'Moyenne FR (French) (5) SEMAE scale',
+    ]);
+  });
+
   it('jumps to a section from the phone’s section list', async () => {
     await open();
     const jump = () => guide()!.querySelector<HTMLElement>('.jump')!;

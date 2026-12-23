@@ -6,6 +6,7 @@ import { MatIcon } from '@angular/material/icon';
 import { AppLanguage } from '../../localization/app-language';
 import { Device } from '../../utils/device';
 import { Today } from '../../utils/today';
+import { GuideDialogs } from '../guide/guide-dialogs';
 import { type Planting } from '../planting';
 import { type Space } from '../space';
 import { SpaceService } from '../space/space-service';
@@ -41,6 +42,7 @@ export interface ChangePlantingResult {
 export class ChangePlanting {
   protected readonly language = inject(AppLanguage);
   protected readonly device = inject(Device);
+  protected readonly guides = inject(GuideDialogs);
 
   private readonly data = inject<ChangePlantingData>(MAT_DIALOG_DATA);
   private readonly dialog =
