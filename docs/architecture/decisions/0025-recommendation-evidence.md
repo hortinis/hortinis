@@ -50,6 +50,13 @@ after such changes, so that a cleared release can replace it later.
 - **Contents.** Each item carries its fact and subject IDs, the subject's names, each step's
   text as recorded (a language pair or one string), the stage, setting, context and
   qualifications, its source, its review status and the catalog release.
+  Watering guidance, harvest guidance and `days_to_first_harvest` facts leave out the notes of
+  their cultivation context (`observation.qualifications`), which are curation notes. Watering
+  guidance shows its own qualifications and `days_to_first_harvest` its qualifier; harvest
+  guidance has no such field. A real limit belongs in a field that is shown: the fact's text,
+  conditions or setting, or the context's growing system, soil or container, or production
+  setting. Frost and germination facts keep their context notes, which hold limits their values
+  cannot.
 - **Source label.** The link text is the host of the URL in the source's name without `www.`
   (for example `biaugerme.com`), linked to that URL. A source with a real name keeps it and
   links its homepage when it has one. Guidance is not filtered by site.
@@ -179,7 +186,8 @@ crop and variety. It works offline, stores nothing and creates no task, reminder
   stage, applicability and qualifications. Items are never filtered, merged or hidden, even when
   two are identical or a detail repeats the text. The notes on a fact's cultivation context
   (`observation.qualifications`) are left out: they are curation notes, such as
-  "Life stage: ripe fruit". The evidence of the checks still shows them.
+  "Life stage: ripe fruit". Only the frost and germination evidence and the
+  cultivation windows still show them.
 - **Codes.** Hortinis gives the catalog's codes short English and French labels: nouns for
   actions, never a composed sentence. The labels cover every code of the pinned schema bundle; a
   code without a label is shown as recorded. "Do not" stands above the written text with an icon,
