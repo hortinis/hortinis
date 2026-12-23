@@ -151,7 +151,14 @@ function amountsText(
     phrase === 'side-dress'
       ? new Intl.ListFormat(language.language(), { type: 'disjunction' }).format(amounts)
       : amounts.join(' · ');
-  const key = amountPhraseKeys[phrase];
+  const key =
+    phrase === 'side-dress'
+      ? language.plural(
+          Math.max(...quantities.map(({ maximum }) => maximum ?? 0)),
+          'guidePhraseSideDressOne',
+          'guidePhraseSideDressOther',
+        )
+      : amountPhraseKeys[phrase];
   return key ? language.text(key, { v }) : `${v} (${phrase})`;
 }
 

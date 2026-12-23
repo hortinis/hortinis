@@ -154,10 +154,12 @@ crop and variety. It works offline, stores nothing and creates no task, reminder
   with or without a time to harvest.
 - **Description.** The top of the guide shows the variety's own short description
   (`cultivar_description`), or else the crop's (`display_description`), never the broader crop's.
-  It names whose it is and shows its source and review status. Without one, nothing shows.
+  It names whose it is and shows its source and review status. Without one, nothing
+  shows. With a description but no guidance, the guide shows the description and the closing line
+  names every section as empty.
 - **Feeding.** Amounts are shown in each unit the source gives and never converted or evaluated.
   Rates the catalog marks as unresolved (`unresolvedSourceRates`) are left out; the rest of the
-  fact still shows.
+  fact still shows. What an excess comes from is labelled "Avoid", never "Product".
 - **Site.** Each option keeps its role, its codes and its text, including the soil pH recorded in
   the option. "Avoid" stands out as "Do not" does. The separate `soil_ph_range` fact, spacing,
   pollination, eating quality and photos are not shown.

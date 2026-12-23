@@ -548,6 +548,37 @@ describe('growing guide rule', () => {
       });
     });
 
+    it('shows without any guidance, with every section named as empty', () => {
+      const crop = growingGuide(
+        [subject('crop', [described('p', 'plant-concept')])],
+        undefined,
+        '1',
+      );
+      expect(crop).toMatchObject({
+        status: 'guide',
+        sections: [],
+        empty: ['care', 'watering', 'feeding', 'harvest', 'site'],
+        description: {
+          scope: 'crop',
+          text: both('p.'),
+          source: { label: 'Seed house' },
+          reviewStatus: 'accepted',
+        },
+      });
+      expect(crop).not.toHaveProperty('note');
+    });
+
+    it('shows for a variety without guidance whose crop is gone from the catalog', () => {
+      expect(
+        growingGuide([subject('variety', [described('v', 'cultivar')])], catalogVariety, '1'),
+      ).toMatchObject({
+        status: 'guide',
+        note: 'missing-crop',
+        sections: [],
+        description: { scope: 'variety', text: both('v.') },
+      });
+    });
+
     it('is never the broader crop’s', () => {
       const guide = growingGuide(
         [subject('crop', [mulch]), subject('broader-crop', [described('b', 'plant-concept')])],
@@ -767,6 +798,34 @@ describe('growing guide rule', () => {
           'caution',
         ),
       ).toEqual(codes('nutrition', 'new-caution'));
+    });
+
+    it('labels what an excess comes from as something to avoid', () => {
+      const labels = (action: string) =>
+        part(
+          feed({ action, product: both('High nitrogen'), productOptions: [both('A'), both('B')] }),
+        )?.details.map(({ label }) => label);
+      expect(labels('avoid-excess-nutrient')).toEqual(['avoid', 'avoid']);
+      expect(labels('feed')).toEqual(['product', 'product']);
+    });
+
+    it('reads a plain string as text in °C, and only the schema’s codes as codes', () => {
+      const written = feed({
+        action: 'feed',
+        purpose: 'Warm soil above 50 °F',
+        frequency: 'Weekly above 50 °F',
+      });
+      expect(detail(written, 'why')).toEqual({
+        kind: 'texts',
+        texts: ['Warm soil above 10\u00a0°C'],
+      });
+      expect(detail(written, 'often')).toEqual({
+        kind: 'texts',
+        texts: ['Weekly above 10\u00a0°C'],
+      });
+      const coded = feed({ action: 'x', purpose: 'allow-decomposition', frequency: 'uncommon' });
+      expect(detail(coded, 'why')).toEqual(codes('nutrition', 'allow-decomposition'));
+      expect(detail(coded, 'often')).toEqual(codes('nutrition', 'uncommon'));
     });
 
     it('keeps a product and its options', () => {

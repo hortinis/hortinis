@@ -214,6 +214,7 @@ export const labelKeys: Labels = {
   sources: 'guideLabelSources',
   allowed: 'guideLabelAllowed',
   'not-allowed': 'guideLabelNotAllowed',
+  avoid: 'guideLabelAvoid',
   adjust: 'guideLabelAdjust',
   risk: 'guideLabelRisk',
   caution: 'guideLabelCaution',
@@ -471,7 +472,7 @@ export const amountPhraseKeys: Labels = {
   application: 'guidePhraseApplication',
   day: 'guidePhraseDay',
   share: 'guidePhraseShare',
-  'side-dress': 'guidePhraseSideDress',
+  'side-dress': 'guidePhraseSideDressOther',
   'soil-between': 'guidePhraseSoilBetween',
 };
 

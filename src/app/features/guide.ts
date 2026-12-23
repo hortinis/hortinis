@@ -161,7 +161,7 @@ export type Guide =
       status: 'guide';
       release: string;
       description?: GuideDescription;
-      /** The sections with guidance, in order. */
+      /** The sections with guidance, in order; none when only a description was found. */
       sections: GuideSection[];
       /** The sections without guidance, in order. */
       empty: GuideSectionId[];

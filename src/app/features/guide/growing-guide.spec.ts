@@ -247,6 +247,29 @@ describe('GrowingGuide', () => {
     expect(guide()!.querySelector('.description')).toBeNull();
   });
 
+  it('shows a description without guidance, and says every section is empty', async () => {
+    value.set({
+      status: 'guide',
+      release: '2026.12',
+      description: {
+        text: both('A bulb onion.'),
+        scope: 'crop',
+        subjectId: 'onion',
+        subjectNames: { en: 'Onion', fr: 'Oignon' },
+        source: { label: 'seeds.example' },
+        reviewStatus: 'accepted',
+      },
+      sections: [],
+      empty: ['care', 'watering'],
+    });
+    await open();
+
+    expect(all('.description__text')).toEqual(['A bulb onion.']);
+    expect(all('.description .source')).toEqual(['seeds.example Curator accepted']);
+    expect(all('.end')).toEqual(['The catalog has nothing for this crop on: care, watering.']);
+    expect(guide()!.querySelector('.message, .section, .jump')).toBeNull();
+  });
+
   it('makes a place to avoid stand out, above its text', async () => {
     const site = section(
       'site',
@@ -364,7 +387,9 @@ describe('GrowingGuide', () => {
     value.set({ status: 'not-in-catalog', release: '2026.12' });
     await open();
 
-    expect(all('.message p')[0]).toContain('You chose it from catalog 2026.1.');
+    expect(all('.message p')[0]).toBe(
+      'You chose it from catalog 2026.1. Nothing in your garden has changed.',
+    );
     expect(all('.release')).toEqual(['Catalog 2026.12']);
   });
 

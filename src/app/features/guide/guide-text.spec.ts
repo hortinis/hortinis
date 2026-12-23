@@ -120,6 +120,19 @@ describe('guide text', () => {
       'Ensuite : 2 ou 3 apports le long du rang',
     ],
     [
+      { label: 'then', value: { kind: 'amounts', phrase: 'side-dress', quantities: [count(1)] } },
+      'Then: 1 side dressing',
+      'Ensuite : 1 apport le long du rang',
+    ],
+    [
+      {
+        label: 'avoid',
+        value: { kind: 'codes', codes: [{ kind: 'site', code: 'loamy' }] },
+      },
+      'Avoid: loamy',
+      'À éviter : de type terre franche',
+    ],
+    [
       {
         label: 'limit',
         value: { kind: 'amounts', phrase: 'year', quantities: [{ maximum: 90, unit: 'kg/ha' }] },

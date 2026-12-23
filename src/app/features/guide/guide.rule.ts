@@ -91,7 +91,9 @@ export function growingGuide(
     }),
   }));
   const shown = all.filter(({ scopes }) => scopes.length);
-  if (!shown.length) {
+  const top = description(subjects);
+  // A description alone still makes a guide: its closing line says there is no guidance.
+  if (!shown.length && !top) {
     return { status: found('crop') ? 'no-guidance' : 'not-in-catalog', release };
   }
   const guide: Guide = {
@@ -103,7 +105,6 @@ export function growingGuide(
       .filter(({ id, scopes }) => !scopes.length && (id !== 'traits' || found('variety')))
       .map(({ id }) => id),
   };
-  const top = description(subjects);
   if (top) {
     guide.description = top;
   }
@@ -287,9 +288,11 @@ function feedingAction(action: Fields): GuidePart {
   const limit = object(action['limit']);
   const placement = object(action['placement']);
   const nutrition = (label: string, codes: unknown) => codesDetail(label, 'nutrition', codes);
+  // What to avoid must not read as a product to use.
+  const product = action['action'] === 'avoid-excess-nutrient' ? 'avoid' : 'product';
   return part('feeding', action['action'], action['method'], strength, [
-    ...textDetail('product', action['product']),
-    ...textDetail('product', action['productOptions']),
+    ...textDetail(product, action['product']),
+    ...textDetail(product, action['productOptions']),
     ...nutrition('product', action['material']),
     ...array(action['formulationExamples'])
       .map(object)
@@ -349,9 +352,12 @@ function feedingAction(action: Fields): GuidePart {
   ]);
 }
 
-/** A feeding text, or one of the codes the schema has in its place. */
+/** The codes the schema has in place of a feeding purpose or frequency. */
+const feedingCodes: readonly unknown[] = ['allow-decomposition', 'increase-yield', 'uncommon'];
+
+/** A feeding purpose or frequency: a code, or catalog text, which may be one plain string. */
 function textOrCode(label: string, value: unknown): GuideDetail[] {
-  return typeof value === 'string'
+  return feedingCodes.includes(value)
     ? codesDetail(label, 'nutrition', value)
     : textDetail(label, value);
 }

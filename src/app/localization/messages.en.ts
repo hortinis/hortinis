@@ -886,8 +886,7 @@ export const english = {
   guideOwnCropP:
     'The catalog can’t have a guide for it. For a guide, use Change on the planting and choose a catalog crop.',
   guideCropGoneH: '{crop} isn’t in the current catalog',
-  guideCropGoneP:
-    'You chose it from catalog {release}. Your planting and its history haven’t changed.',
+  guideCropGoneP: 'You chose it from catalog {release}. Nothing in your garden has changed.',
   guideNoCatalogH: 'No plant catalog is installed',
   guideNoCatalogP:
     'Guides come from the catalog. You can import one from the menu, under Internal catalog preview.',
@@ -1104,6 +1103,7 @@ export const english = {
   guideLabelSources: 'Preferred products:',
   guideLabelAllowed: 'Allowed:',
   guideLabelNotAllowed: 'Not allowed:',
+  guideLabelAvoid: 'Avoid:',
   guideLabelAdjust: 'Adjust for:',
   guideLabelRisk: 'Risk:',
   guideLabelCaution: 'Caution:',
@@ -1290,7 +1290,8 @@ export const english = {
   guidePhraseApplication: '{v} per application',
   guidePhraseDay: '{v} per day',
   guidePhraseShare: '{v} of the total',
-  guidePhraseSideDress: '{v} side dressings',
+  guidePhraseSideDressOne: '{v} side dressing',
+  guidePhraseSideDressOther: '{v} side dressings',
   guidePhraseSoilBetween: '{v} of soil between product and seed piece',
   guideMonthEarly: 'early {month}',
   guideMonthMid: 'mid-{month}',
