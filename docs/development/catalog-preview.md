@@ -30,6 +30,17 @@ descriptions, variety traits and yields, and extends the harvest, care,
 nutrition, watering, site and pollination guidance. The release is not
 publishable, and its commercial rights clearance is pending.
 
+### Mobile variant 2026.12.22-internal-r7-mobile
+
+Import r7 on desktop. On a phone, import
+`../hortinis-plants/local-output/internal-preview-2026.12.22-internal-r7-mobile/`
+instead. It holds the same plant data with photos of at most 1080 px, and takes
+32 MB instead of 225 MB. It was added at Hortinis Plants commit `113cae5`, and
+its catalog manifest SHA-256 is
+`42cb2adcfbbfb4813a41cb94c6b849e815c37eb24a4da90959d9cb65266056c4`. Take
+`catalog/` and `image-pack/` from the same release; the app rejects a mixed
+pair. The import was checked with an emulated Pixel 7, not a physical phone.
+
 ## Internal release 2026.12.1-internal
 
 Use `../hortinis-plants/local-output/internal-preview-2026.12.1-internal/`
