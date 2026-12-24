@@ -167,6 +167,21 @@ Extend the [evidence contract](../architecture/decisions/0025-recommendation-evi
 
 **Verify** round trips for old and current supported formats, unknown versions, dangling or cross-garden references, altered files, quota failure mid-write, retries and cancellation. Reopen the restored garden and repeat the phone scenario. Confirm existing disabled gardens, catalog images and both snapshot pointers survive. Decide which older backup formats to accept before advertising compatibility with maquette JSON.
 
+### 10. Plan a season automatically
+
+**Depends on** the season draft of milestone 7, the recorded results of milestone 8 and the catalog data listed below. Fill a season draft for the gardener: varieties, spaces, amounts, dates and repeat sowings for the crops they want. The result is an ordinary milestone 7 draft, which the gardener reviews and edits before any crop project is created.
+
+**Settle first**, each in a decision record:
+
+- **Advice.** Hortinis so far shows catalog guidance without advising. Extend the [evidence contract](../architecture/decisions/0025-recommendation-evidence.md) with what automatic planning evaluates and how it chooses between several catalog values.
+- **Weather provider.** The owner wants a weather provider to supply the garden's climate, starting with its last spring frost (2026-12-24). Decide which provider, what location is sent and with what consent, what is stored for offline use, and how the gardener enters or corrects the date by hand.
+
+**Catalog data needed**, measured against 20 common crops in 2026.12.22-internal-r11: sowing and planting times relative to the last frost, and the missing times to harvest, harvest durations, home-garden yields (some recorded yields come from growth chambers or hydroponics and are not used), sun needs, rotation groups and a default spacing for each crop and method. The gardener supplies the sun or shade of each space.
+
+**Accept when** a gardener can choose crops and get a complete editable draft, and can see for each value where it came from: the catalog, the weather provider, their own records or their own choice. A value without evidence stays empty and says why. Choices the gardener has made or edited survive a new automatic run. Nothing is created until the gardener confirms the draft.
+
+**Verify** missing data for each kind of value, a crop that fits no space, beds that are not free in time, a garden without a location, a provider failure and offline use, a corrected frost date, and a second run after edits.
+
 ## Release verification
 
 Use the repository's [development checks](README.md#validation) for each slice. From the first release on, add fake-IndexedDB migration and rollback fixtures before shipping a schema version. Run the browser flow with an installed service worker, network disabled and no previously viewed navigation icons. Recheck focus order, screen-reader names and status announcements, readable evidence in both languages, reduced viewport height and bottom-bar clearance. Check the equivalent sidebar routes at desktop width. Compare screenshots to the [pinned reference](../design/garden-walk/README.md) and verify secondary tools against its destination table before making Garden walk the default for all existing gardens.
