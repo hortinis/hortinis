@@ -16,6 +16,8 @@ export interface PlantingRecord {
   start: 'sown' | 'planted';
   /** Local day, `YYYY-MM-DD`. */
   date: string;
+  /** Seeds when sown, plants when planted. */
+  amount?: number;
   /** Local day the planting was cleared, `YYYY-MM-DD`. */
   clearedOn?: string;
   /** Set with `clearedOn`: the Cleared history entry's ID, generated when cleared. */
@@ -45,6 +47,9 @@ export function toPlanting(record: PlantingRecord): Planting {
   if (record.variety) {
     planting.variety = toPlantName(record.variety);
   }
+  if (record.amount !== undefined) {
+    planting.amount = record.amount;
+  }
   if (record.clearedOn) {
     planting.cleared = record.clearedOn as LocalDate;
   }
@@ -67,6 +72,9 @@ export function toPlantingRecord(
   };
   if (input.variety) {
     record.variety = toPlantName(input.variety);
+  }
+  if (input.amount !== undefined) {
+    record.amount = input.amount;
   }
   return record;
 }

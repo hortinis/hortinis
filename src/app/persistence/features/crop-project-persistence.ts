@@ -12,6 +12,7 @@ import { withWindow } from '../../features/plan/crop-project.rule';
 import { isPoint } from '../../features/plan/plan-geometry.rule';
 import { type Planting } from '../../features/planting';
 import { type Space } from '../../features/space';
+import { sameEvidencePlanting } from '../../features/suggestion/catalog-evidence.rule';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 
@@ -26,6 +27,12 @@ export class PointWithoutPlan extends Error {}
 
 /** A point is not a pair of fractions from 0 to 1. */
 export class PointOutside extends Error {}
+
+/** The project whose remainder to plan is missing, in another garden or not recorded. */
+export class RemainderUnavailable extends Error {}
+
+/** Another project already plans what is left of the recorded one. */
+export class RemainderPlanned extends Error {}
 
 /** What a garden's project views read: its projects, spaces and all its plantings. */
 export interface GardenProjectRecords {
@@ -50,6 +57,21 @@ export function toCropProject(record: CropProjectRecord): CropProject {
   };
   if (record.variety) {
     project.variety = toPlantName(record.variety);
+  }
+  if (record.amount !== undefined) {
+    project.amount = record.amount;
+  }
+  if (record.goal) {
+    project.goal = { ...record.goal };
+  }
+  if (record.evidence) {
+    project.evidence = record.evidence;
+  }
+  if (record.repeat) {
+    project.repeat = { ...record.repeat };
+  }
+  if (record.remainderOf) {
+    project.remainderOf = record.remainderOf;
   }
   if (record.window) {
     project.window = {
@@ -102,7 +124,10 @@ export class CropProjectPersistence {
     });
   }
 
-  /** Adds a project once: a retry with the same ID returns the stored project. */
+  /**
+   * Adds a project once: a retry with the same ID returns the stored project. A recorded
+   * project has at most one project for its remainder; one no longer recorded has none.
+   */
   async create(
     gardenId: HortinisUuid,
     id: HortinisUuid,
@@ -123,6 +148,16 @@ export class CropProjectPersistence {
         start: input.start,
         earlierWindows: [],
       };
+      if (input.remainderOf) {
+        const recorded = await cropProject.get(input.remainderOf);
+        if (recorded?.gardenId !== gardenId || !recorded.plantingId) {
+          throw new RemainderUnavailable('Remainder unavailable.');
+        }
+        if (await this.remainder(gardenId, input.remainderOf)) {
+          throw new RemainderPlanned('Remainder planned.');
+        }
+        record.remainderOf = input.remainderOf;
+      }
       await this.applyInput(record, undefined, input);
       if (input.window) {
         record.window = { ...input.window };
@@ -132,10 +167,20 @@ export class CropProjectPersistence {
     });
   }
 
+  /** The project that plans what is left of a recorded one. */
+  async remainderProject(
+    gardenId: HortinisUuid,
+    id: HortinisUuid,
+  ): Promise<CropProject | undefined> {
+    const record = await this.remainder(gardenId, id);
+    return record && toCropProject(record);
+  }
+
   /**
-   * Changes a project that is not done. A new window keeps the one it had as an earlier
-   * window. Turning the wait on, or moving the project to another space while it waits,
-   * waits for that space's plantings now.
+   * Changes a project that is not done. An amount replaces its goal; without one the goal
+   * stays, and its evidence too while the crop, variety and method do. A new window keeps the
+   * one it had as an earlier window. Turning the wait on, or moving the project to another
+   * space while it waits, waits for that space's plantings now.
    */
   async change(
     gardenId: HortinisUuid,
@@ -154,7 +199,23 @@ export class CropProjectPersistence {
         start: input.start,
         earlierWindows: existing.earlierWindows,
       };
+      if (existing.repeat) {
+        record.repeat = existing.repeat;
+      }
+      if (existing.remainderOf) {
+        record.remainderOf = existing.remainderOf;
+      }
       await this.applyInput(record, existing, input);
+      if (existing.goal && input.amount === undefined) {
+        record.goal = existing.goal;
+        if (
+          existing.evidence &&
+          existing.start === input.start &&
+          sameEvidencePlanting(existing, input)
+        ) {
+          record.evidence = existing.evidence;
+        }
+      }
       Object.assign(record, this.windowFields(existing, input.window, today));
       await cropProject.put(record);
       return toCropProject(record);
@@ -194,14 +255,16 @@ export class CropProjectPersistence {
 
   /**
    * Adds the project's planting in its space, sown or planted on `day`, and marks the project
-   * done, in one transaction. A project already recorded returns its planting unchanged, so a
-   * double tap or a second tab records once.
+   * done, in one transaction. The planting takes the real `amount`; the project keeps its
+   * planned one, so reopening it restores the plan. A project already recorded returns its
+   * planting unchanged, so a double tap or a second tab records once.
    */
   async record(
     gardenId: HortinisUuid,
     id: HortinisUuid,
     plantingId: HortinisUuid,
     day: LocalDate,
+    amount?: number,
   ): Promise<{ project: CropProject; planting: Planting }> {
     const { garden, space, planting, cropProject } = this.database;
     return this.database.transaction('rw', garden, space, planting, cropProject, async () => {
@@ -221,6 +284,7 @@ export class CropProjectPersistence {
         ...(existing.variety ? { variety: toPlantName(existing.variety) } : {}),
         start: existing.start,
         date: day,
+        ...(amount === undefined ? {} : { amount }),
       });
       await planting.add(plantingRecord);
       const record: CropProjectRecord = { ...existing, plantingId, recordedOn: day };
@@ -230,7 +294,7 @@ export class CropProjectPersistence {
   }
 
   /**
-   * Sets the space, variety, point and wait of `record` from the input. A point is kept while
+   * Sets the variety, amount, point and wait of `record` from the input. A point is kept while
    * its space is off the plan, hidden until the space is redrawn; only a new or changed point
    * needs the space on the plan. The wait list is frozen once, even when empty, and kept on
    * later changes; moving the project to another space freezes that space's plantings.
@@ -243,6 +307,9 @@ export class CropProjectPersistence {
     const space = await this.requireSpace(record.gardenId, input.spaceId);
     if (input.variety) {
       record.variety = toPlantName(input.variety);
+    }
+    if (input.amount !== undefined) {
+      record.amount = input.amount;
     }
     const sameSpace = existing?.spaceId === input.spaceId;
     const kept = sameSpace && !space.rectangle ? existing?.point : undefined;
@@ -298,6 +365,14 @@ export class CropProjectPersistence {
       throw new ProjectDone('Crop project done.');
     }
     return existing;
+  }
+
+  private remainder(gardenId: HortinisUuid, id: HortinisUuid) {
+    return this.database.cropProject
+      .where('gardenId')
+      .equals(gardenId)
+      .filter(({ remainderOf }) => remainderOf === id)
+      .first();
   }
 
   private async requireGarden(gardenId: HortinisUuid): Promise<void> {

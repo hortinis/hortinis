@@ -11,6 +11,32 @@ import {
 import { type Planting } from '../planting';
 import { type LocalDate } from '../../utils/local-date.rule';
 
+/** An amount of seeds or plants is a whole number from 1 to 100 000. */
+export function isAmount(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= 100_000;
+}
+
+/**
+ * What is left to plan of a recorded project: its planned amount minus its planting's, when
+ * both exist, count the same thing (seeds or plants) and no project plans the rest already.
+ */
+export function remainingAmount(
+  project: CropProject,
+  planting: Planting | undefined,
+  projects: readonly CropProject[],
+): number | undefined {
+  if (
+    project.amount === undefined ||
+    planting?.amount === undefined ||
+    planting.start !== project.start ||
+    projects.some(({ remainderOf }) => remainderOf === project.id)
+  ) {
+    return undefined;
+  }
+  const remaining = project.amount - planting.amount;
+  return remaining > 0 ? remaining : undefined;
+}
+
 export type WindowProblem = 'start-missing' | 'end-missing' | 'window-reversed';
 
 /** A project window has both days or neither, and ends on or after its start. */

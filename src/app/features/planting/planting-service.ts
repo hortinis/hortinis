@@ -12,6 +12,7 @@ import { type CommandResult } from '../../utils/command-result';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type CropProject } from '../crop-project';
+import { isAmount } from '../plan/crop-project.rule';
 import {
   type GardenPlanting,
   type Planting,
@@ -25,6 +26,7 @@ export type PlantingFailure =
   | 'space-unavailable'
   | 'planting-unavailable'
   | 'crop-blank'
+  | 'amount-invalid'
   | 'date-in-future'
   | 'cleared-before-start'
   | 'date-after-cleared';
@@ -101,7 +103,7 @@ export class PlantingService {
     }
   }
 
-  /** Changes crop, variety, Sown or Planted, date or space. History and tasks follow. */
+  /** Changes crop, variety, Sown or Planted, amount, date or space. History and tasks follow. */
   async change(
     id: HortinisUuid,
     input: PlantingInput,
@@ -160,10 +162,13 @@ export class PlantingService {
 
   private check(
     input: PlantingInput,
-  ): CommandResult<'crop-blank' | 'date-in-future', PlantingInput> {
+  ): CommandResult<'crop-blank' | 'amount-invalid' | 'date-in-future', PlantingInput> {
     const crop = cleanName(input.crop);
     if (!crop) {
       return { ok: false, failure: 'crop-blank' };
+    }
+    if (input.amount !== undefined && !isAmount(input.amount)) {
+      return { ok: false, failure: 'amount-invalid' };
     }
     if (input.date > this.clock.today()) {
       return { ok: false, failure: 'date-in-future' };

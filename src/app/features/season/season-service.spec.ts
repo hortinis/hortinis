@@ -1,0 +1,377 @@
+import 'fake-indexeddb/auto';
+import { ApplicationRef } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { SeasonService } from './season-service';
+import { previewFixture } from '../../../../test/catalog-preview-fixture';
+import { CropProjectPersistence } from '../../persistence/features/crop-project-persistence';
+import { GardenPersistence } from '../../persistence/features/garden-persistence';
+import { SeasonDraftPersistence } from '../../persistence/features/season-draft-persistence';
+import { SpacePersistence } from '../../persistence/features/space-persistence';
+import { HortinisDatabase } from '../../persistence/hortinis-database';
+import { CLOCK, fixedClock } from '../../utils/clock';
+import { type LocalDate } from '../../utils/local-date.rule';
+import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
+import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
+import { type CropProject } from '../crop-project';
+import { type PlantName } from '../planting';
+import { type SeasonRow } from '../season-draft';
+
+const day = (value: string) => value as LocalDate;
+const dates = { start: day('2027-03-15'), end: day('2027-03-28') };
+
+describe('SeasonService', () => {
+  let name: string;
+  let database: HortinisDatabase;
+  let service: SeasonService;
+  let projects: CropProjectPersistence;
+  let gardenId: HortinisUuid;
+  let bed: HortinisUuid;
+
+  const catalog = (subjectId: string): PlantName => ({
+    source: 'catalog',
+    subjectId,
+    release: '1.0.0',
+    names: { en: subjectId },
+  });
+
+  const row = (fields: Partial<SeasonRow> = {}): SeasonRow => ({
+    id: generateUuidV7(),
+    crop: { source: 'own', name: 'Radish' },
+    start: 'sown',
+    spaceId: bed,
+    dates,
+    ...fields,
+  });
+
+  beforeEach(async () => {
+    name = `hortinis-season-${crypto.randomUUID()}`;
+    database = new HortinisDatabase(name);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: HortinisDatabase, useValue: database },
+        { provide: CLOCK, useValue: fixedClock(new Date(2027, 0, 19, 9)) },
+      ],
+    });
+    service = TestBed.inject(SeasonService);
+    projects = TestBed.inject(CropProjectPersistence);
+    const gardens = TestBed.inject(GardenPersistence);
+    const spaces = TestBed.inject(SpacePersistence);
+    gardenId = (await gardens.createGarden({ name: 'Home' })).id;
+    await gardens.setSize(gardenId, { width: 12, length: 8 });
+    bed = (await spaces.createSpace(gardenId, { name: 'Bed' })).id;
+    await spaces.place(gardenId, bed, { x: 0, y: 0, width: 6, length: 1.2 });
+  });
+
+  afterEach(async () => {
+    database.close();
+    await database.delete();
+  });
+
+  const draft = () => TestBed.inject(SeasonDraftPersistence).get(gardenId);
+  const rowIds = async () => (await draft())?.rows.map(({ id }) => id) ?? [];
+  const planned = async (): Promise<CropProject[]> =>
+    (await projects.listGarden(gardenId)).projects;
+
+  async function add(...rows: SeasonRow[]): Promise<void> {
+    for (const item of rows) {
+      await expect(service.addRow(gardenId, item)).resolves.toEqual({ ok: true });
+    }
+  }
+
+  /** The same service on its own connection, as a second tab has. */
+  function secondTab(): { service: SeasonService; close: () => void } {
+    const other = new HortinisDatabase(name);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: HortinisDatabase, useValue: other },
+        { provide: CLOCK, useValue: fixedClock(new Date(2027, 0, 19, 9)) },
+      ],
+    });
+    return { service: TestBed.inject(SeasonService), close: () => other.close() };
+  }
+
+  function install(files: Map<string, Buffer>): Promise<void> {
+    return TestBed.inject(CatalogPreviewService).import(
+      [...files].map(([fileName, bytes]) => ({
+        name: fileName,
+        size: bytes.length,
+        arrayBuffer: () => Promise.resolve(Uint8Array.from(bytes).buffer),
+      })),
+      new AbortController().signal,
+    );
+  }
+
+  describe('the draft', () => {
+    it('starts with its first row, follows writes and goes with its last', async () => {
+      const live = TestBed.runInInjectionContext(() => service.draft(() => gardenId));
+      const settled = async (read: () => boolean) => {
+        for (let attempt = 0; attempt < 100 && !read(); attempt++) {
+          await TestBed.inject(ApplicationRef).whenStable();
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        expect(read()).toBe(true);
+      };
+      await settled(() => live.value() === null);
+
+      const radish = row({ crop: { source: 'own', name: ' Radish ' } });
+      await add(radish);
+      await settled(() => live.value()?.rows.length === 1);
+      expect(live.value()).toEqual({
+        gardenId,
+        rows: [{ ...radish, crop: { source: 'own', name: 'Radish' } }],
+        changedOn: '2027-01-19',
+      });
+
+      await service.removeRow(gardenId, radish.id);
+      await settled(() => live.value() === null);
+      await expect(database.seasonDraft.count()).resolves.toBe(0);
+    });
+
+    it('puts a removed row back in its place', async () => {
+      const [first, second, third] = [row(), row(), row()];
+      await add(first, second, third);
+      await service.removeRow(gardenId, second.id);
+
+      await add(second, second);
+
+      await expect(rowIds()).resolves.toEqual([first.id, second.id, third.id]);
+    });
+
+    it('refuses bad values, another garden’s space and a removed garden', async () => {
+      const gardens = TestBed.inject(GardenPersistence);
+      const other = await gardens.createGarden({ name: 'Other' });
+      const failure = async (item: SeasonRow, garden = gardenId) => {
+        const result = await service.addRow(garden, item);
+        return result.ok ? undefined : result.failure;
+      };
+
+      await expect(failure(row({ crop: { source: 'own', name: ' ' } }))).resolves.toBe(
+        'crop-blank',
+      );
+      await expect(failure(row({ entry: { kind: 'count', amount: 0 } }))).resolves.toBe(
+        'amount-invalid',
+      );
+      await expect(failure(row(), other.id)).resolves.toBe('space-unavailable');
+      await add(row());
+      await gardens.disableGarden(gardenId);
+      await expect(failure(row())).resolves.toBe('garden-unavailable');
+      await expect(database.seasonDraft.count()).resolves.toBe(1);
+    });
+
+    it('keeps the rows of two tabs and does not bring back a row that has left', async () => {
+      const [first, second] = [row(), row()];
+      await add(first, second);
+      const tab = secondTab();
+
+      await Promise.all([
+        service.changeRow(gardenId, { ...first, start: 'planted' }),
+        tab.service.changeRow(gardenId, { ...second, start: 'planted' }),
+        tab.service.addRow(gardenId, row()),
+      ]);
+      const stored = (await database.seasonDraft.get(gardenId))?.rows;
+      expect(stored?.map(({ start }) => start)).toEqual(['planted', 'planted', 'sown']);
+
+      await service.removeRow(gardenId, first.id);
+      await expect(tab.service.changeRow(gardenId, first)).resolves.toEqual({
+        ok: false,
+        failure: 'row-unavailable',
+      });
+      tab.close();
+    });
+
+    it('discards every row', async () => {
+      await add(row(), row());
+      await service.discard(gardenId);
+      await expect(draft()).resolves.toBeNull();
+    });
+  });
+
+  describe('create', () => {
+    it('creates one project per sowing and keeps unfinished rows', async () => {
+      const radish = row({
+        repeat: { count: 2, weeksApart: 3 },
+        entry: { kind: 'count', amount: 60 },
+        variety: { source: 'own', name: 'Flamboyant' },
+      });
+      const unfinished = row();
+      delete unfinished.spaceId;
+      await add(radish, unfinished);
+      const creation = service.prepare([radish]);
+
+      await expect(service.create(gardenId, creation)).resolves.toEqual({ ok: true });
+
+      const ids = creation.rows[0]?.projectIds ?? [];
+      const common = {
+        gardenId,
+        spaceId: bed,
+        crop: radish.crop,
+        variety: radish.variety,
+        start: 'sown',
+        amount: 60,
+        earlierWindows: [],
+      };
+      await expect(planned()).resolves.toEqual([
+        { ...common, id: ids[0], window: dates, repeat: { index: 1, count: 2 } },
+        {
+          ...common,
+          id: ids[1],
+          window: { start: '2027-04-05', end: '2027-04-18' },
+          repeat: { index: 2, count: 2 },
+        },
+      ]);
+      await expect(rowIds()).resolves.toEqual([unfinished.id]);
+    });
+
+    it('creates once on a double call, a retry and from a second tab', async () => {
+      const radish = row();
+      await add(radish);
+      const creation = service.prepare([radish]);
+
+      const results = await Promise.all([
+        service.create(gardenId, creation),
+        service.create(gardenId, creation),
+      ]);
+      expect(results).toEqual([{ ok: true }, { ok: true }]);
+      await expect(service.create(gardenId, creation)).resolves.toEqual({ ok: true });
+      const tab = secondTab();
+      await expect(tab.service.create(gardenId, tab.service.prepare([radish]))).resolves.toEqual({
+        ok: false,
+        failure: 'draft-changed',
+      });
+      tab.close();
+
+      await expect(planned()).resolves.toHaveLength(1);
+      await expect(database.seasonDraft.count()).resolves.toBe(0);
+    });
+
+    it('creates once when two tabs create at the same time', async () => {
+      const radish = row();
+      await add(radish);
+      const tab = secondTab();
+
+      const results = await Promise.all([
+        service.create(gardenId, service.prepare([radish])),
+        tab.service.create(gardenId, tab.service.prepare([radish])),
+      ]);
+
+      expect(results.filter(({ ok }) => ok)).toHaveLength(1);
+      await expect(planned()).resolves.toHaveLength(1);
+      tab.close();
+    });
+
+    it('writes nothing when a row changed, is not ready or a write fails', async () => {
+      const [radish, leek] = [row(), row()];
+      const undated = row();
+      delete undated.dates;
+      await add(radish, leek, undated);
+      const reviewed = service.prepare([radish, leek]);
+      await service.changeRow(gardenId, { ...leek, start: 'planted' });
+
+      await expect(service.create(gardenId, reviewed)).resolves.toEqual({
+        ok: false,
+        failure: 'draft-changed',
+      });
+      await expect(service.create(gardenId, service.prepare([radish, undated]))).resolves.toEqual({
+        ok: false,
+        failure: 'row-not-ready',
+      });
+      const put = vi.spyOn(database.seasonDraft, 'put').mockRejectedValue(new Error('Quota'));
+      await expect(service.create(gardenId, service.prepare([radish]))).rejects.toThrow('Quota');
+      put.mockRestore();
+
+      await expect(planned()).resolves.toEqual([]);
+      await expect(rowIds()).resolves.toEqual([radish.id, leek.id, undated.id]);
+    });
+
+    it('turns the whole space into its area, once it is on the plan', async () => {
+      const whole = row({ entry: { kind: 'whole-space' } });
+      await add(whole);
+      const spaces = TestBed.inject(SpacePersistence);
+      await spaces.removeFromPlan(gardenId, bed);
+      const creation = service.prepare([whole]);
+      await expect(service.create(gardenId, creation)).resolves.toMatchObject({
+        failure: 'row-not-ready',
+      });
+
+      await spaces.place(gardenId, bed, { x: 0, y: 0, width: 6, length: 1.2 });
+      await service.create(gardenId, creation);
+
+      await expect(planned()).resolves.toMatchObject([
+        {
+          goal: { kind: 'area', squareMetres: 7.2 },
+          evidence: { yield: { kind: 'missing', reason: 'own-crop' } },
+        },
+      ]);
+    });
+
+    it('saves what a goal was estimated with, readable after a catalog change', async () => {
+      await install(previewFixture({ gardenSeason: true }));
+      const wanted = row({
+        crop: catalog('season_crop'),
+        entry: { kind: 'harvest', kilograms: 10 },
+        spacing: { source: 'catalog', id: 'season_crop_rows/0/0' },
+      });
+      const counted = row({ crop: catalog('season_crop'), entry: { kind: 'count', amount: 6 } });
+      await add(wanted, counted);
+      await service.create(gardenId, service.prepare([wanted, counted]));
+      const [goal, number] = await planned();
+      expect(goal).toMatchObject({
+        goal: { kind: 'harvest', kilograms: 10 },
+        evidence: {
+          release: '1.0.0',
+          spacing: { source: 'catalog', spacing: { id: 'season_crop_rows/0/0' } },
+          yield: {
+            kind: 'used',
+            yield: { factId: 'season_crop_yield', harvestedPart: { en: 'root', fr: 'racine' } },
+          },
+        },
+      });
+      expect(goal).not.toHaveProperty('amount');
+      expect(number).not.toHaveProperty('evidence');
+
+      await install(previewFixture({ version: '2.0.0' }));
+
+      expect((await planned())[0]).toEqual(goal);
+    });
+  });
+
+  describe('undoCreate', () => {
+    it('brings the rows back into the current draft, or a new one', async () => {
+      const [radish, leek, bean] = [row(), row(), row()];
+      await add(radish, leek, bean);
+      const first = service.prepare([leek]);
+      await service.create(gardenId, first);
+      await expect(service.undoCreate(gardenId, first)).resolves.toEqual({ ok: true });
+      await expect(rowIds()).resolves.toEqual([radish.id, leek.id, bean.id]);
+
+      const all = service.prepare([radish, leek, bean]);
+      await service.create(gardenId, all);
+      await expect(draft()).resolves.toBeNull();
+      await service.undoCreate(gardenId, all);
+
+      await expect(rowIds()).resolves.toEqual([radish.id, leek.id, bean.id]);
+      await expect(planned()).resolves.toEqual([]);
+    });
+
+    it.each(['recorded', 'deleted'])('changes nothing once a project is %s', async (change) => {
+      const radish = row({ repeat: { count: 2, weeksApart: 1 } });
+      await add(radish);
+      const creation = service.prepare([radish]);
+      await service.create(gardenId, creation);
+      const id = creation.rows[0]!.projectIds[1]!;
+      await (change === 'recorded'
+        ? projects.record(gardenId, id, generateUuidV7(), day('2027-01-19'))
+        : projects.delete(gardenId, id));
+      const before = await planned();
+
+      await expect(service.undoCreate(gardenId, creation)).resolves.toEqual({
+        ok: false,
+        failure: 'projects-changed',
+      });
+
+      await expect(planned()).resolves.toEqual(before);
+      await expect(draft()).resolves.toBeNull();
+    });
+  });
+});

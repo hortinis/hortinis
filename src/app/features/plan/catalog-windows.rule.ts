@@ -18,10 +18,13 @@ import {
   type WindowCondition,
   type WindowTiming,
 } from '../suggestion';
+import { type ProjectWindow } from '../crop-project';
+import { type LocalDate } from '../../utils/local-date.rule';
 
 /*
  * The catalog's sowing and planting windows, shown as written (ADR-0025). Hortinis never
- * evaluates a window, compares it with the garden or filters it by region.
+ * evaluates a window, compares it with the garden or filters it by region. Only when the gardener
+ * asks to use a window's dates does it work out the next time the window comes round.
  */
 
 /** The actions of a sowing or planting window. Harvest windows are not shown. */
@@ -118,6 +121,31 @@ function timingOf(rule: CatalogRecord, broader: boolean): WindowTiming | undefin
     result.limitations = limitations;
   }
   return result;
+}
+
+/** A day of the year in `year`; 29 February is the 28th in a common year. */
+function dayIn(year: number, { month, day }: MonthDay): LocalDate {
+  const leap = new Date(Date.UTC(year, 1, 29)).getUTCMonth() === 1;
+  const shown = month === 2 && day === 29 && !leap ? 28 : day;
+  const two = (value: number) => String(value).padStart(2, '0');
+  return `${String(year).padStart(4, '0')}-${two(month)}-${two(shown)}` as LocalDate;
+}
+
+/**
+ * The next time a day-and-month window comes round: the earliest one that has not ended
+ * `today`, so one that is open now counts. A window whose end is written before its start runs
+ * over the year end.
+ */
+export function nextOccurrence(
+  { start, end }: { start: MonthDay; end: MonthDay },
+  today: LocalDate,
+): ProjectWindow {
+  const overYearEnd = end.month * 100 + end.day < start.month * 100 + start.day ? 1 : 0;
+  let year = Number(today.slice(0, 4)) - 1;
+  while (dayIn(year + overYearEnd, end) < today) {
+    year += 1;
+  }
+  return { start: dayIn(year, start), end: dayIn(year + overYearEnd, end) };
 }
 
 /** Hortinis shows an active sowing or planting rule whose content review was not rejected. */

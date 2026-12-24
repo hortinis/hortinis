@@ -2,10 +2,12 @@ import {
   checkClearedDay,
   checkWindow,
   groupProjects,
+  isAmount,
   plannedHere,
   projectStatus,
   projectTiming,
   projectWait,
+  remainingAmount,
   withWindow,
 } from './crop-project.rule';
 import { type CropProject, type ProjectView } from '../crop-project';
@@ -186,5 +188,45 @@ describe('checkClearedDay', () => {
     ['tomorrow', '2026-05-13', 'in-future'],
   ])('checks %s', (_, cleared, problem) => {
     expect(checkClearedDay(day('2026-03-02'), day(cleared), day('2026-05-12'))).toBe(problem);
+  });
+});
+
+describe('isAmount', () => {
+  it.each([
+    [1, true],
+    [100_000, true],
+    [0, false],
+    [100_001, false],
+    [2.5, false],
+    [Number.NaN, false],
+  ])('checks %s', (value, valid) => {
+    expect(isAmount(value)).toBe(valid);
+  });
+});
+
+describe('remainingAmount', () => {
+  const planned = project({ amount: 60 });
+  const recorded = (fields: Partial<Planting> = {}) => ({
+    ...planting('Lettuce'),
+    amount: 40,
+    ...fields,
+  });
+
+  it.each<[string, CropProject, Planting | undefined, number | undefined]>([
+    ['fewer', planned, recorded(), 20],
+    ['as many', planned, recorded({ amount: 60 }), undefined],
+    ['more', planned, recorded({ amount: 70 }), undefined],
+    ['no recorded amount', planned, planting('Lettuce'), undefined],
+    ['no planned amount', project(), recorded(), undefined],
+    ['a goal', project({ goal: { kind: 'harvest', kilograms: 5 } }), recorded(), undefined],
+    ['plants against seeds', planned, recorded({ start: 'planted' }), undefined],
+    ['nothing recorded', planned, undefined, undefined],
+  ])('offers the rest after %s', (_, of, planting, remaining) => {
+    expect(remainingAmount(of, planting, [of])).toBe(remaining);
+  });
+
+  it('offers nothing once another project plans the rest', () => {
+    const rest = project({ id: id('rest'), remainderOf: planned.id });
+    expect(remainingAmount(planned, recorded(), [planned, rest])).toBeUndefined();
   });
 });

@@ -1,4 +1,5 @@
-import { catalogWindows } from './catalog-windows.rule';
+import { catalogWindows, nextOccurrence } from './catalog-windows.rule';
+import { type LocalDate } from '../../utils/local-date.rule';
 import { type CatalogRecord, type SubjectRecords } from '../suggestion/catalog-evidence.rule';
 import { type EvidenceScope } from '../suggestion';
 
@@ -246,5 +247,24 @@ describe('catalogWindows', () => {
         ]),
       ]),
     ).toEqual([]);
+  });
+});
+
+describe('nextOccurrence', () => {
+  it.each([
+    ['later this year', [3, 15], [5, 16], '2027-01-19', '2027-03-15', '2027-05-16'],
+    ['open now', [3, 15], [5, 16], '2027-04-20', '2027-03-15', '2027-05-16'],
+    ['on its last day', [3, 15], [5, 16], '2027-05-16', '2027-03-15', '2027-05-16'],
+    ['ended yesterday', [3, 15], [5, 16], '2027-05-17', '2028-03-15', '2028-05-16'],
+    ['over the year end, to come', [10, 15], [3, 30], '2027-06-01', '2027-10-15', '2028-03-30'],
+    ['over the year end, open', [10, 15], [3, 30], '2027-01-19', '2026-10-15', '2027-03-30'],
+    ['to 29 February', [2, 1], [2, 29], '2027-01-19', '2027-02-01', '2027-02-28'],
+    ['to 29 February in a leap year', [2, 1], [2, 29], '2028-02-29', '2028-02-01', '2028-02-29'],
+    ['from 29 February', [2, 29], [4, 1], '2027-01-19', '2027-02-28', '2027-04-01'],
+  ])('finds a window %s', (_, start, end, today, from, to) => {
+    const monthDay = ([month = 0, day = 0]: number[]) => ({ month, day });
+    expect(
+      nextOccurrence({ start: monthDay(start), end: monthDay(end) }, today as LocalDate),
+    ).toEqual({ start: from, end: to });
   });
 });
