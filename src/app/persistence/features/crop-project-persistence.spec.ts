@@ -385,4 +385,42 @@ describe('CropProjectPersistence', () => {
 
     await expect(database.cropProject.count()).resolves.toBe(0);
   });
+
+  describe('goals', () => {
+    const goal = { kind: 'harvest' as const, kilograms: 10 };
+    const evidence = { yield: { kind: 'missing' as const, reason: 'own-crop' as const } };
+    let id: HortinisUuid;
+
+    beforeEach(async () => {
+      id = generateUuidV7();
+      await projects.create(gardenId, id, bean());
+      await database.cropProject.update(id, { goal, evidence, repeat: { index: 2, count: 4 } });
+    });
+
+    it('keeps the goal, its evidence and the repeat through a reschedule and a change', async () => {
+      await projects.reschedule(gardenId, id, undefined, today);
+      const changed = await projects.change(gardenId, id, bean({ spaceId: west }), today);
+
+      expect(changed).toMatchObject({ goal, evidence, repeat: { index: 2, count: 4 } });
+    });
+
+    it.each<[string, Partial<CropProjectInput>]>([
+      ['crop', { crop: { source: 'own', name: 'Pea' } }],
+      ['variety', { variety: { source: 'own', name: 'Kelvedon' } }],
+      ['method', { start: 'planted' }],
+    ])('drops the evidence but not the goal with another %s', async (_, fields) => {
+      const changed = await projects.change(gardenId, id, bean(fields), today);
+
+      expect(changed.goal).toEqual(goal);
+      expect(changed).not.toHaveProperty('evidence');
+    });
+
+    it('replaces the goal with an amount', async () => {
+      const changed = await projects.change(gardenId, id, bean({ amount: 60 }), today);
+
+      expect(changed).toMatchObject({ amount: 60, repeat: { index: 2, count: 4 } });
+      expect(changed).not.toHaveProperty('goal');
+      expect(changed).not.toHaveProperty('evidence');
+    });
+  });
 });

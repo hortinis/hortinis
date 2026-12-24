@@ -27,10 +27,14 @@ after such changes, so that a cleared release can replace it later.
 - Hortinis owns each check's logic and decides when a check applies. The catalog only supplies
   the evidence shown with it.
 - The app evaluates only the gardener's observation and, from Garden walk milestone 3
-  subsession 3 on, germination time (`germination_profile` duration) and time to harvest. The
+  subsession 3 on, germination time (`germination_profile` duration) and time to harvest. Later
+  milestones add the forecast and `frost_sensitivity`
+  ([forecast precautions](#forecast-precautions)), the next occurrence of a window whose dates
+  the gardener asks to use ([catalog cultivation windows](#catalog-cultivation-windows)) and
+  yield and spacing ([season estimates](#season-estimates)). The
   watering check evaluates the "Soil near the roots" observation alone: Dry opens a suggestion,
   Moist and no check do not.
-- Everything else in catalog guidance is shown as written and never evaluated: stage, observation
+- Apart from these, catalog guidance is shown as written and never evaluated: stage, observation
   trigger, conditions, amounts and their timing, intervals, applicability, source setting,
   cultivation context and qualifications. Guidance is never filtered by setting, and spaces get
   no type.
@@ -125,12 +129,17 @@ From Garden walk milestone 4 on, a forecast the gardener enters can lead to prec
 From Garden walk milestone 5 on, the crop project form and the project show the catalog's
 sowing and planting windows.
 
-- **Shown as written, never evaluated.** Hortinis does not compare a window with the garden,
+- **Shown as written, never judged.** Hortinis does not compare a window with the garden,
   its region or the project's dates, does not filter windows by region or growing system, and
   makes no "time to sow" suggestion. Each window shows its regions (the geographic contexts its
   cultivation context names), growing system, qualifications, scope, subject names, source,
   review status and release. A calendar window that runs over the year end is shown as
   written.
+- **Use these dates.** From milestone 7 on, the gardener can take the dates of a calendar window
+  for a project or a season draft. Hortinis then works out the window's next occurrence: the
+  earliest one that has not ended today, with its year. 29 February becomes the 28th in a common
+  year. The dates stay editable, no window is picked for the gardener, and a conditional season
+  has no dates to use.
 - **Subject chain.** As for evidence items: the catalog variety (`variety`), the catalog crop
   (`crop`) and the crop above a growing type (`broader-crop`), in that order. A crop the
   gardener named, a missing subject and no catalog each say so; the crop can still be planned.
@@ -147,6 +156,50 @@ sowing and planting windows.
   and growing degree days: they need dates or measurements of the garden, which Hortinis
   does not evaluate. In release 2026.12.1-internal this leaves out 13 of 113 rules: 10
   harvest windows, 2 relative to the last spring frost and 1 soil temperature threshold.
+
+### Season estimates
+
+From Garden walk milestone 7 on, a season draft estimates seeds or plants, area and harvest from
+the one value the gardener enters for a crop.
+
+- **What Hortinis evaluates.** Only yield and spacing arithmetic on the gardener's entry. Plants
+  per m² are 10 000 divided by the distance in the row times the distance between rows, in cm.
+  Area is a number of plants divided by that density, and harvest is area times yield; the reverse
+  gives area and plants from a harvest. Ranges combine by their extremes, are never averaged and
+  are rounded only for display.
+- **Seeds are not plants.** An area or a harvest gives plants left growing, never a number of
+  seeds. An area from a number of seeds counts every seed as a plant, and the screens say so.
+- **Spacings.** Steps of `establishment_guidance` with both a `within-row` and a `between-row`
+  distance, from the variety, the crop and the broader crop. All are listed with their action,
+  material, layout, setting, conditions and what they apply to. They are not filtered or ranked
+  by setting, so a greenhouse spacing is listed with its setting shown. None is preselected, and
+  the gardener can type their own. Distances in metres, inches or feet become centimetres. Steps
+  with only one distance, such as `final-spacing`, are left out: Hortinis does not assume a
+  layout.
+- **Yields.** `yield` facts in `kg/m2` on `planted-area`. Hortinis uses the nearest level that has
+  a usable one: variety, then crop, then broader crop. A yield is never used for the crop above
+  its subject. With several at that level the gardener chooses, and none is preselected. Each
+  keeps its harvested part, place and time basis; one per `production-year` is used as given,
+  with that basis shown.
+- **Yields left out.** A yield from a growth chamber, hydroponics or soilless growing is not used,
+  because a garden bed cannot be compared with it, and the screens say why there is no figure. In
+  release 2026.12.22-internal-r11 the growing system exists only as the context note "Growing
+  system: …" while the structured `growingSystem` is `unknown`. A text rule therefore reads that
+  English note and leaves out seven facts: Lettuce, Loose-leaf lettuce, Spinach, Swiss chard,
+  Sweet basil, Garden purslane and Golden garden purslane. Tunnels and greenhouses with soil or
+  substrate stay. A structured catalog field should replace this rule.
+- **Context notes.** Yields show the notes of their cultivation context
+  (`observation.qualifications`), unlike most guidance, because the growing system is there.
+- **Missing values.** An estimate without what it needs has no number and gives its reason: no
+  spacing chosen, no yield, a yield not used, a yield not chosen, a crop the gardener named, no
+  catalog or a space not on the plan. Hortinis never fills it with a default.
+- **Never inferred.** Hortinis chooses no crop, space, date, variety or spacing, and does not judge
+  whether a space is large enough.
+- **Saved copy.** The draft keeps the gardener's choices as catalog IDs and reads the active
+  snapshot; a choice that snapshot does not have counts as not chosen. A crop project planned by
+  area or harvest saves a copy of the spacing and yield used, or the reason there was no yield,
+  every text in both languages or as recorded, and the release. Changing its crop, variety or
+  method drops the copy, and entering a number of seeds or plants replaces the goal.
 
 ### Growing guide
 
@@ -186,8 +239,8 @@ crop and variety. It works offline, stores nothing and creates no task, reminder
   stage, applicability and qualifications. Items are never filtered, merged or hidden, even when
   two are identical or a detail repeats the text. The notes on a fact's cultivation context
   (`observation.qualifications`) are left out: they are curation notes, such as
-  "Life stage: ripe fruit". Only the frost and germination evidence and the
-  cultivation windows still show them.
+  "Life stage: ripe fruit". Only the frost and germination evidence, the
+  cultivation windows and the yields of season estimates still show them.
 - **Codes.** Hortinis gives the catalog's codes short English and French labels: nouns for
   actions, never a composed sentence. The labels cover every code of the pinned schema bundle; a
   code without a label is shown as recorded. "Do not" stands above the written text with an icon,
@@ -229,4 +282,6 @@ Table-driven tests cover the evidence projection (`catalog-evidence.rule.spec.ts
 rules (`suggestions.rule.spec.ts`). Persistence and service specs run against fake IndexedDB
 with a fixed clock and the synthetic catalog fixture's `gardenChecks` records, including two
 database connections accepting the same suggestion and a snapshot replacement and rollback after
-a response.
+a response. The rule specs in `features/season/` cover the estimates, every missing reason and the
+yield wordings of release r11; `season-service.spec.ts` covers the saved copy, creating once from
+two connections and Undo.

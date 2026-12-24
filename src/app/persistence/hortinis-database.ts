@@ -5,6 +5,7 @@ import type { CropProjectRecord } from './features/crop-project-record';
 import type { ForecastRecord, PrecautionRecord } from './features/forecast-record';
 import type { GardenRecord } from './features/garden-record';
 import type { PlantingRecord } from './features/planting-record';
+import type { SeasonDraftRecord } from './features/season-draft-record';
 import type { SpaceRecord } from './features/space-record';
 import type { DismissalRecord, SuggestionRecord } from './features/suggestion-record';
 import type { TaskRecord } from './features/task-record';
@@ -34,6 +35,7 @@ export class HortinisDatabase extends Dexie {
   readonly forecast!: Table<ForecastRecord, string>;
   readonly precaution!: Table<PrecautionRecord, string>;
   readonly cropProject!: Table<CropProjectRecord, string>;
+  readonly seasonDraft!: Table<SeasonDraftRecord, string>;
   readonly walkPreference!: Table<WalkPreferenceRecord, string>;
   readonly appPreference!: Table<AppPreferenceRecord, AppPreferenceRecord['id']>;
   readonly catalogImages!: Table<CatalogImage, [string, string]>;
@@ -57,6 +59,7 @@ export class HortinisDatabase extends Dexie {
       forecast: 'gardenId',
       precaution: 'id, gardenId, plantingId, taskId',
       cropProject: 'id, gardenId, spaceId, plantingId',
+      seasonDraft: 'gardenId',
       walkPreference: 'gardenId',
       appPreference: 'id',
       catalogRecords: '[snapshotId+id], snapshotId, [snapshotId+kind], [snapshotId+subjectId]',

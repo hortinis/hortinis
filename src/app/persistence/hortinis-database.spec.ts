@@ -31,6 +31,7 @@ describe('HortinisDatabase', () => {
       'garden',
       'planting',
       'precaution',
+      'seasonDraft',
       'space',
       'suggestion',
       'task',

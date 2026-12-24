@@ -187,4 +187,66 @@ describe('CropProjectService', () => {
       failure: 'project-done',
     });
   });
+
+  describe('amounts', () => {
+    const project = (id: HortinisUuid) =>
+      TestBed.runInInjectionContext(() =>
+        service.project(
+          () => gardenId,
+          () => id,
+        ),
+      );
+
+    it('refuses a bad amount', async () => {
+      const id = generateUuidV7();
+      const refused = { ok: false, failure: 'amount-invalid' };
+      await expect(service.create(gardenId, id, bean({ amount: 0 }))).resolves.toEqual(refused);
+      await service.create(gardenId, id, bean({ amount: 60 }));
+      await expect(service.change(gardenId, id, bean({ amount: 1.5 }))).resolves.toEqual(refused);
+      await expect(
+        service.record(gardenId, id, generateUuidV7(), clock.today(), 100_001),
+      ).resolves.toEqual(refused);
+    });
+
+    it('offers the remainder until it is planned, and again once that is deleted', async () => {
+      const id = generateUuidV7();
+      await service.create(gardenId, id, bean({ amount: 60 }));
+      const recorded = await service.record(gardenId, id, generateUuidV7(), clock.today(), 40);
+      expect(recorded.ok && recorded.value.amount).toBe(40);
+      const view = project(id);
+      await settled(() => view.value()?.remaining === 20);
+      expect(view.value()).toMatchObject({ project: { amount: 60 }, recordedAmount: 40 });
+
+      const rest = generateUuidV7();
+      const input = bean({ amount: 20, remainderOf: id });
+      await expect(service.create(gardenId, rest, input)).resolves.toMatchObject({ ok: true });
+      await settled(() => view.hasValue() && view.value()?.remaining === undefined);
+      await expect(service.create(gardenId, generateUuidV7(), input)).resolves.toEqual({
+        ok: false,
+        failure: 'remainder-planned',
+      });
+      await expect(service.remainderProject(gardenId, id)).resolves.toMatchObject({ id: rest });
+
+      await service.delete(gardenId, rest);
+      await settled(() => view.value()?.remaining === 20);
+      await expect(service.remainderProject(gardenId, id)).resolves.toBeUndefined();
+    });
+
+    it('restores the plan and keeps the second project when the recording is undone', async () => {
+      const id = generateUuidV7();
+      const plantingId = generateUuidV7();
+      const rest = generateUuidV7();
+      await service.create(gardenId, id, bean({ amount: 60 }));
+      await service.record(gardenId, id, plantingId, clock.today(), 40);
+      await service.create(gardenId, rest, bean({ amount: 20, remainderOf: id }));
+
+      await TestBed.inject(PlantingPersistence).remove(plantingId);
+
+      const view = project(id);
+      await settled(() => view.value()?.status.timing === 'coming-up');
+      expect(view.value()?.project.amount).toBe(60);
+      expect(view.value()).not.toHaveProperty('recordedAmount');
+      await expect(service.remainderProject(gardenId, id)).resolves.toMatchObject({ id: rest });
+    });
+  });
 });

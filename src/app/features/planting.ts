@@ -30,6 +30,8 @@ export interface Planting {
   variety?: PlantName;
   start: PlantingStart;
   date: LocalDate;
+  /** Seeds when sown, plants when planted; garlic cloves and tubers count as plants. */
+  amount?: number;
   cleared?: LocalDate;
 }
 
@@ -39,6 +41,8 @@ export interface PlantingInput {
   variety?: PlantName;
   start: PlantingStart;
   date: LocalDate;
+  /** A whole number from 1 to 100 000. */
+  amount?: number;
 }
 
 /** A planting of a garden with the name of its space, for target pickers. */

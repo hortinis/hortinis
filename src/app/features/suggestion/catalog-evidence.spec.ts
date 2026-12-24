@@ -7,6 +7,8 @@ import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
 import { type Guide } from '../guide';
 import { type PlantName } from '../planting';
+import { type SeasonRow } from '../season-draft';
+import { type HortinisUuid } from '../../utils/uuid-v7';
 import { CatalogEvidenceService, type EvidencePlanting } from './catalog-evidence';
 
 const catalog = (subjectId: string): PlantName => ({
@@ -549,6 +551,128 @@ describe('CatalogEvidenceService', () => {
 
         await TestBed.inject(CatalogPreviewService).rollback();
         await settled(() => guide.value()?.status === 'guide');
+      });
+    });
+  });
+
+  describe('season facts', () => {
+    const facts = async (crop: string, variety?: string) => {
+      const read = await service.readSeasonFacts({
+        crop: catalog(crop),
+        ...(variety ? { variety: catalog(variety) } : {}),
+      });
+      return read.status === 'facts' ? read : undefined;
+    };
+
+    it('says when there is no catalog or the crop is the gardener’s own', async () => {
+      await expect(service.readSeasonFacts({ crop: catalog('season_crop') })).resolves.toEqual({
+        status: 'no-catalog',
+      });
+      await expect(
+        service.readSeasonFacts({ crop: { source: 'own', name: 'Purple bean' } }),
+      ).resolves.toEqual({ status: 'own-crop' });
+    });
+
+    describe('with the garden season fixture', () => {
+      beforeEach(async () => {
+        await install(previewFixture({ gardenSeason: true }));
+      });
+
+      it('reads spacings from every level, with their source, review and release', async () => {
+        const read = await facts('season_crop', 'season_cultivar');
+
+        expect(read?.spacings.map(({ id, scope }) => [id, scope])).toEqual([
+          ['season_crop_rows/0/0', 'crop'],
+          ['season_crop_types/0/0', 'crop'],
+          ['season_crop_types/1/0', 'crop'],
+          ['season_family_block/0/0', 'broader-crop'],
+        ]);
+        expect(read?.spacings[2]).toEqual({
+          id: 'season_crop_types/1/0',
+          factId: 'season_crop_types',
+          scope: 'crop',
+          subjectId: 'season_crop',
+          subjectNames: { en: 'Season crop', fr: 'Culture de saison' },
+          context: {},
+          withinRow: { minimum: 100, maximum: 150 },
+          betweenRows: { minimum: 300, maximum: 300, approximate: true },
+          action: 'establish',
+          material: 'seedling',
+          layout: 'rows',
+          setting: 'outdoor',
+          applicability: [{ en: 'Winter type', fr: 'Type d’hiver' }],
+          conditions: [],
+          sourceSetting: { en: 'Home garden', fr: 'Jardin familial' },
+          qualifications: [],
+          source: {
+            label: 'season.example',
+            url: 'https://www.season.example/trials',
+            locator: 'Table 3',
+          },
+          reviewStatus: 'accepted',
+          release: '1.0.0',
+        });
+      });
+
+      it('reads yields with where and how they were grown', async () => {
+        const read = await facts('season_crop', 'season_cultivar');
+
+        expect(read?.yields.map(({ factId, scope }) => [factId, scope])).toEqual([
+          ['season_cultivar_yield', 'variety'],
+          ['season_crop_yield', 'crop'],
+        ]);
+        expect(read?.yields[1]).toMatchObject({
+          minimum: 5,
+          maximum: 8,
+          harvestedPart: { en: 'root', fr: 'racine' },
+          timeBasis: 'crop-cycle',
+          places: [{ en: 'Bordeaux, France', fr: 'Bordeaux, France' }],
+          notes: [
+            {
+              en: 'Growing system: In-ground market garden',
+              fr: 'Système de culture : maraîchage en pleine terre',
+            },
+          ],
+          usable: true,
+          source: { label: 'season.example' },
+          reviewStatus: 'accepted',
+          release: '1.0.0',
+        });
+        expect((await facts('chamber_crop'))?.yields).toMatchObject([{ usable: false }]);
+        expect((await facts('twin_crop'))?.yields).toHaveLength(2);
+      });
+
+      it('finds nothing for a silent or missing crop', async () => {
+        const nothing = { status: 'facts', release: '1.0.0', spacings: [], yields: [] };
+        await expect(facts('silent_season_crop')).resolves.toEqual(nothing);
+        await expect(facts('gone_crop')).resolves.toEqual(nothing);
+      });
+
+      it('follows the rows and the active snapshot', async () => {
+        const row = (id: string, crop: string): SeasonRow => ({
+          id: id as HortinisUuid,
+          crop: catalog(crop),
+          start: 'sown',
+        });
+        const rows = signal<SeasonRow[]>([row('a', 'season_crop')]);
+        const live = TestBed.runInInjectionContext(() => service.seasonFacts(rows));
+        const read = (id: string) => {
+          const found = live.hasValue() ? live.value().get(id as HortinisUuid) : undefined;
+          return found?.status === 'facts' ? found : undefined;
+        };
+        await settled(() => read('a')?.yields.length === 1);
+        const before = live.value();
+
+        rows.set([{ ...row('a', 'season_crop'), entry: { kind: 'count', amount: 6 } }]);
+        await TestBed.inject(ApplicationRef).whenStable();
+        expect(live.value()).toBe(before);
+
+        rows.set([row('a', 'season_crop'), row('b', 'twin_crop')]);
+        await settled(() => read('b')?.yields.length === 2);
+
+        await install(previewFixture({ version: '2.0.0' }));
+        await settled(() => read('a')?.release === '2.0.0');
+        expect(read('a')?.yields).toEqual([]);
       });
     });
   });

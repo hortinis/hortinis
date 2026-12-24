@@ -226,4 +226,20 @@ describe('PlantingService', () => {
       failure: 'date-after-cleared',
     });
   });
+
+  it('keeps an optional amount through a change and refuses a bad one', async () => {
+    const id = generateUuidV7();
+    const added = await service.add(gardenId, id, { ...lettuce(bedId), amount: 40 });
+    expect(added.ok && added.value.amount).toBe(40);
+
+    const changed = await service.change(id, { ...lettuce(bedId), amount: 30 });
+    expect(changed.ok && changed.value.amount).toBe(30);
+    await expect(service.change(id, { ...lettuce(bedId), amount: 1.5 })).resolves.toEqual({
+      ok: false,
+      failure: 'amount-invalid',
+    });
+
+    const emptied = await service.change(id, lettuce(bedId));
+    expect(emptied.ok && emptied.value).not.toHaveProperty('amount');
+  });
 });

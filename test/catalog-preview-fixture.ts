@@ -37,6 +37,8 @@ export interface FixtureOptions {
   gardenPlan?: boolean;
   /** With `gardenChecks`, adds the facts of the growing guide: see `gardenGuideFacts`. */
   gardenGuide?: boolean;
+  /** Adds the spacings and yields of the season draft: see `gardenSeasonRecords`. */
+  gardenSeason?: boolean;
 }
 
 /**
@@ -553,6 +555,261 @@ function gardenPlanRecords() {
 }
 
 /**
+ * Records for season estimates. Season crop, a growing type of Season family, has one yield, a
+ * window for Bordeaux and three spacings, one of them in metres, plus a step with only one
+ * distance. Its Season cultivar has its own yield. Season family has a greenhouse spacing and
+ * no yield. Twin crop has two yields, Chamber crop one from a growth chamber and Silent season
+ * crop nothing.
+ */
+function gardenSeasonRecords() {
+  const common = { status: 'active', evidenceReferenceIds: ['season_evidence'] };
+  const concept = (id: string, extra: object = {}) => ({
+    ...common,
+    id,
+    kind: 'generic',
+    ...extra,
+  });
+  const name = (subject: string, languageTag: string, value: string) => ({
+    evidenceReferenceIds: ['season_evidence'],
+    id: `name_${subject}_${languageTag}`,
+    subject: { type: 'plant-concept', id: subject },
+    languageTag,
+    value,
+    kind: 'common',
+    preferred: true,
+  });
+  const fact = (
+    id: string,
+    subject: string,
+    predicate: string,
+    contextId: string,
+    value: object,
+    type = 'plant-concept',
+  ) => ({
+    ...common,
+    id,
+    subject: { type, id: subject },
+    predicate,
+    contextId,
+    reviewId: 'content_review',
+    value,
+  });
+  const harvest = (amount: object) => ({
+    ...amount,
+    unit: 'kg/m2',
+    areaBasis: 'planted-area',
+    massBasis: 'total-fresh-before-grading',
+    timeBasis: 'crop-cycle',
+    harvestedPart: { en: 'root', fr: 'racine' },
+  });
+  const step = (withinRow: object, betweenRows: object, extra: object = {}) => ({
+    action: 'establish',
+    material: 'seedling',
+    layout: 'rows',
+    setting: 'outdoor',
+    dimensions: [
+      { role: 'within-row', quantity: withinRow },
+      { role: 'between-row', quantity: betweenRows },
+    ],
+    ...extra,
+  });
+  const establishment = (steps: object[], extra: object = {}) => ({
+    evaluation: 'observation-dependent',
+    series: steps.map((item) => ({ steps: [item] })),
+    ...extra,
+  });
+  const context = (id: string, en: string, fr: string) => ({
+    id,
+    geographicScope: { type: 'specified', geographicContextIds: ['season_place'] },
+    growingSystem: 'unknown',
+    propagation: 'unknown',
+    observation: {
+      qualifications: [{ en: `Growing system: ${en}`, fr: `Système de culture : ${fr}` }],
+    },
+  });
+  const cm = (minimum: number, maximum = minimum) =>
+    minimum === maximum ? { amount: minimum, unit: 'cm' } : { minimum, maximum, unit: 'cm' };
+  return {
+    'plant-concept': [
+      concept('season_family'),
+      concept('season_crop', { kind: 'growing-type', parentPlantConceptId: 'season_family' }),
+      concept('twin_crop'),
+      concept('chamber_crop'),
+      concept('silent_season_crop'),
+    ],
+    cultivar: [
+      {
+        ...common,
+        id: 'season_cultivar',
+        plantConceptId: 'season_crop',
+        denomination: 'Season cultivar',
+      },
+    ],
+    'localized-name': [
+      name('season_family', 'en', 'Season family'),
+      name('season_crop', 'en', 'Season crop'),
+      name('season_crop', 'fr', 'Culture de saison'),
+      name('twin_crop', 'en', 'Twin crop'),
+      name('twin_crop', 'fr', 'Culture à deux rendements'),
+      name('chamber_crop', 'en', 'Chamber crop'),
+      name('chamber_crop', 'fr', 'Culture en chambre'),
+      name('silent_season_crop', 'en', 'Silent season crop'),
+      name('silent_season_crop', 'fr', 'Culture sans données'),
+    ],
+    'plant-fact': [
+      fact(
+        'season_crop_yield',
+        'season_crop',
+        'yield',
+        'season_field',
+        harvest({ minimum: 5, maximum: 8 }),
+      ),
+      fact(
+        'season_cultivar_yield',
+        'season_cultivar',
+        'yield',
+        'season_field',
+        harvest({ amount: 5.2 }),
+        'cultivar',
+      ),
+      fact('twin_flat_yield', 'twin_crop', 'yield', 'season_flat', harvest({ amount: 2.52 })),
+      fact('twin_ridge_yield', 'twin_crop', 'yield', 'season_field', harvest({ amount: 3.3 })),
+      fact(
+        'chamber_yield',
+        'chamber_crop',
+        'yield',
+        'season_chamber',
+        harvest({ minimum: 1.91, maximum: 3.72 }),
+      ),
+      fact(
+        'season_crop_rows',
+        'season_crop',
+        'establishment_guidance',
+        'season_field',
+        establishment([
+          step(cm(5, 7.5), cm(15, 30), {
+            guidance: { en: 'Final stand for sown rows.', fr: 'Peuplement final des rangs semés.' },
+          }),
+        ]),
+      ),
+      fact(
+        'season_crop_types',
+        'season_crop',
+        'establishment_guidance',
+        'season_field',
+        establishment(
+          [
+            step(cm(15, 20), cm(15), { allOfConditions: [{ en: 'Large roots', fr: 'Gros' }] }),
+            step(
+              { minimum: 1, maximum: 1.5, unit: 'm' },
+              { amount: 3, unit: 'm', approximate: true },
+            ),
+          ],
+          {
+            seriesRelationship: 'alternatives',
+            applicabilityPath: [{ en: 'Winter type', fr: 'Type d’hiver' }],
+            sourceSetting: { en: 'Home garden', fr: 'Jardin familial' },
+          },
+        ),
+      ),
+      fact(
+        'season_crop_thinning',
+        'season_crop',
+        'establishment_guidance',
+        'season_field',
+        establishment([
+          {
+            action: 'thin',
+            material: 'seedling',
+            dimensions: [{ role: 'final-spacing', quantity: cm(5) }],
+          },
+        ]),
+      ),
+      fact(
+        'season_family_block',
+        'season_family',
+        'establishment_guidance',
+        'season_field',
+        establishment([step(cm(25, 30), cm(25, 30), { layout: 'block', setting: 'greenhouse' })]),
+      ),
+      fact(
+        'twin_spacing',
+        'twin_crop',
+        'establishment_guidance',
+        'season_field',
+        establishment([step(cm(15), cm(30))]),
+      ),
+      fact(
+        'chamber_spacing',
+        'chamber_crop',
+        'establishment_guidance',
+        'season_field',
+        establishment([step(cm(25), cm(30))]),
+      ),
+    ],
+    'cultivation-rule': [
+      {
+        ...common,
+        id: 'season_crop_window',
+        subject: { type: 'plant-concept', id: 'season_crop' },
+        contextId: 'season_outdoor',
+        action: 'establish_outdoors',
+        reviewId: 'content_review',
+        timing: {
+          type: 'calendar-date-window',
+          start: { day: 15, month: 3 },
+          end: { day: 16, month: 5 },
+        },
+      },
+    ],
+    'cultivation-context': [
+      context('season_field', 'In-ground market garden', 'maraîchage en pleine terre'),
+      context('season_flat', 'Outdoor field, flat ground', 'plein champ, terrain plat'),
+      context(
+        'season_chamber',
+        'LED growth chamber with rockwool',
+        'chambre de culture à LED avec laine de roche',
+      ),
+      {
+        id: 'season_outdoor',
+        geographicScope: { type: 'specified', geographicContextIds: ['season_place'] },
+        growingSystem: 'outdoor',
+        propagation: 'unknown',
+      },
+    ],
+    'geographic-context': [
+      {
+        ...common,
+        id: 'season_place',
+        kind: 'source-location',
+        name: { en: 'Bordeaux, France', fr: 'Bordeaux, France' },
+      },
+    ],
+    'evidence-reference': [
+      {
+        id: 'season_evidence',
+        locator: 'Table 3',
+        sourceRecordKey: {
+          source: {
+            sourceId: 'season_source',
+            sourceManifestId: 'source_manifest',
+            sourceReleaseId: 'release',
+          },
+          recordId: 'season_evidence',
+        },
+        rights: {
+          licenceId: 'licence',
+          decision: 'pending-review',
+          reason: 'Synthetic fixture',
+          reviewId: 'rights_review',
+        },
+      },
+    ],
+    source: [{ id: 'season_source', name: 'Review evidence: https://www.season.example/trials' }],
+  };
+}
+
+/**
  * Records for garden checks: Check crop with bilingual watering guidance from a source named
  * by its URL, its growing type without guidance, a cultivar of that growing type with guidance
  * recorded in one language from a source with a real name, Bare crop without guidance, and
@@ -855,9 +1112,14 @@ export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer
       chunks[kind as keyof typeof chunks].push(...(records as never[]));
     }
   }
+  const byKind = chunks as Record<string, unknown[]>;
   if (options.gardenPlan) {
-    const byKind = chunks as Record<string, unknown[]>;
     for (const [kind, records] of Object.entries(gardenPlanRecords())) {
+      (byKind[kind] ??= []).push(...records);
+    }
+  }
+  if (options.gardenSeason) {
+    for (const [kind, records] of Object.entries(gardenSeasonRecords())) {
       (byKind[kind] ??= []).push(...records);
     }
   }

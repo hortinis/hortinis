@@ -13,6 +13,7 @@ import {
   PointWithoutPlan,
   ProjectDone,
   ProjectUnavailable,
+  RemainderPlanned,
 } from '../../persistence/features/crop-project-persistence';
 import { GardenUnavailable, SpaceUnavailable } from '../../persistence/features/space-persistence';
 import { liveResource } from '../../persistence/live-resource';
@@ -33,8 +34,10 @@ import { cleanName } from '../planting/planting-service';
 import {
   checkWindow,
   groupProjects,
+  isAmount,
   plannedHere,
   projectStatus,
+  remainingAmount,
   type WindowProblem,
 } from './crop-project.rule';
 
@@ -44,6 +47,8 @@ export type CropProjectFailure =
   | 'project-unavailable'
   | 'project-done'
   | 'crop-blank'
+  | 'amount-invalid'
+  | 'remainder-planned'
   | WindowProblem
   | 'point-without-plan'
   | 'point-outside'
@@ -62,6 +67,9 @@ function failureOf(error: unknown): CropProjectFailure {
   }
   if (error instanceof ProjectDone) {
     return 'project-done';
+  }
+  if (error instanceof RemainderPlanned) {
+    return 'remainder-planned';
   }
   if (error instanceof PointWithoutPlan) {
     return 'point-without-plan';
@@ -86,11 +94,23 @@ export interface ProjectsRead<T> {
 
 function views(read: GardenProjectRecords, today: LocalDate): ProjectView[] {
   const names = new Map(read.spaces.map(({ id, name }) => [id, name]));
-  return read.projects.map((project) => ({
-    project,
-    spaceName: names.get(project.spaceId) ?? '',
-    status: projectStatus(project, read.plantings, today),
-  }));
+  return read.projects.map((project) => {
+    const view: ProjectView = {
+      project,
+      spaceName: names.get(project.spaceId) ?? '',
+      status: projectStatus(project, read.plantings, today),
+    };
+    const planting =
+      project.recorded && read.plantings.find(({ id }) => id === project.recorded?.plantingId);
+    if (planting?.amount !== undefined) {
+      view.recordedAmount = planting.amount;
+    }
+    const remaining = remainingAmount(project, planting, read.projects);
+    if (remaining !== undefined) {
+      view.remaining = remaining;
+    }
+    return view;
+  });
 }
 
 /**
@@ -151,6 +171,14 @@ export class CropProjectService {
     return this.run(() => this.persistence.create(gardenId, id, checked.value));
   }
 
+  /**
+   * The project that plans what is left of a recorded one: a plain read, for the message after
+   * undoing the recording.
+   */
+  remainderProject(gardenId: HortinisUuid, id: HortinisUuid): Promise<CropProject | undefined> {
+    return this.persistence.remainderProject(gardenId, id);
+  }
+
   /** Changes a project not done. A changed window keeps the one it had as an earlier window. */
   async change(
     gardenId: HortinisUuid,
@@ -192,20 +220,24 @@ export class CropProjectService {
 
   /**
    * Records the sowing or planting on `day`, today or before: adds the planting with the ID
-   * its form generated and marks the project done. Recording again returns the first
-   * planting.
+   * its form generated and the real amount, if given, and marks the project done. Recording
+   * again returns the first planting.
    */
   async record(
     gardenId: HortinisUuid,
     id: HortinisUuid,
     plantingId: HortinisUuid,
     day: LocalDate,
+    amount?: number,
   ): Promise<CommandResult<CropProjectFailure, Planting>> {
+    if (amount !== undefined && !isAmount(amount)) {
+      return { ok: false, failure: 'amount-invalid' };
+    }
     if (day > this.clock.today()) {
       return { ok: false, failure: 'date-in-future' };
     }
     try {
-      const { planting } = await this.persistence.record(gardenId, id, plantingId, day);
+      const { planting } = await this.persistence.record(gardenId, id, plantingId, day, amount);
       return { ok: true, value: planting };
     } catch (error) {
       return { ok: false, failure: failureOf(error) };
@@ -247,6 +279,9 @@ export class CropProjectService {
     const crop = cleanName(input.crop);
     if (!crop) {
       return { ok: false, failure: 'crop-blank' };
+    }
+    if (input.amount !== undefined && !isAmount(input.amount)) {
+      return { ok: false, failure: 'amount-invalid' };
     }
     const problem = checkWindow(input.window?.start, input.window?.end);
     if (problem) {

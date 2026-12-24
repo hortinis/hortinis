@@ -10,9 +10,12 @@ import {
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { liveResource } from '../../persistence/live-resource';
 import { type LocalDate } from '../../utils/local-date.rule';
+import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type Guide } from '../guide';
 import { growingGuide, guidePredicates } from '../guide/guide.rule';
 import { type PlantName } from '../planting';
+import { type SeasonFacts, type SeasonRow } from '../season-draft';
+import { catalogSpacings, catalogYields, seasonPredicates } from '../season/season-evidence.rule';
 import {
   catalogWindows,
   geographicContextIds,
@@ -136,9 +139,9 @@ function activeSnapshot(
 }
 
 /**
- * Watering evidence and sowing and planting windows from the active catalog snapshot for a
- * planting or a crop project (ADR-0025). The catalog only supplies what is shown; Hortinis
- * evaluates nothing in it.
+ * Watering evidence, sowing and planting windows, growing guides and season spacings and yields
+ * from the active catalog snapshot, for a planting, a crop project or a season draft
+ * (ADR-0025). The catalog only supplies what is read here; this service evaluates nothing in it.
  */
 @Service()
 export class CatalogEvidenceService {
@@ -240,6 +243,77 @@ export class CatalogEvidenceService {
         return windows;
       }
     }
+  }
+
+  /**
+   * Live catalog spacings and yields for the rows of a season draft, by row ID (ADR-0025). They
+   * load again when a row is added or removed or its crop or variety changes, not when its
+   * other fields do. Call in an injection context.
+   */
+  seasonFacts(
+    rows: () => readonly SeasonRow[] | undefined,
+  ): ResourceRef<ReadonlyMap<HortinisUuid, SeasonFacts> | undefined> {
+    const current = computed(rows, {
+      equal: (a, b) =>
+        a === b ||
+        (!!a &&
+          !!b &&
+          a.length === b.length &&
+          a.every((row, index) => row.id === b[index]?.id && sameEvidencePlanting(row, b[index]))),
+    });
+    const snapshot = liveResource({ query: () => this.snapshot() });
+    return resource({
+      params: ({ chain }) => {
+        const active = chain(snapshot);
+        const shown = current();
+        return shown && { active, rows: shown };
+      },
+      loader: async ({ params }) =>
+        new Map(
+          await Promise.all(
+            params.rows.map(
+              async (row) =>
+                [
+                  row.id,
+                  (await this.seasonFactsIn(params.active, row)) ??
+                    (await this.readSeasonFacts(row)),
+                ] as const,
+            ),
+          ),
+        ),
+    });
+  }
+
+  /** A plain read of the catalog spacings and yields for a crop and variety. */
+  async readSeasonFacts(planting: EvidencePlanting): Promise<SeasonFacts> {
+    for (;;) {
+      const facts = await this.seasonFactsIn(await this.snapshot(), planting);
+      // `undefined` means another snapshot became active during the read: read it instead.
+      if (facts) {
+        return facts;
+      }
+    }
+  }
+
+  private async seasonFactsIn(
+    snapshot: CatalogSnapshotRef | null | undefined,
+    planting: EvidencePlanting,
+  ): Promise<SeasonFacts | undefined> {
+    if (planting.crop.source === 'own') {
+      return { status: 'own-crop' };
+    }
+    if (!snapshot) {
+      return { status: 'no-catalog' };
+    }
+    const subjects = await this.subjectChain(snapshot.id, planting, seasonPredicates);
+    return (
+      subjects && {
+        status: 'facts',
+        release: snapshot.release,
+        spacings: catalogSpacings(subjects, snapshot.release),
+        yields: catalogYields(subjects, snapshot.release),
+      }
+    );
   }
 
   /**
@@ -500,6 +574,11 @@ export class CatalogEvidenceService {
         if (kind === 'plant-fact' && predicates.includes(String(record['predicate']))) {
           for (const id of factReferenceIds(record)) {
             await load(sourceIdOf(await load(id)));
+          }
+          if (record['predicate'] === 'yield') {
+            for (const id of geographicContextIds(related.get(String(record['contextId'])))) {
+              await load(id);
+            }
           }
         }
         if (isShownRule(kind, record)) {
