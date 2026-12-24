@@ -1,11 +1,13 @@
 import {
   computed,
   inject,
+  linkedSignal,
   resource,
   type ResourceRef,
   type ResourceStatus,
   Service,
   type Signal,
+  untracked,
 } from '@angular/core';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { liveResource } from '../../persistence/live-resource';
@@ -67,6 +69,13 @@ export interface LiveFacts {
   readonly snapshot: ResourceRef<CatalogSnapshotRef | null | undefined>;
   /** Its facts, read once per snapshot ID (ADR-0024); `null` with no catalog. */
   readonly facts: ResourceRef<SubjectFacts | null | undefined>;
+}
+
+/** The season facts last read, with the snapshot and the rows they were read for. */
+interface LoadedSeason {
+  /** Missing with no catalog. */
+  snapshotId: string | undefined;
+  rows: ReadonlyMap<HortinisUuid, { row: SeasonRow; facts: SeasonFacts }>;
 }
 
 /**
@@ -246,13 +255,14 @@ export class CatalogEvidenceService {
   }
 
   /**
-   * Live catalog spacings and yields for the rows of a season draft, by row ID (ADR-0025). They
-   * load again when a row is added or removed or its crop or variety changes, not when its
-   * other fields do. Call in an injection context.
+   * Live catalog spacings and yields for the rows of a season draft, by row ID (ADR-0025). Only
+   * a new row or one whose crop or variety changed is read; it is missing from the map until
+   * then, while the others keep their facts. Another snapshot reads every row again. Call in an
+   * injection context.
    */
   seasonFacts(
     rows: () => readonly SeasonRow[] | undefined,
-  ): ResourceRef<ReadonlyMap<HortinisUuid, SeasonFacts> | undefined> {
+  ): FactsRead<ReadonlyMap<HortinisUuid, SeasonFacts>> {
     const current = computed(rows, {
       equal: (a, b) =>
         a === b ||
@@ -262,26 +272,71 @@ export class CatalogEvidenceService {
           a.every((row, index) => row.id === b[index]?.id && sameEvidencePlanting(row, b[index]))),
     });
     const snapshot = liveResource({ query: () => this.snapshot() });
-    return resource({
-      params: ({ chain }) => {
-        const active = chain(snapshot);
+    const active = activeSnapshot(snapshot);
+    const facts = resource({
+      params: () => {
         const shown = current();
-        return shown && { active, rows: shown };
+        const catalog = active();
+        return shown && catalog !== undefined ? { catalog, rows: shown } : undefined;
       },
-      loader: async ({ params }) =>
-        new Map(
-          await Promise.all(
-            params.rows.map(
-              async (row) =>
-                [
-                  row.id,
-                  (await this.seasonFactsIn(params.active, row)) ??
-                    (await this.readSeasonFacts(row)),
-                ] as const,
-            ),
-          ),
-        ),
+      loader: async ({ params: { catalog, rows } }): Promise<LoadedSeason | undefined> => {
+        const before = untracked(loaded);
+        const kept = before?.snapshotId === catalog?.id ? before?.rows : undefined;
+        const read = new Map<HortinisUuid, { row: SeasonRow; facts: SeasonFacts }>();
+        for (const row of rows) {
+          const known = kept?.get(row.id);
+          const found =
+            known && sameEvidencePlanting(known.row, row)
+              ? known.facts
+              : await this.seasonFactsIn(catalog, row);
+          // Another snapshot became active during the read: the live pointer starts a new one.
+          if (!found) {
+            return undefined;
+          }
+          read.set(row.id, { row, facts: found });
+        }
+        return { snapshotId: catalog?.id, rows: read };
+      },
     });
+    // The last facts read, kept while the resource loads others.
+    const loaded = linkedSignal<LoadedSeason | undefined, LoadedSeason | undefined>({
+      source: () => (facts.hasValue() ? facts.value() : undefined),
+      computation: (next, previous) => next ?? previous?.value,
+    });
+    const value = computed(() => {
+      const shown = current();
+      const catalog = active();
+      const last = loaded();
+      if (!shown || catalog === undefined || !last || last.snapshotId !== catalog?.id) {
+        return undefined;
+      }
+      return new Map(
+        shown.flatMap((row) => {
+          const known = last.rows.get(row.id);
+          return known && sameEvidencePlanting(known.row, row)
+            ? [[row.id, known.facts] as const]
+            : [];
+        }),
+      );
+    });
+    return {
+      value,
+      status: computed(() => {
+        if (snapshot.error()) {
+          return 'error';
+        }
+        return facts.status() === 'idle' && current() ? 'loading' : facts.status();
+      }),
+      error: computed(() => snapshot.error() ?? facts.error()),
+      hasValue: () => value() !== undefined,
+      reload: () => {
+        if (snapshot.error()) {
+          snapshot.reload();
+        } else {
+          facts.reload();
+        }
+      },
+    };
   }
 
   /** A plain read of the catalog spacings and yields for a crop and variety. */

@@ -14,6 +14,7 @@ import {
   ProjectDone,
   ProjectUnavailable,
   RemainderPlanned,
+  RemainderUnavailable,
 } from '../../persistence/features/crop-project-persistence';
 import { GardenUnavailable, SpaceUnavailable } from '../../persistence/features/space-persistence';
 import { liveResource } from '../../persistence/live-resource';
@@ -49,6 +50,7 @@ export type CropProjectFailure =
   | 'crop-blank'
   | 'amount-invalid'
   | 'remainder-planned'
+  | 'remainder-unavailable'
   | WindowProblem
   | 'point-without-plan'
   | 'point-outside'
@@ -70,6 +72,9 @@ function failureOf(error: unknown): CropProjectFailure {
   }
   if (error instanceof RemainderPlanned) {
     return 'remainder-planned';
+  }
+  if (error instanceof RemainderUnavailable) {
+    return 'remainder-unavailable';
   }
   if (error instanceof PointWithoutPlan) {
     return 'point-without-plan';

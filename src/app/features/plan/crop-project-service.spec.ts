@@ -232,6 +232,41 @@ describe('CropProjectService', () => {
       await expect(service.remainderProject(gardenId, id)).resolves.toBeUndefined();
     });
 
+    it('refuses the remainder of a project that is not recorded in the garden', async () => {
+      const reopened = generateUuidV7();
+      const plantingId = generateUuidV7();
+      await service.create(gardenId, reopened, bean({ amount: 60 }));
+      await service.record(gardenId, reopened, plantingId, clock.today(), 40);
+      await TestBed.inject(PlantingPersistence).remove(plantingId);
+      const elsewhere = generateUuidV7();
+      const patch = await TestBed.inject(SpacePersistence).createSpace(orchardId, { name: 'Row' });
+      await service.create(orchardId, elsewhere, bean({ spaceId: patch.id, amount: 60 }));
+      await service.record(orchardId, elsewhere, generateUuidV7(), clock.today(), 40);
+      const before = await database.cropProject.toArray();
+
+      for (const remainderOf of [reopened, elsewhere, generateUuidV7()]) {
+        await expect(
+          service.create(gardenId, generateUuidV7(), bean({ amount: 20, remainderOf })),
+        ).resolves.toEqual({ ok: false, failure: 'remainder-unavailable' });
+      }
+
+      await expect(database.cropProject.toArray()).resolves.toEqual(before);
+    });
+
+    it('returns the stored remainder on a retry, even once the recording is undone', async () => {
+      const id = generateUuidV7();
+      const plantingId = generateUuidV7();
+      await service.create(gardenId, id, bean({ amount: 60 }));
+      await service.record(gardenId, id, plantingId, clock.today(), 40);
+      const rest = generateUuidV7();
+      const input = bean({ amount: 20, remainderOf: id });
+      const first = await service.create(gardenId, rest, input);
+      await TestBed.inject(PlantingPersistence).remove(plantingId);
+
+      expect(first.ok).toBe(true);
+      await expect(service.create(gardenId, rest, input)).resolves.toEqual(first);
+    });
+
     it('restores the plan and keeps the second project when the recording is undone', async () => {
       const id = generateUuidV7();
       const plantingId = generateUuidV7();

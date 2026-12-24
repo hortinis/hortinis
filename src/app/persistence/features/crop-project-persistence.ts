@@ -28,6 +28,9 @@ export class PointWithoutPlan extends Error {}
 /** A point is not a pair of fractions from 0 to 1. */
 export class PointOutside extends Error {}
 
+/** The project whose remainder to plan is missing, in another garden or not recorded. */
+export class RemainderUnavailable extends Error {}
+
 /** Another project already plans what is left of the recorded one. */
 export class RemainderPlanned extends Error {}
 
@@ -123,7 +126,7 @@ export class CropProjectPersistence {
 
   /**
    * Adds a project once: a retry with the same ID returns the stored project. A recorded
-   * project has at most one project for its remainder.
+   * project has at most one project for its remainder; one no longer recorded has none.
    */
   async create(
     gardenId: HortinisUuid,
@@ -146,6 +149,10 @@ export class CropProjectPersistence {
         earlierWindows: [],
       };
       if (input.remainderOf) {
+        const recorded = await cropProject.get(input.remainderOf);
+        if (recorded?.gardenId !== gardenId || !recorded.plantingId) {
+          throw new RemainderUnavailable('Remainder unavailable.');
+        }
         if (await this.remainder(gardenId, input.remainderOf)) {
           throw new RemainderPlanned('Remainder planned.');
         }

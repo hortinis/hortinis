@@ -648,31 +648,108 @@ describe('CatalogEvidenceService', () => {
         await expect(facts('gone_crop')).resolves.toEqual(nothing);
       });
 
-      it('follows the rows and the active snapshot', async () => {
+      describe('live', () => {
         const row = (id: string, crop: string): SeasonRow => ({
           id: id as HortinisUuid,
           crop: catalog(crop),
           start: 'sown',
         });
-        const rows = signal<SeasonRow[]>([row('a', 'season_crop')]);
-        const live = TestBed.runInInjectionContext(() => service.seasonFacts(rows));
-        const read = (id: string) => {
-          const found = live.hasValue() ? live.value().get(id as HortinisUuid) : undefined;
-          return found?.status === 'facts' ? found : undefined;
-        };
-        await settled(() => read('a')?.yields.length === 1);
-        const before = live.value();
 
-        rows.set([{ ...row('a', 'season_crop'), entry: { kind: 'count', amount: 6 } }]);
-        await TestBed.inject(ApplicationRef).whenStable();
-        expect(live.value()).toBe(before);
+        function live(...shown: SeasonRow[]) {
+          const rows = signal(shown);
+          const facts = TestBed.runInInjectionContext(() => service.seasonFacts(rows));
+          const read = (id: string) => {
+            const found = facts.value()?.get(id as HortinisUuid);
+            return found?.status === 'facts' ? found : undefined;
+          };
+          return { rows, facts, read };
+        }
 
-        rows.set([row('a', 'season_crop'), row('b', 'twin_crop')]);
-        await settled(() => read('b')?.yields.length === 2);
+        it('keeps the facts of other rows while one is added or changes crop', async () => {
+          const { rows, facts, read } = live(row('a', 'season_crop'));
+          await settled(() => facts.status() === 'resolved');
+          const first = read('a');
+          expect(first?.yields).toHaveLength(1);
+          const reads = vi.spyOn(TestBed.inject(CatalogPersistence), 'withSubject');
 
-        await install(previewFixture({ version: '2.0.0' }));
-        await settled(() => read('a')?.release === '2.0.0');
-        expect(read('a')?.yields).toEqual([]);
+          rows.set([row('a', 'season_crop'), row('b', 'twin_crop')]);
+          expect(read('a')).toBe(first);
+          expect(read('b')).toBeUndefined();
+          await settled(() => read('b')?.yields.length === 2);
+          expect(read('a')).toBe(first);
+
+          rows.set([row('a', 'season_crop'), row('b', 'chamber_crop')]);
+          expect(read('a')).toBe(first);
+          expect(read('b')).toBeUndefined();
+          await settled(() => read('b')?.yields.length === 1);
+          expect(read('a')).toBe(first);
+
+          rows.set([row('b', 'chamber_crop')]);
+          expect(read('b')?.yields).toHaveLength(1);
+          expect(facts.value()?.size).toBe(1);
+          expect(reads.mock.calls.map(([, subjectId]) => subjectId)).toEqual([
+            'twin_crop',
+            'chamber_crop',
+          ]);
+        });
+
+        it('reads nothing again when another field or the same snapshot is written', async () => {
+          const { rows, facts, read } = live(row('a', 'season_crop'));
+          await settled(() => facts.status() === 'resolved');
+          const before = facts.value();
+          const catalogRecords = TestBed.inject(CatalogPersistence);
+          const reads = vi.spyOn(catalogRecords, 'withSubject');
+          const pointer = vi.spyOn(catalogRecords, 'activeSnapshot');
+
+          rows.set([{ ...row('a', 'season_crop'), entry: { kind: 'count', amount: 6 } }]);
+          const [state] = await database.catalogState.toArray();
+          await database.catalogState.put(state!);
+          await settled(() => pointer.mock.calls.length > 0);
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          await TestBed.inject(ApplicationRef).whenStable();
+
+          expect(read('a')).toBeDefined();
+          expect(facts.value()).toBe(before);
+          expect(reads).not.toHaveBeenCalled();
+        });
+
+        it('never shows the facts of an earlier release as current', async () => {
+          const { facts, read } = live(row('a', 'season_crop'));
+          await settled(() => read('a')?.release === '1.0.0');
+          const persistence = TestBed.inject(CatalogPersistence);
+          const withSubject = persistence.withSubject.bind(persistence);
+          const gate = new EventTarget();
+          const held = new Promise((resolve) => gate.addEventListener('open', resolve));
+          vi.spyOn(persistence, 'withSubject').mockImplementation(async (...args) => {
+            await held;
+            return withSubject(...args);
+          });
+
+          await install(previewFixture({ version: '2.0.0' }));
+          for (let attempt = 0; attempt < 100 && facts.value(); attempt++) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
+          expect(facts.value()).toBeUndefined();
+          expect(facts.status()).toBe('loading');
+
+          gate.dispatchEvent(new Event('open'));
+          await settled(() => read('a')?.release === '2.0.0');
+          expect(read('a')?.yields).toEqual([]);
+        });
+
+        it('reports a failed snapshot read and reads it again', async () => {
+          const pointer = vi
+            .spyOn(TestBed.inject(CatalogPersistence), 'activeSnapshot')
+            .mockRejectedValue(new Error('Read failed'));
+          const { facts, read } = live(row('a', 'season_crop'));
+          await settled(() => facts.status() === 'error');
+          expect(facts.error()?.message).toBe('Read failed');
+
+          pointer.mockRestore();
+          facts.reload();
+          await settled(() => read('a')?.yields.length === 1);
+          expect(facts.status()).toBe('resolved');
+        });
       });
     });
   });
