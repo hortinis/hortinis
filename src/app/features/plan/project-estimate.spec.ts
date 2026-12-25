@@ -26,6 +26,7 @@ const used: CatalogYield = {
   minimum: 5,
   maximum: 8,
   harvestedPart: { en: 'root', fr: 'racine' },
+  massBasis: 'total-fresh-before-grading',
   timeBasis: 'production-year',
   places: [{ en: 'Metropolitan France', fr: 'France métropolitaine' }],
   notes: [{ en: 'Growing system: open field', fr: 'Système de culture : plein champ' }],
@@ -123,6 +124,51 @@ describe('ProjectEstimate', () => {
     expect(text(root)).toContain('Racine, poids frais total avant tri');
   });
 
+  it.each([
+    [
+      'en',
+      'sown',
+      'The catalog’s default spacing when sown',
+      'The source does not state how the yield was weighed.',
+    ],
+    [
+      'fr',
+      'planted',
+      'Espacement par défaut du catalogue pour une plantation',
+      'La source ne précise pas comment la récolte a été pesée.',
+    ],
+  ] as const)(
+    'marks the default spacing and a yield with no stated weighing, in %s',
+    async (language, method, marked, weighed) => {
+      TestBed.inject(AppLanguage).select(language);
+      const root = await render(
+        { kind: 'area', squareMetres: 2 },
+        {
+          spacing: {
+            source: 'default',
+            spacing: {
+              ...origin,
+              context: { growingSystem: 'outdoor' },
+              factId: 'default',
+              scope: 'broader-crop',
+              method,
+              withinRow: { minimum: 5, maximum: 5 },
+              betweenRows: { minimum: 30, maximum: 30 },
+            },
+          },
+          yield: { kind: 'used', yield: { ...used, massBasis: 'not-stated' } },
+        },
+      );
+      const body = text(root.querySelector('.body'));
+      expect(body).toContain(marked);
+      expect(body).toContain(weighed);
+      expect(body).not.toMatch(/before grading|avant tri/);
+      expect(steps(root)[0]).toContain('= 133');
+      expect(root.querySelectorAll('.scope')).toHaveLength(2);
+      expect(root.querySelectorAll('.source__link')).toHaveLength(2);
+    },
+  );
+
   it('never shows 0 for a small estimate', async () => {
     const plants = async (squareMetres: number, withinRow: number, betweenRows: number) => {
       const root = await render(
@@ -164,7 +210,7 @@ describe('ProjectEstimate', () => {
       'yield-not-used',
       'The catalog’s harvest figure comes from a growth chamber or soilless culture, so it isn’t used.',
     ],
-    ['yield-not-chosen', 'No yield was chosen, so part of this is not estimated.'],
+    ['several-yields', 'The catalog has several yields for Carrot, so none is used.'],
     ['own-crop', '“Carrot” is your own name, so the catalog has no yield or spacing for it.'],
     ['no-catalog', 'No plant catalog was installed, so there was no yield to estimate from.'],
   ] as const)('says why there is no figure: %s', async (reason, expected) => {

@@ -1,6 +1,7 @@
 import {
   type CatalogSpacing,
   type CatalogYield,
+  type DefaultSpacing,
   type ProjectGoal,
   type ProjectWindow,
   type ValueRange,
@@ -33,9 +34,8 @@ export interface SeasonRow {
   repeat?: { count: number; weeksApart: number };
   /** For each sowing or planting. */
   entry?: SeasonEntry;
+  /** Missing until the gardener chooses one; estimates then use the catalog's default. */
   spacing?: SeasonSpacing;
-  /** The fact ID of the yield chosen, when the catalog has several at the same level. */
-  yieldId?: string;
 }
 
 /** The crops a garden's gardener lists before creating their projects, in creation order. */
@@ -54,9 +54,9 @@ export interface SeasonCreation {
 }
 
 /**
- * The catalog's spacings and yields for a crop and variety, variety first, then crop, then
- * broader crop; yields Hortinis does not use are included. Both lists are empty when the
- * catalog has nothing on the crop.
+ * The catalog's spacings, default spacings and yields for a crop and variety, variety first,
+ * then crop, then broader crop; yields Hortinis does not use are included. The lists are empty
+ * when the catalog has nothing on the crop.
  */
 export type SeasonFacts =
   | { status: 'own-crop' }
@@ -65,6 +65,7 @@ export type SeasonFacts =
       status: 'facts';
       release: string;
       spacings: CatalogSpacing[];
+      defaults: DefaultSpacing[];
       yields: CatalogYield[];
     };
 

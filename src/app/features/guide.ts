@@ -9,7 +9,8 @@ import {
 } from './suggestion';
 
 /** The sections of a growing guide, in the order the guide shows them. */
-export type GuideSectionId = 'care' | 'watering' | 'feeding' | 'harvest' | 'site' | 'traits';
+export type GuideSectionId =
+  'care' | 'watering' | 'feeding' | 'harvest' | 'spacing' | 'site' | 'traits';
 
 /** The kinds of catalog code a guide shows with a short label. */
 export type GuideCodeKind =
@@ -20,6 +21,7 @@ export type GuideCodeKind =
   | 'feeding'
   | 'nutrition'
   | 'operation'
+  | 'start'
   | 'stage'
   | 'part'
   | 'role'
@@ -79,7 +81,7 @@ export interface GuideDetail {
   value: GuideValue;
 }
 
-/** One action, observation, watering step or harvest guidance of a fact. */
+/** One action, observation, watering step, harvest guidance or spacing of a fact. */
 export interface GuidePart {
   title: GuideCode;
   /** A care action's strength; `prohibited` is shown as "Do not". */

@@ -190,6 +190,14 @@ describe('sowing check rules', () => {
         '2026-07-10',
       ],
       ['from transplanting', planted, time('transplanting', 65), '2026-08-14'],
+      ['from planting', planted, time('planting', 240), '2027-02-05'],
+      [
+        'not in years, as for asparagus',
+        planted,
+        time('planting', 2, 'a' as HarvestTime['unit']),
+        undefined,
+      ],
+      ['not from planting for a sown planting', sown, time('planting', 240), undefined],
       ['from planting sets', planted, time('planting-sets', 10, 'wk'), '2026-08-19'],
       ['from after_transplant', planted, time('after_transplant', 65), '2026-08-14'],
       [

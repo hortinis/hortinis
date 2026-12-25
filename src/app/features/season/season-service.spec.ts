@@ -334,6 +334,57 @@ describe('SeasonService', () => {
 
       expect((await planned())[0]).toEqual(goal);
     });
+
+    it.each([
+      ['sown', 'season_crop_default', 'crop', 5, 30],
+      ['planted', 'season_family_default', 'broader-crop', 25, 25],
+    ] as const)(
+      'saves a copy of the default spacing of a %s row, never as the gardener’s choice',
+      async (start, factId, scope, withinRow, betweenRows) => {
+        await install(previewFixture({ gardenSeason: true }));
+        const wanted = row({
+          crop: catalog('season_crop'),
+          variety: catalog('season_cultivar'),
+          start,
+          entry: { kind: 'area', squareMetres: 2 },
+        });
+        await add(wanted);
+        expect((await draft())?.rows[0]).not.toHaveProperty('spacing');
+        await service.create(gardenId, service.prepare([wanted]));
+        const [project] = await planned();
+        expect(project?.evidence).toMatchObject({
+          spacing: {
+            source: 'default',
+            spacing: {
+              factId,
+              scope,
+              method: start,
+              withinRow: { minimum: withinRow, maximum: withinRow },
+              betweenRows: { minimum: betweenRows, maximum: betweenRows },
+              reviewStatus: 'accepted',
+              release: '1.0.0',
+            },
+          },
+          yield: { kind: 'used', yield: { massBasis: 'not-stated' } },
+        });
+
+        await install(previewFixture({ version: '2.0.0' }));
+
+        expect((await planned())[0]).toEqual(project);
+      },
+    );
+
+    it('uses none of several yields at one level', async () => {
+      await install(previewFixture({ gardenSeason: true }));
+      const twin = row({ crop: catalog('twin_crop'), entry: { kind: 'harvest', kilograms: 3 } });
+      await add(twin);
+      await service.create(gardenId, service.prepare([twin]));
+
+      expect((await planned())[0]?.evidence).toEqual({
+        release: '1.0.0',
+        yield: { kind: 'missing', reason: 'several-yields' },
+      });
+    });
   });
 
   describe('undoCreate', () => {

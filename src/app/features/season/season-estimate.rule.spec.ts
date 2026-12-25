@@ -1,6 +1,11 @@
-import { type CatalogSpacing, type CatalogYield, type EstimateBasis } from '../crop-project';
+import {
+  type CatalogSpacing,
+  type CatalogYield,
+  type DefaultSpacing,
+  type EstimateBasis,
+} from '../crop-project';
 import { type Estimate, type SeasonEntry, type SeasonFacts } from '../season-draft';
-import { estimateBasis, estimateSeason, nearestYields } from './season-estimate.rule';
+import { estimateBasis, estimateSeason } from './season-estimate.rule';
 
 const value = { factId: 'fact', context: {}, subjectId: 'crop', subjectNames: {}, release: 'r1' };
 
@@ -10,6 +15,7 @@ const yieldOf = (factId: string, fields: Partial<CatalogYield> = {}): CatalogYie
   scope: 'crop',
   minimum: 5,
   maximum: 8,
+  massBasis: 'not-stated',
   places: [],
   notes: [],
   usable: true,
@@ -29,10 +35,24 @@ const rows: CatalogSpacing = {
   qualifications: [],
 };
 
-const facts = (yields: CatalogYield[], spacings: CatalogSpacing[] = [rows]): SeasonFacts => ({
+const defaultOf = (
+  factId: string,
+  method: DefaultSpacing['method'],
+  scope: DefaultSpacing['scope'] = 'crop',
+): DefaultSpacing => ({
+  ...value,
+  factId,
+  scope,
+  method,
+  withinRow: { minimum: 20, maximum: 20 },
+  betweenRows: { minimum: 50, maximum: 50 },
+});
+
+const facts = (yields: CatalogYield[], defaults: DefaultSpacing[] = []): SeasonFacts => ({
   status: 'facts',
   release: 'r1',
-  spacings,
+  spacings: [rows],
+  defaults,
   yields,
 });
 
@@ -72,6 +92,14 @@ describe('estimateSeason', () => {
     expect(readAll(entry, basis)).toEqual(expected);
   });
 
+  it('estimates with a default spacing', () => {
+    const basis: EstimateBasis = {
+      spacing: { source: 'default', spacing: defaultOf('d', 'sown') },
+      yield: used,
+    };
+    expect(readAll(kilograms, basis)).toEqual([[12.5, 20], [1.25, 2], 10]);
+  });
+
   it('estimates from the whole space once it is on the plan', () => {
     expect(readAll({ kind: 'whole-space' }, own, 7.2)).toEqual([[72, 72], 7.2, [36, 57.6]]);
     expect(readAll({ kind: 'whole-space' }, own)).toEqual([
@@ -85,7 +113,7 @@ describe('estimateSeason', () => {
   it.each([
     ['no-yield', none, 'no-yield'],
     ['yield-not-used', none, 'yield-not-used'],
-    ['yield-not-chosen', none, none],
+    ['several-yields', none, 'several-yields'],
     ['own-crop', 'own-crop', 'own-crop'],
     ['no-catalog', 'no-catalog', 'no-catalog'],
   ] as const)('says why with %s and no spacing', (reason, spacing, both) => {
@@ -98,54 +126,92 @@ describe('estimateSeason', () => {
   it('gives the yield reason once a spacing is chosen, and the other way round', () => {
     const noYield: EstimateBasis = {
       ...own,
-      yield: { kind: 'missing', reason: 'yield-not-chosen' },
+      yield: { kind: 'missing', reason: 'several-yields' },
     };
-    expect(readAll(count, noYield)).toEqual([100, [10, 10], 'yield-not-chosen']);
-    expect(readAll(kilograms, noYield)).toEqual(['yield-not-chosen', 'yield-not-chosen', 10]);
+    expect(readAll(count, noYield)).toEqual([100, [10, 10], 'several-yields']);
+    expect(readAll(kilograms, noYield)).toEqual(['several-yields', 'several-yields', 10]);
     expect(readAll(count, { yield: used })).toEqual([100, none, none]);
     expect(readAll(kilograms, { yield: used })).toEqual([none, [1.25, 2], 10]);
   });
 });
 
 describe('estimateBasis', () => {
-  const ids = (yields: CatalogYield[]) => nearestYields(yields).map(({ factId }) => factId);
+  const yields = {
+    variety: yieldOf('v', { scope: 'variety' }),
+    crop: yieldOf('c'),
+    broader: yieldOf('b', { scope: 'broader-crop' }),
+  };
+  const unusable = (item: CatalogYield) => ({ ...item, usable: false });
 
-  it('uses the nearest level with a usable yield', () => {
-    const variety = yieldOf('v', { scope: 'variety' });
-    const crop = yieldOf('c');
-    const broader = yieldOf('b', { scope: 'broader-crop' });
-    expect(ids([variety, crop, broader])).toEqual(['v']);
-    expect(ids([{ ...variety, usable: false }, crop, broader])).toEqual(['c']);
-    expect(ids([{ ...crop, usable: false }, broader])).toEqual(['b']);
-    expect(ids([crop, yieldOf('c2'), broader])).toEqual(['c', 'c2']);
-  });
-
-  it.each<[string, CatalogYield[], string | undefined, unknown]>([
-    ['one', [yieldOf('a')], undefined, 'a'],
-    ['two, none chosen', [yieldOf('a'), yieldOf('b')], undefined, 'yield-not-chosen'],
-    ['two, one chosen', [yieldOf('a'), yieldOf('b')], 'b', 'b'],
-    ['a choice no longer there', [yieldOf('a'), yieldOf('b')], 'old', 'yield-not-chosen'],
-    ['only an unusable one', [yieldOf('a', { usable: false })], undefined, 'yield-not-used'],
-    ['none', [], undefined, 'no-yield'],
-  ])('reads the yield with %s', (_, yields, yieldId, expected) => {
-    const basis = estimateBasis(yieldId === undefined ? {} : { yieldId }, facts(yields));
+  it.each<[string, CatalogYield[], string]>([
+    ['the variety first', [yields.variety, yields.crop, yields.broader], 'v'],
+    ['the crop next', [unusable(yields.variety), yields.crop, yields.broader], 'c'],
+    ['the broader crop last', [unusable(yields.crop), yields.broader], 'b'],
+    ['none of several at one level', [yields.crop, yieldOf('c2')], 'several-yields'],
+    [
+      'no broader yield in place of several',
+      [yields.crop, yieldOf('c2'), yields.broader],
+      'several-yields',
+    ],
+    ['the usable one of two', [unusable(yields.crop), yieldOf('c2')], 'c2'],
+    ['no unusable one', [unusable(yields.crop)], 'yield-not-used'],
+    ['nothing without one', [], 'no-yield'],
+  ])('uses %s', (_, found, expected) => {
+    const basis = estimateBasis({ start: 'sown' }, facts(found));
     expect(basis.yield.kind === 'used' ? basis.yield.yield.factId : basis.yield.reason).toBe(
       expected,
     );
     expect(basis.release).toBe('r1');
   });
 
-  it('reads a catalog spacing by its ID and keeps the gardener’s own', () => {
-    const choose = (id: string) => ({ spacing: { source: 'catalog' as const, id } });
-    expect(estimateBasis(choose('rows/0/0'), facts([])).spacing).toEqual({
-      source: 'catalog',
-      spacing: rows,
+  describe('spacing', () => {
+    const defaults = [
+      defaultOf('crop-sown', 'sown'),
+      defaultOf('broader-sown', 'sown', 'broader-crop'),
+      defaultOf('broader-planted', 'planted', 'broader-crop'),
+    ];
+
+    it.each([
+      ['sown', 'crop-sown'],
+      ['planted', 'broader-planted'],
+    ] as const)('takes the nearest default of a %s row', (start, factId) => {
+      expect(estimateBasis({ start }, facts([], defaults)).spacing).toMatchObject({
+        source: 'default',
+        spacing: { factId, method: start },
+      });
     });
-    expect(estimateBasis(choose('old/0/0'), facts([]))).not.toHaveProperty('spacing');
-    const spacing = { source: 'own' as const, withinRow: 10, betweenRows: 20 };
-    expect(estimateBasis({ spacing }, { status: 'own-crop' })).toEqual({
-      spacing,
-      yield: { kind: 'missing', reason: 'own-crop' },
+
+    it('has none without a default for the method', () => {
+      const basis = estimateBasis({ start: 'planted' }, facts([], [defaultOf('d', 'sown')]));
+      expect(basis).not.toHaveProperty('spacing');
+    });
+
+    it('keeps the gardener’s choice over a default', () => {
+      const choose = (id: string) => ({
+        start: 'sown' as const,
+        spacing: { source: 'catalog' as const, id },
+      });
+      expect(estimateBasis(choose('rows/0/0'), facts([], defaults)).spacing).toEqual({
+        source: 'catalog',
+        spacing: rows,
+      });
+      const spacing = { source: 'own' as const, withinRow: 10, betweenRows: 20 };
+      expect(estimateBasis({ start: 'sown', spacing }, facts([], defaults)).spacing).toEqual(
+        spacing,
+      );
+      expect(estimateBasis({ start: 'sown', spacing }, { status: 'own-crop' })).toEqual({
+        spacing,
+        yield: { kind: 'missing', reason: 'own-crop' },
+      });
+    });
+
+    it('counts a choice the catalog no longer has as not chosen', () => {
+      const gone = {
+        start: 'sown' as const,
+        spacing: { source: 'catalog' as const, id: 'old/0/0' },
+      };
+      expect(estimateBasis(gone, facts([]))).not.toHaveProperty('spacing');
+      expect(estimateBasis(gone, facts([], defaults)).spacing).toMatchObject({ source: 'default' });
     });
   });
 });

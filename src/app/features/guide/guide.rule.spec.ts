@@ -73,6 +73,81 @@ const detail = (item: GuideItem | undefined, label: string) =>
   part(item)?.details.find((found) => found.label === label)?.value;
 
 describe('growing guide rule', () => {
+  it.each([
+    ['care', 'rotation_classification'],
+    ['spacing', 'establishment_guidance'],
+    ['site', 'sun_requirement'],
+    ['site', 'soil_ph_range'],
+  ])('does not call %s empty when the catalog has a %s', (section, predicate) => {
+    const water = fact('w', 'watering_guidance', { steps: [] });
+    const empty = (extra: object, scope: EvidenceScope = 'crop') => {
+      const guide = growingGuide(
+        [subject('crop', [water]), subject(scope, [fact('f', predicate, {}, extra)])],
+        undefined,
+        '1',
+      );
+      return guide.status === 'guide' ? guide.empty : undefined;
+    };
+
+    expect(empty({})).not.toContain(section);
+    expect(empty({}, 'broader-crop')).not.toContain(section);
+    expect(empty({ reviewId: 'rejected' })).toContain(section);
+    expect(empty({ status: 'withdrawn' })).toContain(section);
+  });
+
+  it('shows the default spacing of each method and level as recorded', () => {
+    const standard = (id: string, method: string, inRow: number) =>
+      fact(
+        id,
+        'default_spacing',
+        {
+          method,
+          withinRow: { amount: inRow, unit: 'cm' },
+          betweenRow: { amount: 30, unit: 'cm' },
+        },
+        { contextId: 'context' },
+      );
+    const guide = growingGuide(
+      [
+        subject('crop', [standard('s1', 'planted', 10), standard('s2', 'sown', 15)]),
+        subject('broader-crop', [standard('s3', 'planted', 20)]),
+      ],
+      undefined,
+      '1',
+    );
+    const [first] = items('spacing', standard('s1', 'planted', 10));
+
+    expect(guide).toMatchObject({
+      sections: [
+        {
+          id: 'spacing',
+          scopes: [
+            { scope: 'crop', items: [{ factId: 's1' }, { factId: 's2' }] },
+            { scope: 'broader-crop', items: [{ factId: 's3' }] },
+          ],
+        },
+      ],
+    });
+    expect(part(first)).toEqual({
+      title: { kind: 'start', code: 'planted' },
+      details: [
+        {
+          label: 'within-row',
+          value: { kind: 'quantity', quantity: { minimum: 10, maximum: 10, unit: 'cm' } },
+        },
+        {
+          label: 'between-row',
+          value: { kind: 'quantity', quantity: { minimum: 30, maximum: 30, unit: 'cm' } },
+        },
+      ],
+    });
+    expect(first).toMatchObject({
+      reviewStatus: 'accepted',
+      source: { label: 'Seed house' },
+      details: [{ label: 'context' }],
+    });
+  });
+
   it('orders the sections and keeps variety, crop and broader crop apart', () => {
     const watering = (id: string) =>
       fact(id, 'watering_guidance', { steps: [{ role: 'irrigation', guidance: both('Water') }] });
@@ -89,7 +164,7 @@ describe('growing guide rule', () => {
     expect(guide).toMatchObject({
       status: 'guide',
       release: '2026.12',
-      empty: ['feeding', 'harvest', 'site', 'traits'],
+      empty: ['feeding', 'harvest', 'spacing', 'site', 'traits'],
       sections: [
         {
           id: 'care',
@@ -557,7 +632,7 @@ describe('growing guide rule', () => {
       expect(crop).toMatchObject({
         status: 'guide',
         sections: [],
-        empty: ['care', 'watering', 'feeding', 'harvest', 'site'],
+        empty: ['care', 'watering', 'feeding', 'harvest', 'spacing', 'site'],
         description: {
           scope: 'crop',
           text: both('p.'),

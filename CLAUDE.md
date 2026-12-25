@@ -192,7 +192,7 @@ suggests no time to sow. Plan geometry (sizes, rectangles, overlap, free spots, 
 
 The growing guide (`features/guide/`, the growing guide section of ADR-0025) is a read-only dialog
 that shows what the catalog says about a crop and variety: a description, then Care, Watering,
-Feeding, Harvest and storage, Site and Variety traits, with variety, crop and broader crop kept
+Feeding, Harvest and storage, Spacing, Site and Variety traits, with variety, crop and broader crop kept
 apart. `guide.rule.ts` projects the facts, `guide-labels.ts` labels the catalog's codes and
 `celsius.rule.ts` turns °F into °C. It evaluates and stores nothing. `GuideDialogs` opens it from a
 planting's menu on the walk, from the `hortinis-guide-link` row of the crop fields (off by default,

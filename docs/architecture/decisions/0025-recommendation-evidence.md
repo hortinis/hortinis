@@ -49,6 +49,9 @@ after such changes, so that a cleared release can replace it later.
   a growing type through `parentPlantConceptId` (scope `broader-crop`). The explanation keeps
   these three apart from the gardener's dated observation. A crop the gardener named has no
   catalog evidence; a subject missing from the active snapshot has no guidance.
+- **Garlic's time to harvest.** A time counted from `planting` counts for a planted planting. The
+  240 days of garlic are for autumn planting, so garlic planted in February or March, which takes
+  about 120 to 150 days, is asked about late; the explanation shows the catalog's text on this.
 - **Eligible facts.** Active `watering_guidance` facts whose content review is not rejected or
   superseded.
 - **Contents.** Each item carries its fact and subject IDs, the subject's names, each step's
@@ -169,35 +172,46 @@ the one value the gardener enters for a crop.
   are rounded only for display.
 - **Seeds are not plants.** An area or a harvest gives plants left growing, never a number of
   seeds. An area from a number of seeds counts every seed as a plant, and the screens say so.
+- **Default spacing.** While the gardener has chosen no spacing, an estimate uses the crop's
+  `default_spacing` fact whose method (sown or planted) matches the row's Sow or Plant, from the
+  nearest level that has one: variety, then crop, then broader crop. It is worked out when read,
+  never stored in the draft as the gardener's choice, and always marked as the catalog's default.
+  With no default for the method, the gardener chooses, as for a sown tomato in release
+  2026.12.22-internal-r12, which has a default for planting only. Every other spacing and the
+  gardener's own stay available and take its place.
 - **Spacings.** Steps of `establishment_guidance` with both a `within-row` and a `between-row`
   distance, from the variety, the crop and the broader crop. All are listed with their action,
   material, layout, setting, conditions and what they apply to. They are not filtered or ranked
-  by setting, so a greenhouse spacing is listed with its setting shown. None is preselected, and
-  the gardener can type their own. Distances in metres, inches or feet become centimetres. Steps
+  by setting, so a greenhouse spacing is listed with its setting shown. The
+  gardener can type their own. Distances in metres, inches or feet become centimetres. Steps
   with only one distance, such as `final-spacing`, are left out: Hortinis does not assume a
   layout.
 - **Yields.** `yield` facts in `kg/m2` on `planted-area`. Hortinis uses the nearest level that has
   a usable one: variety, then crop, then broader crop. A yield is never used for the crop above
-  its subject. With several at that level the gardener chooses, and none is preselected. Each
-  keeps its harvested part, place and time basis; one per `production-year` is used as given,
-  with that basis shown.
+  its subject. Release 2026.12.22-internal-r12 has at most one usable yield per subject. If a later
+  release has several at that level, none is used and the screens say so: Hortinis does not pick
+  one, merge them or go on to a broader crop. Each keeps its harvested part, place, mass basis and
+  time basis; one per `production-year` is used as given, with that basis shown. Where the mass
+  basis is `not-stated`, the explanation says that the source does not state how the yield was
+  weighed.
 - **Yields left out.** A yield from a growth chamber, hydroponics or soilless growing is not used,
-  because a garden bed cannot be compared with it, and the screens say why there is no figure. In
-  release 2026.12.22-internal-r11 the growing system exists only as the context note "Growing
-  system: …" while the structured `growingSystem` is `unknown`. A text rule therefore reads that
-  English note and leaves out seven facts: Lettuce, Loose-leaf lettuce, Spinach, Swiss chard,
-  Sweet basil, Garden purslane and Golden garden purslane. Tunnels and greenhouses with soil or
-  substrate stay. A structured catalog field should replace this rule.
+  because a garden bed cannot be compared with it, and the screens say why when that leaves no
+  figure. The catalog names such a system only in the context note "Growing system: …", so a text
+  rule reads that English note. In release 2026.12.22-internal-r12 it leaves out one fact, Golden
+  garden purslane, grown in hydroponic pots; its estimates use the yield of Garden purslane, its
+  broader crop. The other six facts it left out in r11 have been replaced by outdoor yields.
+  Tunnels and greenhouses with soil or substrate stay. A structured catalog field should replace
+  this rule.
 - **Context notes.** Yields show the notes of their cultivation context
   (`observation.qualifications`), unlike most guidance, because the growing system is there.
 - **Missing values.** An estimate without what it needs has no number and gives its reason: no
-  spacing chosen, no yield, a yield not used, a yield not chosen, a crop the gardener named, no
-  catalog or a space not on the plan. Hortinis never fills it with a default.
-- **Never inferred.** Hortinis chooses no crop, space, date, variety or spacing, and does not judge
-  whether a space is large enough.
+  spacing chosen and no default, no yield, a yield not used, several yields, a crop the gardener
+  named, no catalog or a space not on the plan. Hortinis fills it with no value of its own.
+- **Never inferred.** Hortinis chooses no crop, space, date or variety, and no spacing but the
+  catalog's default. It does not judge whether a space is large enough.
 - **Saved copy.** The draft keeps the gardener's choices as catalog IDs and reads the active
-  snapshot; a choice that snapshot does not have counts as not chosen. A crop project planned by
-  area or harvest saves a copy of the spacing and yield used, or the reason there was no yield,
+  snapshot; a choice that snapshot does not have counts as not chosen, so the default applies. A crop project planned by
+  area or harvest saves a copy of the spacing, chosen or default, and the yield used, or the reason there was no yield,
   every text in both languages or as recorded, and the release. Changing its crop, variety or
   method drops the copy, and entering a number of seeds or plants replaces the goal.
 
@@ -208,8 +222,8 @@ crop and variety. It works offline, stores nothing and creates no task, reminder
 
 - **Facts shown.** Active facts whose content review is not rejected or superseded, in the
   sections Care (`care_guidance`), Watering (`watering_guidance`), Feeding
-  (`nutrition_guidance`), Harvest and storage (`harvest_guidance`), Site (`site_guidance`) and
-  Variety traits (`variety_traits`). Hortinis evaluates none of them, even
+  (`nutrition_guidance`), Harvest and storage (`harvest_guidance`), Spacing (`default_spacing`),
+  Site (`site_guidance`) and Variety traits (`variety_traits`). Hortinis evaluates none of them, even
   when a check evaluates the same fact elsewhere: the guide shows every `harvest_guidance` fact,
   with or without a time to harvest.
 - **Description.** The top of the guide shows the variety's own short description
@@ -220,8 +234,10 @@ crop and variety. It works offline, stores nothing and creates no task, reminder
 - **Feeding.** Amounts are shown in each unit the source gives and never converted or evaluated.
   Rates the catalog marks as unresolved (`unresolvedSourceRates`) are left out; the rest of the
   fact still shows. What an excess comes from is labelled "Avoid", never "Product".
+- **Spacing.** The catalog's default spacing for each method, Sown or Planted, with its distance in
+  the row and between rows. The other spacings (`establishment_guidance`) are not shown.
 - **Site.** Each option keeps its role, its codes and its text, including the soil pH recorded in
-  the option. "Avoid" stands out as "Do not" does. The separate `soil_ph_range` fact, spacing,
+  the option. "Avoid" stands out as "Do not" does. The separate `soil_ph_range` fact,
   pollination, eating quality and photos are not shown.
 - **Variety traits.** Label and value rows on a cultivar or a growing type, with the plant part,
   the rating's scale and the compared variety. A score that only repeats its label shows once.
@@ -230,7 +246,10 @@ crop and variety. It works offline, stores nothing and creates no task, reminder
   guide is about the catalog crop and variety chosen, not a variety the gardener named.
 - **Subject chain.** As for evidence items: variety, crop and broader crop, kept in separate
   groups that each name their subject. Only sections with guidance appear, and one closing line
-  names the empty ones. A crop the gardener named, a crop missing from the active snapshot, no
+  names the empty ones. It leaves out a section when any of these subjects has a related fact that
+  the guide does not show: `rotation_classification` for Care, `establishment_guidance` or
+  `spacing` for Spacing, and `sun_requirement`, `soil_ph_range`, `soil_texture` or
+  `drainage_requirement` for Site. A crop the gardener named, a crop missing from the active snapshot, no
   guidance and no catalog each say so. The closing line names Variety traits only for a catalog
   variety. A variety the gardener named, one missing from the snapshot or one with neither
   guidance nor a description leaves the crop's guidance, with a line that says so. When only the
@@ -283,5 +302,5 @@ rules (`suggestions.rule.spec.ts`). Persistence and service specs run against fa
 with a fixed clock and the synthetic catalog fixture's `gardenChecks` records, including two
 database connections accepting the same suggestion and a snapshot replacement and rollback after
 a response. The rule specs in `features/season/` cover the estimates, every missing reason and the
-yield wordings of release r11; `season-service.spec.ts` covers the saved copy, creating once from
+yield wordings of releases r11 and r12; `season-service.spec.ts` covers the saved copy, creating once from
 two connections and Undo.

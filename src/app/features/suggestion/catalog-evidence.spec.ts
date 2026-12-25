@@ -420,6 +420,7 @@ describe('CatalogEvidenceService', () => {
               ['broader-crop', ['check_crop_harvest']],
             ],
           ],
+          ['spacing', [['broader-crop', ['check_crop_default_spacing']]]],
           ['site', [['broader-crop', ['check_crop_site']]]],
           [
             'traits',
@@ -453,7 +454,7 @@ describe('CatalogEvidenceService', () => {
         const guide = await service.readGuide({ crop: catalog('check_crop') });
 
         const sections = guide.status === 'guide' ? guide.sections : [];
-        expect(sections).toHaveLength(5);
+        expect(sections).toHaveLength(6);
         for (const section of sections) {
           expect(section.scopes[0]?.items[0]).toMatchObject({
             source: { label: 'seeds.example' },
@@ -479,7 +480,7 @@ describe('CatalogEvidenceService', () => {
           {
             status: 'guide',
             sections: [{ id: 'care' }],
-            empty: ['watering', 'feeding', 'harvest', 'site'],
+            empty: ['watering', 'feeding', 'harvest', 'spacing', 'site'],
           },
         ],
         [
@@ -614,6 +615,22 @@ describe('CatalogEvidenceService', () => {
         });
       });
 
+      it('reads the default spacings of every level by method', async () => {
+        const read = await facts('season_crop', 'season_cultivar');
+
+        expect(read?.defaults).toMatchObject([
+          {
+            factId: 'season_crop_default',
+            scope: 'crop',
+            method: 'sown',
+            context: { growingSystem: 'outdoor' },
+            source: { label: 'season.example' },
+            reviewStatus: 'accepted',
+          },
+          { factId: 'season_family_default', scope: 'broader-crop', method: 'planted' },
+        ]);
+      });
+
       it('reads yields with where and how they were grown', async () => {
         const read = await facts('season_crop', 'season_cultivar');
 
@@ -643,7 +660,13 @@ describe('CatalogEvidenceService', () => {
       });
 
       it('finds nothing for a silent or missing crop', async () => {
-        const nothing = { status: 'facts', release: '1.0.0', spacings: [], yields: [] };
+        const nothing = {
+          status: 'facts',
+          release: '1.0.0',
+          spacings: [],
+          defaults: [],
+          yields: [],
+        };
         await expect(facts('silent_season_crop')).resolves.toEqual(nothing);
         await expect(facts('gone_crop')).resolves.toEqual(nothing);
       });

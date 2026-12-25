@@ -17,7 +17,12 @@ import { type Guide } from '../guide';
 import { growingGuide, guidePredicates } from '../guide/guide.rule';
 import { type PlantName } from '../planting';
 import { type SeasonFacts, type SeasonRow } from '../season-draft';
-import { catalogSpacings, catalogYields, seasonPredicates } from '../season/season-evidence.rule';
+import {
+  catalogSpacings,
+  catalogYields,
+  defaultSpacings,
+  seasonPredicates,
+} from '../season/season-evidence.rule';
 import {
   catalogWindows,
   geographicContextIds,
@@ -366,6 +371,7 @@ export class CatalogEvidenceService {
         status: 'facts',
         release: snapshot.release,
         spacings: catalogSpacings(subjects, snapshot.release),
+        defaults: defaultSpacings(subjects, snapshot.release),
         yields: catalogYields(subjects, snapshot.release),
       }
     );

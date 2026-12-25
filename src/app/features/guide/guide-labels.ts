@@ -11,6 +11,7 @@ export const sectionKeys: Labels = {
   watering: 'guideSectionWatering',
   harvest: 'guideSectionHarvest',
   feeding: 'guideSectionFeeding',
+  spacing: 'guideSectionSpacing',
   site: 'guideSectionSite',
   traits: 'guideSectionTraits',
 };
@@ -225,6 +226,14 @@ export const labelKeys: Labels = {
   clay: 'guideLabelClay',
   sun: 'guideLabelSun',
   choose: 'guideLabelChoose',
+  'within-row': 'guideLabelWithinRow',
+  'between-row': 'guideLabelBetweenRow',
+};
+
+/** The method a default spacing is for. */
+export const spacingMethodKeys: Labels = {
+  sown: 'sown',
+  planted: 'planted',
 };
 
 /** What a time to harvest or to maturity counts from. */

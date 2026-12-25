@@ -14,11 +14,11 @@ import {
 /**
  * Garden walk milestone 6 acceptance: descriptions while choosing a crop and the growing guide
  * from the forms, a planting and a crop project, on a production build with the synthetic
- * catalog's guide records. A last test reads the guides of the 2026.12.22-internal-r11 release
+ * catalog's guide records. A last test reads the guides of the 2026.12.22-internal-r12 release
  * when its directory is set.
  */
 
-const december22Preview = process.env['HORTINIS_DECEMBER_22_R11_CATALOG_PREVIEW_DIR'];
+const december22Preview = process.env['HORTINIS_DECEMBER_22_R12_CATALOG_PREVIEW_DIR'];
 const desktop = { width: 1366, height: 900 };
 const guideCatalog = { version: '1.0.0', gardenChecks: true, gardenGuide: true };
 
@@ -194,6 +194,10 @@ for (const [screen, viewport] of [
       // "Do not" and "Avoid" stand out above their text.
       await expect(section(guide, 'Care').locator('.prohibited')).toHaveText('Do not');
       await expect(section(guide, 'Site').locator('.prohibited')).toHaveText('Avoid');
+      expect(await scopes(guide, 'Spacing')).toEqual(['Broader crop · Check crop']);
+      await expect(section(guide, 'Spacing')).toContainText(
+        /Planted\s*In the row:\s*25 cm\s*Between rows:\s*30 cm/,
+      );
       const feeding = section(guide, 'Feeding');
       await expect(feeding).toContainText('about 7 g · 0.25 oz of product per seed piece');
       await expect(feeding).not.toContainText('200dg');
@@ -317,7 +321,7 @@ test('says why a guide or a section is missing', async ({ page }) => {
   await addPlanting(page, /^Bare crop/, 'bare');
   guide = await openPlantingGuide(page, 'Bare crop');
   await expect(guide).toContainText(
-    'The catalog has nothing for this crop on: watering, feeding, harvest and storage, site.',
+    'The catalog has nothing for this crop on: watering, feeding, harvest and storage, spacing, site.',
   );
   await expect(guide.getByRole('button', { name: /^Sections/ })).toHaveCount(0);
   await closeGuide(guide);
@@ -399,7 +403,7 @@ test('follows the language and the active catalog, and opens offline', async ({
     await expect(guide).toContainText('Catalog 1.0.0');
     await expect(section(guide, 'Watering')).toContainText('Keep moisture steady.');
     await expect(section(guide, 'Site')).toContainText('full sun');
-    await expect(guide.locator('.section h3 svg')).toHaveCount(5);
+    await expect(guide.locator('.section h3 svg')).toHaveCount(6);
     await closeGuide(guide);
   } finally {
     await context.setOffline(false);
@@ -451,8 +455,8 @@ for (const language of ['English', 'Français'] as const) {
   });
 }
 
-test('reads the guides of the 2026.12.22-internal-r11 release', async ({ page }) => {
-  test.skip(!december22Preview, 'The December 22 r11 catalog preview directory is required.');
+test('reads the guides of the 2026.12.22-internal-r12 release', async ({ page }) => {
+  test.skip(!december22Preview, 'The December 22 r12 catalog preview directory is required.');
   test.setTimeout(240_000);
   await page.setViewportSize(desktop);
   await page.goto('/catalog-preview');
@@ -466,7 +470,7 @@ test('reads the guides of the 2026.12.22-internal-r11 release', async ({ page })
   await addPlanting(page, /^Tomato/, 'tomato');
 
   let guide = await openPlantingGuide(page, 'Yellow onion');
-  await expect(guide).toContainText('Catalog 2026.12.22-internal-r11');
+  await expect(guide).toContainText('Catalog 2026.12.22-internal-r12');
   await expect(guide.locator('.description')).toContainText(
     'A bulb onion with yellow to golden dry skins.',
   );
@@ -481,7 +485,7 @@ test('reads the guides of the 2026.12.22-internal-r11 release', async ({ page })
   await closeGuide(guide);
 
   guide = await openPlantingGuide(page, 'Outdoor potato');
-  await expect(guide.locator('.section h3')).toHaveCount(6);
+  await expect(guide.locator('.section h3')).toHaveCount(7);
   await expect(guide.locator('.description')).toContainText('Variety · Charlotte');
   await expect(section(guide, 'Care')).toContainText('Crop rotation · Recommended');
   await expect(section(guide, 'Site').locator('.prohibited').first()).toHaveText('Avoid');
@@ -494,10 +498,11 @@ test('reads the guides of the 2026.12.22-internal-r11 release', async ({ page })
   await closeGuide(guide);
 
   guide = await openPlantingGuide(page, 'Tomato');
-  await expect(guide.locator('.section h3')).toHaveCount(1);
-  await expect(guide).toContainText(
-    'The catalog has nothing for this crop on: care, watering, feeding, site.',
+  await expect(guide.locator('.section h3')).toHaveCount(2);
+  await expect(section(guide, 'Spacing')).toContainText(
+    /Planted\s*In the row:\s*50 cm\s*Between rows:\s*100 cm/,
   );
+  await expect(guide).toContainText('The catalog has nothing for this crop on: watering, feeding.');
   await expect(guide).not.toContainText('°F');
   await closeGuide(guide);
 
