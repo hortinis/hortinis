@@ -1,4 +1,9 @@
-import { type CatalogSpacing, type CatalogYield, type SpacingDistance } from '../crop-project';
+import {
+  type CatalogSpacing,
+  type CatalogYield,
+  type DefaultSpacing,
+  type SpacingDistance,
+} from '../crop-project';
 import { geographicContextIds } from '../plan/catalog-windows.rule';
 import {
   array,
@@ -16,7 +21,11 @@ import {
 type Fields = Readonly<Record<string, unknown>>;
 
 /** The facts season estimates calculate with (ADR-0025). */
-export const seasonPredicates: readonly string[] = ['establishment_guidance', 'yield'];
+export const seasonPredicates: readonly string[] = [
+  'establishment_guidance',
+  'default_spacing',
+  'yield',
+];
 
 const centimetresPer: Readonly<Record<string, number>> = { cm: 1, m: 100, in: 2.54, ft: 30.48 };
 
@@ -72,6 +81,23 @@ export function catalogSpacings(
   );
 }
 
+/** Every default spacing of the subjects, in the order given: one per method at each level. */
+export function defaultSpacings(
+  subjects: readonly SubjectRecords[],
+  release: string,
+): DefaultSpacing[] {
+  return subjects.flatMap((subject) =>
+    shownFacts(subject, 'default_spacing').flatMap((fact) => {
+      const { method, withinRow, betweenRow } = object(fact['value']);
+      const inRow = positiveRange(object(withinRow));
+      const between = positiveRange(object(betweenRow));
+      return (method === 'sown' || method === 'planted') && inRow && between
+        ? [{ ...origin(subject, fact, release), method, withinRow: inRow, betweenRows: between }]
+        : [];
+    }),
+  );
+}
+
 /**
  * Every yield in kg per m² planted of the subjects, in the order given (variety, crop, broader
  * crop), with its context notes, which say how the crop was grown.
@@ -92,6 +118,10 @@ export function catalogYields(
       const item: CatalogYield = {
         ...origin(subject, fact, release),
         ...range,
+        massBasis:
+          value['massBasis'] === 'total-fresh-before-grading'
+            ? 'total-fresh-before-grading'
+            : 'not-stated',
         places: geographicContextIds(context)
           .map((id) => text(subject.related.get(id)?.['name']))
           .filter((name) => name !== undefined),

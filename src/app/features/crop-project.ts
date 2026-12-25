@@ -75,9 +75,18 @@ export interface CatalogSpacing extends CatalogValue {
   qualifications: CatalogText[];
 }
 
-/** A catalog yield in kg per m² planted, fresh and before grading. */
+/** The catalog's `default_spacing` of a crop for one method, used when none is chosen. */
+export interface DefaultSpacing extends CatalogValue {
+  method: PlantingStart;
+  withinRow: SpacingDistance;
+  betweenRows: SpacingDistance;
+}
+
+/** A catalog yield in kg per m² planted. */
 export interface CatalogYield extends CatalogValue, ValueRange {
   harvestedPart?: CatalogText;
+  /** How it was weighed: fresh and before grading, or the source does not say. */
+  massBasis: 'total-fresh-before-grading' | 'not-stated';
   /** The period it covers, as the catalog codes it: `crop-cycle` or `production-year`. */
   timeBasis?: string;
   /** The places the source describes. */
@@ -90,7 +99,7 @@ export interface CatalogYield extends CatalogValue, ValueRange {
 
 /** Why there is no yield to calculate with. */
 export type YieldMissing =
-  'no-yield' | 'yield-not-used' | 'yield-not-chosen' | 'own-crop' | 'no-catalog';
+  'no-yield' | 'yield-not-used' | 'several-yields' | 'own-crop' | 'no-catalog';
 
 /**
  * The spacing and yield an estimate uses, or why there is no yield. A project planned by area
@@ -99,6 +108,8 @@ export type YieldMissing =
 export interface EstimateBasis {
   spacing?:
     | { source: 'catalog'; spacing: CatalogSpacing }
+    /** The gardener chose none: the catalog's default for the method. */
+    | { source: 'default'; spacing: DefaultSpacing }
     /** The gardener's own, in cm. */
     | { source: 'own'; withinRow: number; betweenRows: number };
   yield: { kind: 'used'; yield: CatalogYield } | { kind: 'missing'; reason: YieldMissing };

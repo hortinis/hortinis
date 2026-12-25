@@ -23,6 +23,7 @@ const fromSowing = ['sowing', 'seeding', 'after_sowing'];
 /** Harvest starts counted from a planted planting's date. */
 const fromPlanting = [
   'transplanting',
+  'planting',
   'planting-sets',
   'planting-tubers',
   'after_transplant',

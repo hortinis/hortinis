@@ -6,6 +6,7 @@ import { type MessageKey } from '../../localization/messages.en';
 import {
   type CatalogSpacing,
   type CatalogYield,
+  type DefaultSpacing,
   type EstimateBasis,
   type ProjectGoal,
   type SpacingDistance,
@@ -74,10 +75,10 @@ export class ProjectEstimate {
     return used.kind === 'used' ? used.yield : undefined;
   });
 
-  /** The catalog spacing used; an own one has no source. */
+  /** The catalog spacing used, chosen or the default; an own one has no source. */
   protected readonly spacing = computed(() => {
     const spacing = this.evidence().spacing;
-    return spacing?.source === 'catalog' ? spacing.spacing : undefined;
+    return spacing && spacing.source !== 'own' ? spacing.spacing : undefined;
   });
 
   protected readonly calculations = computed<Calculation[]>(() => {
@@ -125,7 +126,7 @@ export class ProjectEstimate {
       const key = {
         'no-yield': 'noYieldFor',
         'yield-not-used': 'yieldNotUsed',
-        'yield-not-chosen': 'yieldNotChosen',
+        'several-yields': 'severalYields',
         'own-crop': 'estimateOwnCrop',
         'no-catalog': 'estimateNoCatalog',
       } as const;
@@ -158,7 +159,8 @@ export class ProjectEstimate {
         between: this.language.number(spacing.betweenRows),
       });
     }
-    const { withinRow, betweenRows, layout } = spacing.spacing;
+    const { withinRow, betweenRows } = spacing.spacing;
+    const layout = spacing.source === 'catalog' ? spacing.spacing.layout : undefined;
     const inRow = this.distance(withinRow);
     const between = this.distance(betweenRows);
     return layout === 'block' && inRow === between
@@ -167,17 +169,33 @@ export class ProjectEstimate {
   });
 
   protected readonly spacingNotes = computed<Note[]>(() => {
-    const spacing = this.spacing();
-    return spacing ? this.notesOfSpacing(spacing) : [];
+    const spacing = this.evidence().spacing;
+    switch (spacing?.source) {
+      case 'catalog':
+        return this.notesOfSpacing(spacing.spacing);
+      case 'default': {
+        const key =
+          spacing.spacing.method === 'sown' ? 'defaultSpacingSown' : 'defaultSpacingPlanted';
+        return [
+          { value: { text: this.language.text(key) } },
+          ...this.contextNotes(spacing.spacing, []),
+        ];
+      }
+      default:
+        return [];
+    }
   });
 
-  protected scope({ scope }: CatalogYield | CatalogSpacing): string {
+  protected scope({ scope }: CatalogYield | CatalogSpacing | DefaultSpacing): string {
     return this.language.text(
       scope === 'variety' ? 'scopeVariety' : scope === 'crop' ? 'scopeCrop' : 'scopeBroaderCrop',
     );
   }
 
-  protected subject({ subjectNames, subjectId }: CatalogYield | CatalogSpacing): Shown {
+  protected subject({
+    subjectNames,
+    subjectId,
+  }: CatalogYield | CatalogSpacing | DefaultSpacing): Shown {
     return displayName(subjectNames, this.language.language()) ?? { text: subjectId };
   }
 
@@ -185,13 +203,17 @@ export class ProjectEstimate {
     const notes: Note[] = [];
     if (used.harvestedPart) {
       const { text: part, language } = shownText(used.harvestedPart, this.language);
-      const text = this.language.text('yieldFreshWeight', { part });
+      const text =
+        used.massBasis === 'not-stated' ? part : this.language.text('yieldFreshWeight', { part });
       notes.push({
         value: {
           text: text.charAt(0).toLocaleUpperCase() + text.slice(1),
           ...(language ? { language } : {}),
         },
       });
+    }
+    if (used.massBasis === 'not-stated') {
+      notes.push({ value: { text: this.language.text('yieldWeightNotStated') } });
     }
     if (used.timeBasis) {
       const key = timeBasisKeys[used.timeBasis];
@@ -225,7 +247,7 @@ export class ProjectEstimate {
   }
 
   private contextNotes(
-    { context }: CatalogYield | CatalogSpacing,
+    { context }: CatalogYield | CatalogSpacing | DefaultSpacing,
     written: CatalogYield['notes'],
   ): Note[] {
     const known = contextText(context, this.language);

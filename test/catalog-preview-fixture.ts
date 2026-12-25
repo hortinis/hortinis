@@ -45,7 +45,7 @@ export interface FixtureOptions {
  * Facts for the growing guide. Care: Check crop has a "Do not" and alternatives, its growing type
  * has a pinching action, Bare crop has an observation without actions. Feeding and Site: Check
  * crop, with unresolved rates and a place to avoid. Traits: the growing type and the cultivar,
- * with a French-only rating. Descriptions: Check crop and the cultivar, not the growing type.
+ * with a French-only rating. Spacing: one default for planting Check crop. Descriptions: Check crop and the cultivar, not the growing type.
  */
 function gardenGuideFacts() {
   const plantFact = (
@@ -79,6 +79,11 @@ function gardenGuideFacts() {
     }),
     plantFact('check_cultivar_description', cultivar, 'cultivar_description', {
       description: { en: 'A compact, early variety.', fr: 'Une variété compacte et précoce.' },
+    }),
+    plantFact('check_crop_default_spacing', concept('check_crop'), 'default_spacing', {
+      method: 'planted',
+      withinRow: { amount: 25, unit: 'cm' },
+      betweenRow: { amount: 30, unit: 'cm' },
     }),
     plantFact('check_crop_feeding', concept('check_crop'), 'nutrition_guidance', {
       evaluation: 'source-guidance-only',
@@ -557,8 +562,9 @@ function gardenPlanRecords() {
 /**
  * Records for season estimates. Season crop, a growing type of Season family, has one yield, a
  * window for Bordeaux and three spacings, one of them in metres, plus a step with only one
- * distance. Its Season cultivar has its own yield. Season family has a greenhouse spacing and
- * no yield. Twin crop has two yields, Chamber crop one from a growth chamber and Silent season
+ * distance. Its Season cultivar has its own yield, which does not say how it was weighed. Season
+ * family has a greenhouse spacing and no yield. The default spacing for sowing is on Season crop,
+ * the one for planting on Season family. Twin crop has two yields, Chamber crop one from a growth chamber and Silent season
  * crop nothing.
  */
 function gardenSeasonRecords() {
@@ -601,6 +607,11 @@ function gardenSeasonRecords() {
     massBasis: 'total-fresh-before-grading',
     timeBasis: 'crop-cycle',
     harvestedPart: { en: 'root', fr: 'racine' },
+  });
+  const defaultSpacing = (method: string, withinRow: number, betweenRow: number) => ({
+    method,
+    withinRow: { amount: withinRow, unit: 'cm' },
+    betweenRow: { amount: betweenRow, unit: 'cm' },
   });
   const step = (withinRow: object, betweenRows: object, extra: object = {}) => ({
     action: 'establish',
@@ -669,8 +680,22 @@ function gardenSeasonRecords() {
         'season_cultivar',
         'yield',
         'season_field',
-        harvest({ amount: 5.2 }),
+        { ...harvest({ amount: 5.2 }), massBasis: 'not-stated' },
         'cultivar',
+      ),
+      fact(
+        'season_crop_default',
+        'season_crop',
+        'default_spacing',
+        'season_outdoor',
+        defaultSpacing('sown', 5, 30),
+      ),
+      fact(
+        'season_family_default',
+        'season_family',
+        'default_spacing',
+        'season_outdoor',
+        defaultSpacing('planted', 25, 25),
       ),
       fact('twin_flat_yield', 'twin_crop', 'yield', 'season_flat', harvest({ amount: 2.52 })),
       fact('twin_ridge_yield', 'twin_crop', 'yield', 'season_field', harvest({ amount: 3.3 })),

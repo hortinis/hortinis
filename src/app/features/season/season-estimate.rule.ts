@@ -1,9 +1,4 @@
-import {
-  type CatalogYield,
-  type EstimateBasis,
-  type ValueRange,
-  type YieldMissing,
-} from '../crop-project';
+import { type EstimateBasis, type ValueRange, type YieldMissing } from '../crop-project';
 import {
   type Estimate,
   type MissingReason,
@@ -18,48 +13,48 @@ import {
  * enters. Ranges combine by their extremes and nothing is rounded here.
  */
 
-/** The yields to use or choose from: the usable ones of the nearest level that has any. */
-export function nearestYields(yields: readonly CatalogYield[]): CatalogYield[] {
-  const usable = yields.filter((item) => item.usable);
-  return usable.filter(({ scope }) => scope === usable[0]?.scope);
-}
-
 /**
- * The spacing and yield a row's estimate uses. A choice the catalog no longer has, after
- * another crop or another release, counts as not chosen.
+ * The spacing and yield a row's estimate uses. With no spacing chosen it is the catalog's
+ * default for the row's method, from the nearest level that has one. A choice the catalog no
+ * longer has, after another crop or another release, counts as not chosen.
  */
 export function estimateBasis(
-  { spacing, yieldId }: Pick<SeasonRow, 'spacing' | 'yieldId'>,
+  { spacing, start }: Pick<SeasonRow, 'spacing' | 'start'>,
   facts: SeasonFacts,
 ): EstimateBasis {
-  const basis: EstimateBasis = { yield: yieldOf(facts, yieldId) };
+  const basis: EstimateBasis = { yield: yieldOf(facts) };
   if (facts.status === 'facts') {
     basis.release = facts.release;
   }
   if (spacing?.source === 'own') {
     basis.spacing = { ...spacing };
-  } else if (spacing && facts.status === 'facts') {
-    const chosen = facts.spacings.find(({ id }) => id === spacing.id);
+  } else if (facts.status === 'facts') {
+    const chosen = spacing && facts.spacings.find(({ id }) => id === spacing.id);
+    const standard = facts.defaults.find(({ method }) => method === start);
     if (chosen) {
       basis.spacing = { source: 'catalog', spacing: chosen };
+    } else if (standard) {
+      basis.spacing = { source: 'default', spacing: standard };
     }
   }
   return basis;
 }
 
-function yieldOf(facts: SeasonFacts, yieldId: string | undefined): EstimateBasis['yield'] {
+/**
+ * The usable yield of the nearest level that has one. Several at that level give none: Hortinis
+ * neither picks nor merges them, and does not go on to a broader crop.
+ */
+function yieldOf(facts: SeasonFacts): EstimateBasis['yield'] {
   if (facts.status !== 'facts') {
     return { kind: 'missing', reason: facts.status };
   }
-  const choices = nearestYields(facts.yields);
-  const used = choices.length === 1 ? choices[0] : choices.find(({ factId }) => factId === yieldId);
-  if (used) {
-    return { kind: 'used', yield: used };
+  const [nearest, next] = facts.yields.filter(({ usable }) => usable);
+  if (!nearest) {
+    return { kind: 'missing', reason: facts.yields.length ? 'yield-not-used' : 'no-yield' };
   }
-  if (choices.length) {
-    return { kind: 'missing', reason: 'yield-not-chosen' };
-  }
-  return { kind: 'missing', reason: facts.yields.length ? 'yield-not-used' : 'no-yield' };
+  return next?.scope === nearest.scope
+    ? { kind: 'missing', reason: 'several-yields' }
+    : { kind: 'used', yield: nearest };
 }
 
 /** Plants per m² at a spacing. */
@@ -94,7 +89,7 @@ const missing = (reason: MissingReason): Estimate => ({ kind: 'missing', reason 
 /**
  * The value entered and the two estimated from it. A whole-space entry needs `spaceArea`, the
  * area in m² of the row's space on the plan. When both a yield and a spacing are missing, the
- * reason given is the yield's if the gardener cannot choose one.
+ * reason given is the yield's, since the gardener cannot choose one.
  */
 export function estimateSeason(
   entry: SeasonEntry,
@@ -109,8 +104,7 @@ export function estimateSeason(
     yieldReason === 'own-crop' || yieldReason === 'no-catalog' ? yieldReason : 'no-spacing-chosen',
   );
   const noYield = missing(yieldReason ?? 'no-yield');
-  const neither =
-    density || (yieldReason && yieldReason !== 'yield-not-chosen') ? noYield : noSpacing;
+  const neither = density || yieldReason ? noYield : noSpacing;
 
   if (entry.kind === 'count') {
     const area = density && dividedBy(exactly(entry.amount), density);

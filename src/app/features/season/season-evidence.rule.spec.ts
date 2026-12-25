@@ -1,6 +1,11 @@
 import { type EvidenceScope } from '../suggestion';
 import { type CatalogRecord, type SubjectRecords } from '../suggestion/catalog-evidence.rule';
-import { catalogSpacings, catalogYields, isSoillessNote } from './season-evidence.rule';
+import {
+  catalogSpacings,
+  catalogYields,
+  defaultSpacings,
+  isSoillessNote,
+} from './season-evidence.rule';
 
 const cm = (amount: number) => ({ amount, unit: 'cm' });
 
@@ -99,7 +104,53 @@ describe('catalogSpacings', () => {
   });
 });
 
+describe('defaultSpacings', () => {
+  const standard = (id: string, value: object = {}, fields: object = {}) =>
+    fact(
+      id,
+      'default_spacing',
+      { method: 'sown', withinRow: cm(5), betweenRow: cm(30), ...value },
+      fields,
+    );
+
+  it('lists every level in order, with method, distances and review', () => {
+    const found = defaultSpacings(
+      [
+        subject([standard('c1'), standard('c2', { method: 'planted' })]),
+        subject([standard('b')], 'broader-crop'),
+      ],
+      'r1',
+    );
+
+    expect(found.map(({ factId, scope, method }) => [factId, scope, method])).toEqual([
+      ['c1', 'crop', 'sown'],
+      ['c2', 'crop', 'planted'],
+      ['b', 'broader-crop', 'sown'],
+    ]);
+    expect(found[0]).toMatchObject({
+      withinRow: { minimum: 5, maximum: 5 },
+      betweenRows: { minimum: 30, maximum: 30 },
+      reviewStatus: 'accepted',
+      release: 'r1',
+    });
+  });
+
+  it.each([
+    ['another method', { method: 'layered' }, {}],
+    ['a rejected review', {}, { reviewId: 'rejected' }],
+    ['an inactive fact', {}, { status: 'withdrawn' }],
+  ])('leaves out %s', (_, value, fields) => {
+    expect(defaultSpacings([subject([standard('d', value, fields)])], 'r1')).toEqual([]);
+  });
+});
+
 describe('catalogYields', () => {
+  it.each(['total-fresh-before-grading', 'not-stated'])('keeps the mass basis %s', (massBasis) => {
+    expect(catalogYields([subject([harvest('y', { massBasis })])], 'r1')[0]?.massBasis).toBe(
+      massBasis,
+    );
+  });
+
   it('keeps the notes and marks a growth chamber as not usable', () => {
     const chamber = { en: 'Growing system: LED growth chamber', fr: 'Système : chambre' };
     const [found] = catalogYields([subject([harvest('y')], 'crop', [chamber])], 'r1');
@@ -117,8 +168,9 @@ describe('catalogYields', () => {
 });
 
 describe('isSoillessNote', () => {
-  // Every "Growing system" wording of the yields of release 2026.12.22-internal-r11 that names a
-  // growing medium or a protected place.
+  // Every "Growing system" wording of the yields of releases 2026.12.22-internal-r11 and r12 that
+  // names a growing medium or a protected place. Of these, r12 keeps the purslane, pepper and
+  // autumn cabbage ones.
   it.each([
     ['Lettuce, Spinach, Swiss chard', 'LED growth chamber with ebb-and-flow trays and rockwool'],
     ['Loose-leaf lettuce', 'Unheated greenhouse, planted soilless trays'],
@@ -136,6 +188,8 @@ describe('isSoillessNote', () => {
       'Autumn cabbage',
       'Growing system: Organic outdoor fall crop after hairy vetch, tilled and untilled plots',
     ],
+    ['Lettuce in r12', 'Growing system: professional crops'],
+    ['Garden purslane in r12', 'Growing system: field trial, one harvest'],
     ['a remark in another note', 'The hydroponic trial of the same paper is not used here.'],
   ])('keeps %s', (_, note) => {
     expect(isSoillessNote(note)).toBe(false);

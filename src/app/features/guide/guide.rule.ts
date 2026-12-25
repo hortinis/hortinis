@@ -40,21 +40,40 @@ type Fields = Readonly<Record<string, unknown>>;
 /** What a fact's value gives an item: its parts and the details of the whole fact. */
 type Projection = (value: Fields) => Pick<GuideItem, 'groups' | 'details' | 'traits'>;
 
-/** The sections in the order shown, each with the fact it reads. */
-const sections: readonly { id: GuideSectionId; predicate: string; project: Projection }[] = [
-  { id: 'care', predicate: 'care_guidance', project: care },
+/**
+ * The sections in the order shown, each with the fact it reads. `unshown` names facts on the same
+ * subject that the guide does not show: with one of them, the section is not called empty.
+ */
+const sections: readonly {
+  id: GuideSectionId;
+  predicate: string;
+  project: Projection;
+  unshown?: readonly string[];
+}[] = [
+  { id: 'care', predicate: 'care_guidance', project: care, unshown: ['rotation_classification'] },
   { id: 'watering', predicate: 'watering_guidance', project: watering },
   { id: 'feeding', predicate: 'nutrition_guidance', project: feeding },
   { id: 'harvest', predicate: 'harvest_guidance', project: harvest },
-  { id: 'site', predicate: 'site_guidance', project: site },
+  {
+    id: 'spacing',
+    predicate: 'default_spacing',
+    project: spacing,
+    unshown: ['establishment_guidance', 'spacing'],
+  },
+  {
+    id: 'site',
+    predicate: 'site_guidance',
+    project: site,
+    unshown: ['sun_requirement', 'soil_ph_range', 'soil_texture', 'drainage_requirement'],
+  },
   { id: 'traits', predicate: 'variety_traits', project: traits },
 ];
 
-/** The facts the growing guide shows. Hortinis evaluates none of them (ADR-0025). */
+/** The facts the growing guide reads. Hortinis evaluates none of them (ADR-0025). */
 export const guidePredicates: readonly string[] = [
   'display_description',
   'cultivar_description',
-  ...sections.map(({ predicate }) => predicate),
+  ...sections.flatMap(({ predicate, unshown = [] }) => [predicate, ...unshown]),
 ];
 
 /** Harvest and storage follows the order of the work; an unknown operation comes last. */
@@ -101,8 +120,13 @@ export function growingGuide(
     release,
     sections: shown,
     // Traits tell varieties apart: a crop without a catalog variety does not miss them.
-    empty: all
-      .filter(({ id, scopes }) => !scopes.length && (id !== 'traits' || found('variety')))
+    empty: sections
+      .filter(
+        ({ id, unshown = [] }) =>
+          !shown.some((section) => section.id === id) &&
+          (id !== 'traits' || found('variety')) &&
+          !subjects.some((subject) => hasFact(subject, unshown)),
+      )
       .map(({ id }) => id),
   };
   if (top) {
@@ -122,6 +146,12 @@ export function growingGuide(
     guide.note = 'nothing-on-variety';
   }
   return guide;
+}
+
+function hasFact({ entries, related }: SubjectRecords, predicates: readonly string[]): boolean {
+  return entries.some(({ kind, record }) =>
+    isShownFact(kind, record, predicates, related.get(String(record['reviewId']))),
+  );
 }
 
 /** The variety's own description, or else the crop's; never the broader crop's. */
@@ -393,6 +423,23 @@ function phase(value: unknown): GuideDetail {
       from: month(from),
       through: month(through),
     },
+  };
+}
+
+/** Spacing: the default for one method, in the row and between rows. */
+function spacing(value: Fields) {
+  const details = [
+    ...quantityDetail('within-row', value['withinRow']),
+    ...quantityDetail('between-row', value['betweenRow']),
+  ];
+  return {
+    groups: [
+      {
+        relationship: 'independent',
+        parts: [part('start', value['method'], undefined, undefined, details)],
+      },
+    ],
+    details: [],
   };
 }
 

@@ -61,6 +61,7 @@ const sectionIcons: Record<GuideSectionId, string> = {
   watering: 'hortinis:water',
   feeding: 'hortinis:feed',
   harvest: 'hortinis:harvest',
+  spacing: 'hortinis:ruler',
   site: 'hortinis:sun',
   traits: 'hortinis:tag',
 };
