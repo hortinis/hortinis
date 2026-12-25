@@ -453,6 +453,28 @@ describe('PlantingDialogs', () => {
       expect(await plantings()).toHaveLength(1);
     });
 
+    it('says so when the planting cannot be removed', async () => {
+      const basil = await plant('Basil');
+      vi.spyOn(TestBed.inject(PlantingService), 'remove').mockRejectedValueOnce(
+        new Error('Write failed.'),
+      );
+
+      expect(await TestBed.inject(PlantingDialogs).remove(basil)).toBe(false);
+      await settled(() => snackBar() === 'Could not remove the planting.');
+      expect(await plantings()).toHaveLength(1);
+    });
+
+    it('removes a planting when its second project cannot be read', async () => {
+      const basil = await plant('Basil');
+      vi.spyOn(TestBed.inject(CropProjectService), 'remainderOfPlanting').mockRejectedValue(
+        new Error('Read failed.'),
+      );
+
+      expect(await TestBed.inject(PlantingDialogs).remove(basil)).toBe(true);
+      await settled(() => snackBar() === 'Planting removed: Basil');
+      expect(await plantings()).toEqual([]);
+    });
+
     it('counts a planting another tab already removed as removed', async () => {
       const lettuce = await plant('Lettuce');
       const service = TestBed.inject(PlantingService);

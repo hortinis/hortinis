@@ -648,6 +648,23 @@ describe('ProjectDialogs', () => {
       expect((await view(rest)).project.recorded).toBeDefined();
     });
 
+    it('says when Undo fails, and keeps the recording', async () => {
+      const id = await lettuce();
+      const undone = vi.fn();
+      const recorded = TestBed.inject(ProjectDialogs).record(gardenId, await view(id), undone);
+      await until(() => !!top()?.querySelector('.amount') && amount().value === '60');
+      button('Record planting')!.click();
+      await recorded;
+      await until(() => !!button('Undo', message()));
+      vi.spyOn(TestBed.inject(PlantingService), 'remove').mockRejectedValueOnce(
+        new Error('write failed'),
+      );
+      button('Undo', message())!.click();
+      await until(() => snackBar() === 'Could not undo.');
+      expect(undone).not.toHaveBeenCalled();
+      expect((await view(id)).project.recorded).toBeDefined();
+    });
+
     it('accepts an English thousands comma', async () => {
       const id = await lettuce({ amount: 2000 });
       const recorded = TestBed.inject(ProjectDialogs).record(gardenId, await view(id));

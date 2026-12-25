@@ -123,6 +123,41 @@ describe('ProjectEstimate', () => {
     expect(text(root)).toContain('Racine, poids frais total avant tri');
   });
 
+  it('never shows 0 for a small estimate', async () => {
+    const plants = async (squareMetres: number, withinRow: number, betweenRows: number) => {
+      const root = await render(
+        { kind: 'area', squareMetres },
+        {
+          spacing: { source: 'own', withinRow, betweenRows },
+          yield: { kind: 'missing', reason: 'no-yield' },
+        },
+      );
+      return text(root.querySelector('.step b'));
+    };
+    expect(await plants(0.3, 100, 100)).toBe('0.3');
+    expect(await plants(0.5, 100, 100)).toBe('1');
+
+    // 0.3 to 1.2 plants, and 0.003 to 0.03 kg.
+    const root = await render(
+      { kind: 'area', squareMetres: 0.3 },
+      {
+        spacing: {
+          source: 'catalog',
+          spacing: {
+            ...spacing,
+            withinRow: { minimum: 50, maximum: 100 },
+            betweenRows: { minimum: 50, maximum: 100 },
+          },
+        },
+        yield: { kind: 'used', yield: { ...used, minimum: 0.01, maximum: 0.1 } },
+      },
+    );
+    expect(Array.from(root.querySelectorAll('.step b'), text)).toEqual(['0.3–1', '0.003–0.03 kg']);
+
+    TestBed.inject(AppLanguage).select('fr');
+    expect(await plants(0.3, 100, 100)).toBe('0,3');
+  });
+
   it.each([
     ['no-yield', 'No yield in the catalog for Carrot, so part of this is not estimated.'],
     [

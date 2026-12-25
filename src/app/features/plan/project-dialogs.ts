@@ -187,8 +187,13 @@ export class ProjectDialogs {
     planting: Planting,
     undone?: () => void,
   ): Promise<void> {
-    const removed = await this.plantings.remove(planting.id);
-    if (!removed.ok) {
+    let removed = false;
+    try {
+      removed = (await this.plantings.remove(planting.id)).ok;
+    } catch {
+      // Nothing was removed, as the message says.
+    }
+    if (!removed) {
       this.message('undoFailed');
       return;
     }

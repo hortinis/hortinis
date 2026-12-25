@@ -81,19 +81,22 @@ export class PlantingDialogs {
    * Removes a planting at once when only its Sown or Planted entry goes with it, and after a
    * confirmation when history entries or tasks do. The crop project it was recorded from opens
    * again; a second project that plans the rest of it stays, and the message says so unless it is
-   * done too. Resolves
-   * with whether it was removed.
+   * done too. Resolves with whether it was removed.
    */
   async remove(planting: Planting): Promise<boolean> {
     const name = plantingText(planting, this.language.language());
     let usage: PlantingUsage;
-    let second: CropProject | undefined;
     try {
       usage = await this.plantings.usage(planting.id);
-      second = await this.projects.remainderOfPlanting(planting.gardenId, planting.id);
     } catch {
       this.message(this.language.text('plantingRemoveFailed'));
       return false;
+    }
+    let second: CropProject | undefined;
+    try {
+      second = await this.projects.remainderOfPlanting(planting.gardenId, planting.id);
+    } catch {
+      // It only adds a sentence to the message; the planting can be removed without it.
     }
     if (usage.historyEntries > 0 || usage.openTasks > 0) {
       const { RemovePlanting: component } = await import('./remove-planting');
@@ -106,9 +109,14 @@ export class PlantingDialogs {
         return false;
       }
     }
-    const result = await this.plantings.remove(planting.id);
-    // A planting another tab already removed is gone all the same.
-    const removed = result.ok || result.failure === 'planting-unavailable';
+    let removed = false;
+    try {
+      const result = await this.plantings.remove(planting.id);
+      // A planting another tab already removed is gone all the same.
+      removed = result.ok || result.failure === 'planting-unavailable';
+    } catch {
+      // Nothing was removed, as the message says.
+    }
     this.message(
       removed && second && !second.recorded
         ? `${this.language.text('plantingRemovedShort')} ${secondProjectText(second, this.language)}`

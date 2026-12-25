@@ -245,12 +245,20 @@ export class ProjectEstimate {
     return estimate.kind === 'estimated' ? `${this.range(estimate, digits)}${unit}` : '';
   }
 
-  /** "1.3–2", or one figure when both ends round to the same; small areas keep two decimals. */
+  /**
+   * "1.3–2", or one figure when both ends round to the same; small areas keep two decimals. A
+   * value that would round to 0 keeps its first digit instead: "0.3–1".
+   */
   private range({ minimum, maximum }: ValueRange, digits: number): string {
-    const number = (value: number) =>
-      new Intl.NumberFormat(this.language.language(), {
-        maximumFractionDigits: digits && value < 0.1 ? 2 : digits,
-      }).format(value);
+    const number = (value: number) => {
+      const decimals = digits && value < 0.1 ? 2 : digits;
+      return new Intl.NumberFormat(
+        this.language.language(),
+        value > 0 && Number(value.toFixed(decimals)) === 0
+          ? { maximumSignificantDigits: 1 }
+          : { maximumFractionDigits: decimals },
+      ).format(value);
+    };
     const [from, to] = [number(minimum), number(maximum)];
     return from === to ? from : `${from}⁠–⁠${to}`;
   }
