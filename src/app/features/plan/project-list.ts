@@ -4,7 +4,7 @@ import { AppLanguage } from '../../localization/app-language';
 import { type MessageKey } from '../../localization/messages.en';
 import { Today } from '../../utils/today';
 import { type GardenProjects, type ProjectView } from '../crop-project';
-import { projectChip, projectLine, projectName, startIcon } from './project-text';
+import { projectAmount, projectChip, projectLine, projectName, startIcon } from './project-text';
 
 /**
  * A garden's crop projects by group, as on the Plan page: Overdue, Window open, Coming up,
@@ -46,8 +46,13 @@ export class ProjectList {
   }
 
   protected line(view: ProjectView): string {
-    const line = projectLine(view, this.language, this.today());
-    return this.withSpace() ? `${line} · ${view.spaceName}` : line;
+    return [
+      projectLine(view, this.language, this.today()),
+      this.withSpace() ? view.spaceName : '',
+      projectAmount(view, this.language),
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
 
   protected chipOf(view: ProjectView) {

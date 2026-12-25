@@ -326,37 +326,41 @@ export class LogWork {
 
   private readonly plantingId = signal(generateUuidV7());
   private readonly plantingModel = signal(newPlantingModel(this.data.space.id, this.today()));
-  protected readonly plantingForm = form(this.plantingModel, plantingSchema(this.today), {
-    submission: {
-      action: async (fields) => {
-        this.failed.set(false);
-        try {
-          const result = await this.plantingService.add(
-            this.data.space.gardenId,
-            this.plantingId(),
-            plantingInput(this.plantingModel()),
-          );
-          if (result.ok) {
-            this.newPlantingId.set(result.value.id);
-            this.workForm.target().value.set(result.value.id);
-            this.showWork();
+  protected readonly plantingForm = form(
+    this.plantingModel,
+    plantingSchema(this.today, this.language.language),
+    {
+      submission: {
+        action: async (fields) => {
+          this.failed.set(false);
+          try {
+            const result = await this.plantingService.add(
+              this.data.space.gardenId,
+              this.plantingId(),
+              plantingInput(this.plantingModel(), this.language.language()),
+            );
+            if (result.ok) {
+              this.newPlantingId.set(result.value.id);
+              this.workForm.target().value.set(result.value.id);
+              this.showWork();
+              return undefined;
+            }
+            const error = plantingFieldError(result.failure, fields);
+            if (!error) {
+              this.gone.set(
+                result.failure === 'garden-unavailable' ? 'gardenUnavailable' : 'spaceUnavailable',
+              );
+            }
+            return error;
+          } catch {
+            this.failed.set(true);
             return undefined;
           }
-          const error = plantingFieldError(result.failure, fields);
-          if (!error) {
-            this.gone.set(
-              result.failure === 'garden-unavailable' ? 'gardenUnavailable' : 'spaceUnavailable',
-            );
-          }
-          return error;
-        } catch {
-          this.failed.set(true);
-          return undefined;
-        }
+        },
+        onInvalid: () => this.plantingFields()?.focusFirstInvalid(),
       },
-      onInvalid: () => this.plantingFields()?.focusFirstInvalid(),
     },
-  });
+  );
 
   private readonly chips = viewChild('activityChips', { read: MatChipListbox });
   private readonly suggestionView = viewChild(SuggestionView);

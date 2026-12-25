@@ -87,6 +87,33 @@ describe('ProjectDialogs', () => {
     await until(() => !!top()?.querySelector('hortinis-project-detail'));
   }
 
+  const message = () => document.body.querySelector<HTMLElement>('mat-snack-bar-container')!;
+  const amount = () => top().querySelector<HTMLInputElement>('.amount input')!;
+
+  async function type(input: HTMLInputElement, value: string): Promise<void> {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await stable();
+  }
+
+  /** Records 40 of the 60 plants planned. */
+  async function recordFewer(id: HortinisUuid) {
+    const recorded = TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+    await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+    await type(amount(), '40');
+    button('Record planting')!.click();
+    return (await recorded)!;
+  }
+
+  const lettuce = (input: Partial<CropProjectInput> = {}) =>
+    project({
+      crop: { source: 'own', name: 'Lettuce' },
+      variety: undefined,
+      start: 'planted',
+      amount: 60,
+      ...input,
+    });
+
   const plantingCount = () => database.table('planting').count();
 
   beforeEach(async () => {
@@ -135,6 +162,7 @@ describe('ProjectDialogs', () => {
       await openScreen(await project({ wait: true }));
 
       const screen = top();
+      expect(screen.querySelector('.sheet__head button')?.getAttribute('aria-label')).toBe('Close');
       expect(text(screen.querySelector('.head'))).toBe(
         'Crop project French bean · Contender Sow · North bed',
       );
@@ -255,6 +283,69 @@ describe('ProjectDialogs', () => {
       expect(top().querySelector('button[aria-label="More for this crop project"]')).toBeNull();
       expect(button('Open the planting')).toBeDefined();
       expect(button('Record sowing')).toBeUndefined();
+    });
+
+    it('keeps the offer on the done project until the rest is planned', async () => {
+      const id = await lettuce();
+      await TestBed.inject(CropProjectService).record(
+        gardenId,
+        id,
+        generateUuidV7(),
+        '2026-05-12' as LocalDate,
+        40,
+      );
+      await openScreen(id);
+      const detail = () => top().querySelector('hortinis-project-detail');
+      expect(text(detail()?.querySelector('.remaining'))).toBe(
+        '40 of 60 plants planted Plan the remaining 20',
+      );
+      expect(parts(detail(), '.facts dt')).toEqual([
+        'Planned window',
+        'Planted',
+        'Planned amount',
+        'Plants planted',
+        'Where',
+      ]);
+      expect(parts(detail(), '.facts dd').slice(2, 4)).toEqual(['60 plants', '40']);
+
+      const offer = button('Plan the remaining 20')!;
+      offer.focus();
+      offer.click();
+      await until(() => !!top().querySelector('hortinis-project-form'));
+      await until(() => !!button('Cancel'));
+      button('Cancel')!.click();
+      await until(() => dialogs().length === 1);
+      expect(await database.table('cropProject').count()).toBe(1);
+      expect(document.activeElement).toBe(offer);
+
+      offer.click();
+      await until(() => !!top().querySelector('hortinis-project-form'));
+      await until(() => !!button('Save project'));
+      button('Save project')!.click();
+      await until(() => dialogs().length === 1 && !detail()?.querySelector('.remaining'));
+      await until(() => document.activeElement === detail()?.querySelector('.head__name'));
+    });
+
+    it('shows a repeat, its goal and how it was estimated', async () => {
+      const id = await project();
+      await database.table('cropProject').update(id, {
+        goal: { kind: 'area', squareMetres: 2 },
+        repeat: { index: 2, count: 4 },
+        evidence: {
+          spacing: { source: 'own', withinRow: 10, betweenRows: 20 },
+          yield: { kind: 'missing', reason: 'no-yield' },
+        },
+      });
+      await openScreen(id);
+      expect(text(top().querySelector('.head__sub'))).toBe('Sow · North bed · Sowing 2 of 4');
+      expect(parts(top(), '.facts dd')).toContain('2 m²');
+      button('How this is estimated')!.click();
+      await stable();
+      expect(text(top().querySelector('hortinis-project-estimate .step'))).toBe(
+        'Plants: 2 m² × 50 plants/m² = 100',
+      );
+      // The screen's own list of windows offers no dates to use.
+      expect(button('Use these dates')).toBeUndefined();
     });
 
     it('deletes a project not done at once', async () => {
@@ -413,6 +504,175 @@ describe('ProjectDialogs', () => {
       );
       expect(document.body.querySelector('mat-snack-bar-container button')).toBeNull();
       expect(await plantingCount()).toBe(2);
+    });
+
+    it('fills in the planned amount, warns of fewer and offers to plan the rest', async () => {
+      const id = await lettuce();
+      const recorded = TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+      expect(amount().value).toBe('60');
+      expect(text(top().querySelector('.amount mat-label'))).toBe('Plants planted (optional)');
+      expect(text(top().querySelector('.amount mat-hint'))).toBe('Planned: 60 plants');
+      expect(top().querySelector('.fewer')).toBeNull();
+
+      await type(amount(), '2.5');
+      button('Record planting')!.click();
+      await stable();
+      expect(text(top().querySelector('mat-error'))).toBe(
+        'Enter a whole number from 1 to 100,000, like 60.',
+      );
+      expect(document.activeElement).toBe(amount());
+
+      await type(amount(), '40');
+      expect(text(top().querySelector('.fewer'))).toBe(
+        '20 fewer than the 60 planned. After recording, you can plan the rest.',
+      );
+      button('Record planting')!.click();
+      expect((await recorded)?.amount).toBe(40);
+      await until(
+        () =>
+          snackBar() === '40 plants of Lettuce planted in North bed. Plan the remaining 20 Undo',
+      );
+      expect((await view(id)).project.amount).toBe(60);
+
+      button('Plan the remaining 20', message())!.click();
+      await until(() => !!top()?.querySelector('hortinis-project-form'));
+      expect(top().querySelector<HTMLInputElement>('.field--amount input')!.value).toBe('20');
+      button('Save project')!.click();
+      await until(async () => (await database.table('cropProject').count()) === 2);
+      await until(async () => (await view(id)).remaining === undefined);
+    });
+
+    it.each([
+      ['', undefined],
+      ['60', 60],
+      ['80', 80],
+    ])('makes no offer with an amount of "%s"', async (typed, stored) => {
+      const id = await lettuce();
+      const recorded = TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+      await type(amount(), typed);
+      expect(top().querySelector('.fewer')).toBeNull();
+      button('Record planting')!.click();
+
+      expect((await recorded)?.amount).toBe(stored);
+      await until(() => snackBar() === 'Lettuce planted in North bed. Undo');
+    });
+
+    it('starts empty for a goal and makes no offer', async () => {
+      const id = await project();
+      await database.table('cropProject').update(id, { goal: { kind: 'harvest', kilograms: 10 } });
+      const recorded = TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+      expect(amount().value).toBe('');
+      expect(text(top().querySelector('.amount mat-label'))).toBe('Seeds sown (optional)');
+      expect(text(top().querySelector('.amount mat-hint'))).toBe('Planned: 10 kg');
+      await type(amount(), '5');
+      button('Record sowing')!.click();
+      await recorded;
+      await until(() => snackBar() === 'French bean · Contender sown in North bed. Undo');
+    });
+
+    it('names the second project when Undo follows planning the rest, and deletes nothing', async () => {
+      const id = await lettuce();
+      await recordFewer(id);
+      await until(() => !!button('Undo', message()));
+      // Another tab plans the rest while the message shows.
+      const rest = await lettuce({ amount: 20, remainderOf: id });
+      button('Undo', message())!.click();
+      await until(
+        () =>
+          snackBar() ===
+          'Recording undone. The second project, 20 plants of Lettuce, stays on the plan.',
+      );
+      expect((await view(id)).project).toMatchObject({ amount: 60 });
+      expect((await view(id)).project.recorded).toBeUndefined();
+      expect((await view(rest)).project.amount).toBe(20);
+
+      // Recorded again, the rest is already planned.
+      void TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+      await until(() => !!top()?.querySelector('.amount') && amount().value === '60');
+      await type(amount(), '40');
+      expect(text(top().querySelector('.fewer'))).toBe('20 fewer than the 60 planned.');
+      button('Record planting')!.click();
+      await until(() => snackBar() === 'Lettuce planted in North bed. Undo');
+    });
+
+    it('reads in French', async () => {
+      TestBed.inject(AppLanguage).select('fr');
+      const id = await lettuce({ crop: { source: 'own', name: 'Laitue' } });
+      void TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+      expect(text(top().querySelector('.amount mat-label'))).toBe(
+        'Plants mis en place (facultatif)',
+      );
+      await type(amount(), '40');
+      expect(text(top().querySelector('.fewer'))).toBe(
+        '20 de moins que prévu (60). Une fois noté, vous pourrez prévoir le reste.',
+      );
+      button('Noter la plantation')!.click();
+      await until(
+        () =>
+          snackBar() === 'Planté dans North bed : Laitue, 40 plants. Prévoir le reste : 20 Annuler',
+      );
+    });
+
+    it('opens and offers the rest when the second project cannot be read', async () => {
+      const id = await lettuce();
+      const read = vi
+        .spyOn(TestBed.inject(CropProjectService), 'remainderProject')
+        .mockRejectedValue(new Error('read failed'));
+      expect((await recordFewer(id)).amount).toBe(40);
+      await until(() => !!button('Plan the remaining 20', message()));
+
+      // Undo reopens the project, without a message about a second one.
+      read.mockClear();
+      button('Undo', message())!.click();
+      await until(async () => !(await view(id)).project.recorded);
+      await until(() => read.mock.calls.length === 1 && !message());
+    });
+
+    it('says nothing about a second project already recorded when undone', async () => {
+      const id = await lettuce();
+      await recordFewer(id);
+      await until(() => !!button('Undo', message()));
+      const rest = await lettuce({ amount: 20, remainderOf: id });
+      const service = TestBed.inject(CropProjectService);
+      await service.record(gardenId, rest, generateUuidV7(), '2026-05-12' as LocalDate, 20);
+      const read = vi.spyOn(service, 'remainderProject');
+      button('Undo', message())!.click();
+      await until(async () => !(await view(id)).project.recorded);
+      await until(() => read.mock.calls.length === 1 && !message());
+      await stable();
+      expect(message()).toBeNull();
+      expect((await view(rest)).project.recorded).toBeDefined();
+    });
+
+    it('says when Undo fails, and keeps the recording', async () => {
+      const id = await lettuce();
+      const undone = vi.fn();
+      const recorded = TestBed.inject(ProjectDialogs).record(gardenId, await view(id), undone);
+      await until(() => !!top()?.querySelector('.amount') && amount().value === '60');
+      button('Record planting')!.click();
+      await recorded;
+      await until(() => !!button('Undo', message()));
+      vi.spyOn(TestBed.inject(PlantingService), 'remove').mockRejectedValueOnce(
+        new Error('write failed'),
+      );
+      button('Undo', message())!.click();
+      await until(() => snackBar() === 'Could not undo.');
+      expect(undone).not.toHaveBeenCalled();
+      expect((await view(id)).project.recorded).toBeDefined();
+    });
+
+    it('accepts an English thousands comma', async () => {
+      const id = await lettuce({ amount: 2000 });
+      const recorded = TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+      await type(amount(), '1,000');
+      expect(text(top().querySelector('.fewer'))).toContain('1,000 fewer than the 2,000 planned.');
+      button('Record planting')!.click();
+      expect((await recorded)?.amount).toBe(1000);
     });
 
     it('keeps the day after a failed write and records on Try again', async () => {

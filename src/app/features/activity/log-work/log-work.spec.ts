@@ -453,6 +453,7 @@ describe('LogWork', () => {
 
     await type('Crop', 'Sweet pepper');
     await click(pane().querySelectorAll<HTMLElement>('mat-button-toggle button')[1]!);
+    await type('Plants (optional)', '6');
     await click(submit());
 
     expect(title()).toBe('Log work');
@@ -468,7 +469,12 @@ describe('LogWork', () => {
     const pepper = (await plantings()).find(
       ({ crop }) => crop.source === 'own' && crop.name === 'Sweet pepper',
     );
-    expect(pepper).toMatchObject({ spaceId: patio.id, start: 'planted', date: '2026-06-16' });
+    expect(pepper).toMatchObject({
+      spaceId: patio.id,
+      start: 'planted',
+      date: '2026-06-16',
+      amount: 6,
+    });
     expect(await activities()).toMatchObject([
       {
         work: { kind: 'watering', litres: 2 },

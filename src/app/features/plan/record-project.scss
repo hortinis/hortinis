@@ -1,1 +1,24 @@
 @use 'short-sheet';
+
+.amount {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.fewer {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: light-dark(#f6e8cc, #4f412a);
+  color: light-dark(#573d0f, #f4dfba);
+  font: 400 0.875rem/1.25rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+}

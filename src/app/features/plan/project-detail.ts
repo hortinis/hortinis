@@ -13,22 +13,26 @@ import { CatalogWindows } from './catalog-windows';
 import { GardenPlan, type PlanSpace, type ProjectMarker } from './garden-plan';
 import { metresText } from './metres.rule';
 import { pointInMetres } from './plan-geometry.rule';
+import { ProjectEstimate } from './project-estimate';
 import {
   listText,
   markerState,
+  plannedText,
   projectLabel,
   projectName,
+  repeatText,
   shortDay,
+  someOfText,
   windowText,
 } from './project-text';
 
 /**
- * A crop project: its status, planned window with the earlier ones, where it goes with a map
- * of its space, the way into its growing guide, and the catalog windows, collapsed. The phone shows it full screen, the
- * desktop in the Plan page's side panel; the parent owns the actions.
+ * A crop project: its status, planned window with the earlier ones, amounts, where it goes with
+ * a map of its space, how a goal was estimated, the way into its growing guide, and the catalog
+ * windows, collapsed. The phone shows it full screen, the desktop in the Plan page's side panel; the parent owns the actions.
  */
 @Component({
-  imports: [CatalogWindows, GardenPlan, GuideLink, MatButton, MatIcon],
+  imports: [CatalogWindows, GardenPlan, GuideLink, MatButton, MatIcon, ProjectEstimate],
   selector: 'hortinis-project-detail',
   styleUrl: './project-detail.scss',
   templateUrl: './project-detail.html',
@@ -47,6 +51,8 @@ export class ProjectDetail {
   readonly headingId = input('project-name');
   /** "Open North bed to clear them". */
   readonly openSpace = output();
+  /** "Plan the remaining 20", while the rest of a recorded project is not planned. */
+  readonly planRemaining = output();
   /** Opens the growing guide of the project's crop and variety. */
   readonly openGuide = output();
 
@@ -67,6 +73,10 @@ export class ProjectDetail {
       : undefined;
   });
   protected readonly waitingList = computed(() => listText(this.waiting() ?? [], this.language));
+
+  protected readonly planned = computed(() => plannedText(this.project(), this.language));
+  protected readonly someOf = computed(() => someOfText(this.view(), this.language));
+  protected readonly repeat = computed(() => repeatText(this.project(), this.language));
 
   protected readonly windowLine = computed(() =>
     windowText(this.project().window, this.language, this.today()),

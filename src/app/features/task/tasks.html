@@ -118,6 +118,9 @@
                               @if (!wide) {
                                 · {{ when }}
                               }
+                              @if (projectAmount(view); as amount) {
+                                · {{ amount }}
+                              }
                             </span>
                             <span class="project__tag">
                               <mat-icon svgIcon="hortinis:project" />

@@ -12,7 +12,7 @@ import { Device } from '../../utils/device';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
-import { type CropProject } from '../crop-project';
+import { type CropProject, type CropProjectInput, type ProjectView } from '../crop-project';
 import { GardenService } from '../garden/garden-service';
 import { sheetDialogConfig } from '../planting/planting-form/sheet-dialog';
 import { PlantingService } from '../planting/planting-service';
@@ -90,6 +90,36 @@ describe('ProjectForm', () => {
     );
   }
 
+  const amount = () => query<HTMLInputElement>('.field--amount input')!;
+  const amountLabel = () => text(query('.field--amount mat-label'));
+
+  async function save(name = 'Save project'): Promise<CropProject> {
+    button(name)!.click();
+    await until(() => result !== 'open');
+    return result as CropProject;
+  }
+
+  async function created(input: Partial<CropProjectInput> = {}): Promise<CropProject> {
+    const project = await TestBed.inject(CropProjectService).create(gardenId, generateUuidV7(), {
+      spaceId: west,
+      crop: { source: 'own', name: 'Lettuce' },
+      start: 'planted',
+      window: { start: '2026-05-01' as LocalDate, end: '2026-05-20' as LocalDate },
+      wait: false,
+      ...input,
+    });
+    if (!project.ok) throw new Error(project.failure);
+    return project.value;
+  }
+
+  /** A project planned by harvest, as a season draft creates it. */
+  async function withGoal(): Promise<CropProject> {
+    const project = await created();
+    const goal = { kind: 'harvest', kilograms: 10 } as const;
+    await database.table('cropProject').update(project.id, { goal });
+    return { ...project, goal };
+  }
+
   const projectCount = () => database.table('cropProject').count();
 
   beforeEach(async () => {
@@ -139,6 +169,7 @@ describe('ProjectForm', () => {
     await open({ spaceId: west });
 
     expect(text(query('h2'))).toBe('Plan a crop');
+    expect(query('.sheet__head button')?.getAttribute('aria-label')).toBe('Close');
     expect(text(query('hortinis-catalog-windows'))).toBe(
       'No plant catalog is installed, so there are no sowing or planting windows to show. You can still plan the crop.',
     );
@@ -252,6 +283,11 @@ describe('ProjectForm', () => {
     await open({ spaceId: west });
     button('Choose point')!.click();
     await until(() => !!document.body.querySelector('hortinis-project-point g.space'));
+    expect(
+      document.body
+        .querySelector('hortinis-project-point .sheet__head button')
+        ?.getAttribute('aria-label'),
+    ).toBe('Back');
 
     const shape = (id: string) =>
       document.body.querySelector(`hortinis-project-point g.space[data-space="${id}"]`)!;
@@ -299,11 +335,148 @@ describe('ProjectForm', () => {
     ).toEqual(['Fri 1 May', 'Wed 20 May']);
   });
 
+  it('takes an optional amount whose label follows Sow or Plant', async () => {
+    await open({ spaceId: west });
+    expect(amountLabel()).toBe('Seeds to sow (optional)');
+    dialog().querySelectorAll<HTMLElement>('mat-button-toggle button')[1]!.click();
+    await stable();
+    expect(amountLabel()).toBe('Plants (optional)');
+
+    await type(query<HTMLInputElement>('hortinis-crop-fields input')!, 'Lettuce');
+    query<HTMLInputElement>('.no-date input')!.click();
+    await type(amount(), '0');
+    button('Save project')!.click();
+    await stable();
+    expect(text(query('.field--amount mat-error'))).toBe(
+      'Enter a whole number from 1 to 100,000, like 60.',
+    );
+    expect(document.activeElement).toBe(amount());
+    expect(await projectCount()).toBe(0);
+
+    await type(amount(), '1,000');
+    expect(await save()).toMatchObject({ start: 'planted', amount: 1000 });
+  });
+
+  it('keeps the amount when another field changes, and removes an emptied one', async () => {
+    const project = await created({ amount: 60 });
+    await open({ project });
+    expect(amount().value).toBe('60');
+    await type(query<HTMLInputElement>('hortinis-crop-fields input')!, 'Chard');
+    const changed = await save();
+    expect(changed).toMatchObject({ crop: { name: 'Chard' }, amount: 60 });
+
+    await open({ project: changed });
+    await type(amount(), '');
+    expect(await save()).not.toHaveProperty('amount');
+  });
+
+  it('shows a goal as text and keeps it until an amount replaces it', async () => {
+    const project = await withGoal();
+    await open({ project });
+    expect(amount().value).toBe('');
+    expect(text(query('.field--amount mat-hint'))).toBe('Goal: 10 kg. A number here replaces it.');
+    const kept = await save();
+    expect(kept.goal).toEqual({ kind: 'harvest', kilograms: 10 });
+
+    await open({ project: kept });
+    await type(amount(), '60');
+    const replaced = await save();
+    expect(replaced.amount).toBe(60);
+    expect(replaced).not.toHaveProperty('goal');
+  });
+
+  describe('for the remaining plants', () => {
+    async function rest(input: Partial<CropProjectInput> = {}): Promise<ProjectView> {
+      const project = await created({ amount: 60, ...input });
+      const recorded = await TestBed.inject(CropProjectService).record(
+        gardenId,
+        project.id,
+        generateUuidV7(),
+        '2026-05-12' as LocalDate,
+        40,
+      );
+      if (!recorded.ok) throw new Error(recorded.failure);
+      return {
+        project: {
+          ...project,
+          recorded: { on: recorded.value.date, plantingId: recorded.value.id },
+        },
+        spaceName: 'West bed',
+        status: { timing: 'done', wait: { kind: 'none' } },
+        recordedAmount: 40,
+        remaining: 20,
+      };
+    }
+    const dates = () =>
+      Array.from(
+        dialog().querySelectorAll<HTMLInputElement>('hortinis-window-date-field input'),
+        (input) => input.value,
+      );
+
+    it('opens filled in, and saves a project linked to the recorded one', async () => {
+      const view = await rest({ point: { across: 0.5, down: 0.5 } });
+      await open({ remainderOf: view });
+
+      expect(text(query('h2'))).toBe('Plan a crop');
+      expect(query<HTMLInputElement>('hortinis-crop-fields input')!.value).toBe('Lettuce');
+      expect(amountLabel()).toBe('Plants (optional)');
+      expect(amount().value).toBe('20');
+      expect(dates()).toEqual(['Fri 1 May', 'Wed 20 May']);
+      const saved = await save();
+      expect(saved).toMatchObject({
+        spaceId: west,
+        start: 'planted',
+        amount: 20,
+        remainderOf: view.project.id,
+      });
+      expect(saved).not.toHaveProperty('point');
+    });
+
+    it('leaves out dates that have ended, and saves nothing on Cancel', async () => {
+      const view = await rest({
+        window: { start: '2026-04-01' as LocalDate, end: '2026-05-11' as LocalDate },
+      });
+      await open({ remainderOf: view });
+      expect(dates()).toEqual(['', '']);
+      expect(query<HTMLInputElement>('.no-date input')!.checked).toBe(false);
+
+      button('Cancel')!.click();
+      await until(() => result !== 'open');
+      expect(await projectCount()).toBe(1);
+    });
+
+    it('keeps No date yet of a project without dates', async () => {
+      await open({ remainderOf: await rest({ window: undefined }) });
+      expect(query<HTMLInputElement>('.no-date input')!.checked).toBe(true);
+    });
+
+    it('says when another tab planned the rest or undid the recording', async () => {
+      const view = await rest();
+      await created({ amount: 20, remainderOf: view.project.id });
+      await open({ remainderOf: view });
+      button('Save project')!.click();
+      await until(() => !!query('.sheet__alert'));
+      expect(text(query('.sheet__alert'))).toBe('Another project already plans the rest.');
+      button('Close')!.click();
+      await stable();
+
+      const undone = await rest();
+      await TestBed.inject(PlantingService).remove(undone.project.recorded!.plantingId);
+      await open({ remainderOf: undone });
+      button('Save project')!.click();
+      await until(() => !!query('.sheet__alert'));
+      expect(text(query('.sheet__alert'))).toBe(
+        'The recording was undone, so there is nothing left to plan.',
+      );
+    });
+  });
+
   it('says in French what is wrong', async () => {
     TestBed.inject(AppLanguage).select('fr');
     await open({ spaceId: west });
 
     expect(text(query('h2'))).toBe('Prévoir une culture');
+    expect(amountLabel()).toBe('Graines à semer (facultatif)');
     button('Enregistrer le projet')!.click();
     await stable();
     expect(text(dialog().querySelector('mat-error'))).toBe(
@@ -347,6 +520,29 @@ describe('ProjectForm', () => {
         'Broader crop · Plan family',
       );
     });
+    it('uses the dates of a catalog window, which stay editable', async () => {
+      await open({ spaceId: west });
+      await until(() => !!query('hortinis-crop-fields mat-icon[svgIcon="hortinis:search"]'));
+      await type(query<HTMLInputElement>('hortinis-crop-fields input')!, 'Plan crop');
+      Array.from(document.body.querySelectorAll<HTMLElement>('mat-option'))
+        .find((element) => text(element).startsWith('Plan crop'))!
+        .click();
+      await until(() => !!query('.window__use'));
+      query<HTMLInputElement>('.no-date input')!.click();
+      await stable();
+
+      // 15 March to 16 April has ended on 12 May, so its next time is in 2027.
+      query('.window__use')!.click();
+      await stable();
+      expect(text(query('.window__use'))).toBe('Used: 15 Mar – 16 Apr 2027');
+      expect(query<HTMLInputElement>('.no-date input')!.checked).toBe(false);
+      expect(query('mat-button-toggle.mat-button-toggle-checked')?.textContent).toContain('Sow');
+
+      await pickDay('end', 20);
+      expect(text(query('.window__use'))).toBe('Use these dates');
+      expect((await save()).window).toEqual({ start: '2027-03-15', end: '2027-04-20' });
+    });
+
     it('opens the growing guide of the chosen crop and keeps the form', async () => {
       await open({ spaceId: west });
       await until(() => !!query('hortinis-crop-fields mat-icon[svgIcon="hortinis:search"]'));

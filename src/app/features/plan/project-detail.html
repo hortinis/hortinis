@@ -5,9 +5,19 @@
     <mat-icon svgIcon="hortinis:project" />
     {{ language.text('cropProject') }}
   </p>
-  <p class="head__name" tabindex="-1" data-focus="project" [id]="headingId()">{{ name() }}</p>
+  <p
+    class="head__name"
+    tabindex="-1"
+    data-focus="project"
+    [attr.data-project-name]="current.id"
+    [id]="headingId()">
+    {{ name() }}
+  </p>
   <p class="head__sub">
     {{ language.text(sow() ? 'sowAction' : 'plantAction') }} · {{ view().spaceName }}
+    @if (repeat(); as repeat) {
+      · {{ repeat }}
+    }
   </p>
 </div>
 
@@ -16,6 +26,20 @@
     <mat-icon svgIcon="hortinis:check" />
     <span>{{ language.text(sow() ? 'sownOn' : 'plantedOn', { date: day(recorded.on) }) }}</span>
   </p>
+  @if (view().remaining; as remaining) {
+    <div class="remaining">
+      <span>{{ someOf() }}</span>
+      <button
+        matButton="filled"
+        type="button"
+        class="remaining__plan"
+        [attr.data-remaining]="current.id"
+        (click)="planRemaining.emit()">
+        <mat-icon svgIcon="hortinis:project" />
+        {{ language.text('planRemaining', { count: language.number(remaining) }) }}
+      </button>
+    </div>
+  }
 } @else if (waiting(); as names) {
   <div class="box box--waiting">
     <mat-icon svgIcon="hortinis:wait" />
@@ -58,12 +82,28 @@
     <dt>{{ language.text('toDo') }}</dt>
     <dd>{{ language.text(sow() ? 'sowAction' : 'plantAction') }}</dd>
   }
+  @if (planned(); as planned) {
+    <dt>{{ language.text('plannedAmount') }}</dt>
+    <dd>{{ planned }}</dd>
+  }
+  @if (view().recordedAmount; as amount) {
+    <dt>{{ language.text(sow() ? 'seedsSown' : 'plantsPlanted') }}</dt>
+    <dd class="facts__actual">{{ language.number(amount) }}</dd>
+  }
   <dt>{{ language.text('whereLabel') }}</dt>
   <dd>
     {{ view().spaceName }}
     <span class="facts__sub">{{ pointLine() }}</span>
   </dd>
 </dl>
+
+@if (current.goal && current.evidence) {
+  <hortinis-project-estimate
+    [goal]="current.goal"
+    [evidence]="current.evidence"
+    [sow]="sow()"
+    [cropName]="name()" />
+}
 
 @if (hasGuide()) {
   <hortinis-guide-link [name]="name()" (openGuide)="openGuide.emit()" />

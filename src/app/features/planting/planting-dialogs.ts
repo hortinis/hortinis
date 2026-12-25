@@ -4,6 +4,9 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom } from 'rxjs';
 import { AppLanguage } from '../../localization/app-language';
 import { Device, phoneDialogTop } from '../../utils/device';
+import { type CropProject } from '../crop-project';
+import { CropProjectService } from '../plan/crop-project-service';
+import { secondProjectText } from '../plan/project-text';
 import { type Planting, type PlantingUsage } from '../planting';
 import { type Space } from '../space';
 import { type AddPlanting, type AddPlantingData } from './add-planting';
@@ -39,6 +42,7 @@ export class PlantingDialogs {
   private readonly snackBar = inject(MatSnackBar);
   private readonly language = inject(AppLanguage);
   private readonly plantings = inject(PlantingService);
+  private readonly projects = inject(CropProjectService);
 
   /** Opens Add a planting for a space and resolves with the new planting, if any. */
   async add(space: Space): Promise<Planting | undefined> {
@@ -75,7 +79,9 @@ export class PlantingDialogs {
 
   /**
    * Removes a planting at once when only its Sown or Planted entry goes with it, and after a
-   * confirmation when history entries or tasks do. Resolves with whether it was removed.
+   * confirmation when history entries or tasks do. The crop project it was recorded from opens
+   * again; a second project that plans the rest of it stays, and the message says so unless it is
+   * done too. Resolves with whether it was removed.
    */
   async remove(planting: Planting): Promise<boolean> {
     const name = plantingText(planting, this.language.language());
@@ -85,6 +91,12 @@ export class PlantingDialogs {
     } catch {
       this.message(this.language.text('plantingRemoveFailed'));
       return false;
+    }
+    let second: CropProject | undefined;
+    try {
+      second = await this.projects.remainderOfPlanting(planting.gardenId, planting.id);
+    } catch {
+      // It only adds a sentence to the message; the planting can be removed without it.
     }
     if (usage.historyEntries > 0 || usage.openTasks > 0) {
       const { RemovePlanting: component } = await import('./remove-planting');
@@ -97,11 +109,18 @@ export class PlantingDialogs {
         return false;
       }
     }
-    const result = await this.plantings.remove(planting.id);
-    // A planting another tab already removed is gone all the same.
-    const removed = result.ok || result.failure === 'planting-unavailable';
+    let removed = false;
+    try {
+      const result = await this.plantings.remove(planting.id);
+      // A planting another tab already removed is gone all the same.
+      removed = result.ok || result.failure === 'planting-unavailable';
+    } catch {
+      // Nothing was removed, as the message says.
+    }
     this.message(
-      this.language.text(removed ? 'plantingRemoved' : 'plantingRemoveFailed', { name }),
+      removed && second && !second.recorded
+        ? `${this.language.text('plantingRemovedShort')} ${secondProjectText(second, this.language)}`
+        : this.language.text(removed ? 'plantingRemoved' : 'plantingRemoveFailed', { name }),
     );
     return removed;
   }

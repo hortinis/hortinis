@@ -940,6 +940,143 @@ describe('Plan', () => {
       expect(button('Open the planting', query('.panel')!)).toBeDefined();
     });
 
+    it('shows amounts, goals and repeats on the rows', async () => {
+      const lettuce = await project('West bed', 'Lettuce', ['2026-05-01', '2026-05-20'], {
+        start: 'planted',
+        amount: 60,
+      });
+      const radish = await project('West bed', 'Radish', ['2026-09-01', '2026-09-30'], {
+        amount: 60,
+      });
+      const carrot = await project('West bed', 'Carrot');
+      await database.table('cropProject').update(radish, { repeat: { index: 2, count: 4 } });
+      await database
+        .table('cropProject')
+        .update(carrot, { goal: { kind: 'harvest', kilograms: 10 } });
+      await render();
+      await until(() => all('[data-project]').length === 3);
+      const line = (id: string) => text(query(`[data-project="${id}"] .row__line`));
+      expect(line(lettuce)).toBe('Plant · 1–20 May · West bed · 60 plants');
+      expect(line(radish)).toBe('Sow · 1–30 September · West bed · 60 seeds · Sowing 2 of 4');
+      expect(line(carrot)).toBe('Sow · no date · West bed · 10 kg wanted');
+
+      await TestBed.inject(CropProjectService).record(
+        gardenId,
+        lettuce,
+        generateUuidV7(),
+        '2026-05-12' as LocalDate,
+        40,
+      );
+      await until(() => line(lettuce).includes('40 of 60'));
+      expect(line(lettuce)).toBe('Planned 1–20 May · West bed · 40 of 60 plants planted');
+    });
+
+    it('tells the real amount of a done project from its planned one, in both languages', async () => {
+      const record = async (name: string, extra: Partial<CropProjectInput>, real?: number) => {
+        const id = await project('West bed', name, ['2026-05-01', '2026-05-20'], extra);
+        const day = '2026-05-12' as LocalDate;
+        await TestBed.inject(CropProjectService).record(gardenId, id, generateUuidV7(), day, real);
+        return id;
+      };
+      const more = await record('Lettuce', { start: 'planted', amount: 60 }, 80);
+      const unknown = await record('Chard', { start: 'planted', amount: 60 });
+      const single = await record('Radish', {}, 1);
+      const goal = await record('Carrot', {});
+      const open = await project('West bed', 'Bean');
+      const table = database.table('cropProject');
+      await table.update(goal, { goal: { kind: 'area', squareMetres: 2 } });
+      await table.update(open, { goal: { kind: 'harvest', kilograms: 1 } });
+      await render();
+      await until(() => all('[data-project]').length === 5);
+      const amounts = () =>
+        [more, unknown, single, goal, open].map((id) =>
+          text(query(`[data-project="${id}"] .row__line`)).replace(/^.*West bed · /, ''),
+        );
+      expect(amounts()).toEqual([
+        '80 plants planted',
+        'Planned: 60 plants',
+        '1 seed sown',
+        'Planned: 2 m²',
+        '1 kg wanted',
+      ]);
+      TestBed.inject(AppLanguage).select('fr');
+      await stable();
+      expect(amounts()).toEqual([
+        '80 plants mis en place',
+        'Prévu : 60 plants',
+        '1 graine semée',
+        'Prévu : 2 m²',
+        'Objectif : 1 kg',
+      ]);
+    });
+
+    it.each(['same', 'other'])(
+      'focuses the right place after planning the rest from the message, with the %s project shown',
+      async (shown) => {
+        wide.set(true);
+        const id = await project('West bed', 'Lettuce', ['2026-05-01', '2026-05-20'], {
+          amount: 60,
+        });
+        const other = await project('West bed', 'Garlic');
+        await render();
+        // The page heading takes focus from the layout after a route change.
+        query('h1')!.tabIndex = -1;
+        await until(() => !!query(`.panel [data-project="${id}"]`));
+        query(`.panel [data-project="${id}"]`)!.click();
+        await until(() => !!button('Record sowing', query('.panel')!));
+        button('Record sowing', query('.panel')!)!.click();
+        const amount = () => document.body.querySelector<HTMLInputElement>('.amount input');
+        // Typed before the form fills the field in from the plan, 40 would be lost.
+        await until(() => amount()?.value === '60');
+        await type(amount()!, '40');
+        document.body
+          .querySelector<HTMLElement>('hortinis-record-project button[type="submit"]')!
+          .click();
+        const plan = () =>
+          document.body.querySelector<HTMLElement>('hortinis-recorded-message button');
+        await until(() => !!plan() && !!query(`[data-remaining="${id}"]`));
+        if (shown === 'other') {
+          button('Crop projects', query('.panel')!)!.click();
+          await until(() => !!query(`.panel [data-project="${other}"]`));
+          query(`.panel [data-project="${other}"]`)!.click();
+          await until(() => text(query('#project-panel-name')) === 'Garlic');
+        }
+
+        plan()!.click();
+        await until(() => !!button('Save project', document.body));
+        button('Save project', document.body)!.click();
+        const target = () => query(shown === 'same' ? '#project-panel-name' : 'h1');
+        await until(() => !dialog() && document.activeElement === target());
+        expect(document.activeElement).toBe(target());
+        expect(await database.table('cropProject').count()).toBe(3);
+      },
+    );
+
+    it('plans the rest of a done project from the desktop panel', async () => {
+      wide.set(true);
+      const id = await project('West bed', 'Lettuce', ['2026-05-01', '2026-05-20'], {
+        amount: 60,
+      });
+      await TestBed.inject(CropProjectService).record(
+        gardenId,
+        id,
+        generateUuidV7(),
+        '2026-05-12' as LocalDate,
+        40,
+      );
+      await render();
+      await until(() => !!query('.panel [data-project]'));
+      query(`.panel [data-project="${id}"]`)!.click();
+      await until(() => !!query(`[data-remaining="${id}"]`));
+
+      query(`[data-remaining="${id}"]`)!.click();
+      await until(() => !!document.body.querySelector('hortinis-project-form'));
+      button('Save project', document.body)!.click();
+      await until(() => !query(`[data-remaining="${id}"]`));
+      await until(() => document.activeElement === query('#project-panel-name'));
+      expect(await database.table('cropProject').count()).toBe(2);
+    });
+
     it('plans a crop in the space shown in the desktop panel', async () => {
       wide.set(true);
       await render();

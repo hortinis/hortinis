@@ -7,7 +7,10 @@
       class="catalog"
       [windows]="shownWindows()"
       [failed]="!!windows.error()"
-      [cropName]="cropName()" />
+      [cropName]="cropName()"
+      [useDates]="true"
+      [used]="usedWindow()"
+      (useWindow)="useWindow($event)" />
   }
 </ng-template>
 <form class="sheet" [formRoot]="projectForm">
@@ -16,7 +19,7 @@
       <button
         matIconButton
         type="button"
-        [attr.aria-label]="language.text('close')"
+        [aria-label]="language.text('close')"
         [disabled]="submitting"
         [matDialogClose]="undefined">
         <mat-icon svgIcon="hortinis:close" />
@@ -62,6 +65,18 @@
             {{ language.text('plantAction') }}
           </mat-button-toggle>
         </mat-button-toggle-group>
+        <mat-form-field class="field field--amount" subscriptSizing="dynamic">
+          <mat-label>
+            {{ language.text(model().start === 'sown' ? 'seedsToSowField' : 'plantsField') }}
+          </mat-label>
+          <input matInput inputmode="numeric" autocomplete="off" [formField]="f.amount" />
+          @if (goal(); as goal) {
+            <mat-hint>{{ language.text('goalKept', { goal }) }}</mat-hint>
+          }
+          @for (error of f.amount().errors(); track $index) {
+            <mat-error>{{ error.message }}</mat-error>
+          }
+        </mat-form-field>
 
         @if (!wide) {
           <ng-container [ngTemplateOutlet]="catalogPart" />

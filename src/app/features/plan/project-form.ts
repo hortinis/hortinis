@@ -20,34 +20,42 @@ import {
   MatDialogModule,
   MatDialogRef,
 } from '@angular/material/dialog';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
+import { MatInput } from '@angular/material/input';
 import { MatSelect } from '@angular/material/select';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { firstValueFrom } from 'rxjs';
 import { AppLanguage } from '../../localization/app-language';
 import { Device } from '../../utils/device';
 import { type LocalDate } from '../../utils/local-date.rule';
+import { Today } from '../../utils/today';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
-import { type CropProject, type CropProjectInput, type ProjectPoint } from '../crop-project';
+import {
+  type CropProject,
+  type CropProjectInput,
+  type ProjectPoint,
+  type ProjectView,
+} from '../crop-project';
 import { CurrentGarden } from '../garden/current-garden';
 import { GuideDialogs } from '../guide/guide-dialogs';
 import { plantNameText } from '../planting/crop-search.rule';
 import { CropCatalog } from '../planting/crop-catalog';
+import { parseAmount } from '../planting/planting-form/amount.rule';
 import { CropFields, type CropNames } from '../planting/planting-form/crop-fields';
 import { sheetDialogConfig } from '../planting/planting-form/sheet-dialog';
 import { plantingText } from '../planting/planting-form/planting-model';
 import { PlantingService } from '../planting/planting-service';
 import { SpaceService } from '../space/space-service';
 import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
-import { CatalogWindows } from './catalog-windows';
+import { CatalogWindows, type UsedWindow } from './catalog-windows';
 import { type CropProjectFailure, CropProjectService } from './crop-project-service';
 import { projectWait } from './crop-project.rule';
 import { type PlanSpace } from './garden-plan';
 import { metresText } from './metres.rule';
 import { pointInMetres } from './plan-geometry.rule';
 import { type ProjectPointData, type ProjectPointResult } from './project-point';
-import { listText } from './project-text';
+import { goalText, listText } from './project-text';
 import { WindowDateField } from './window-date-field';
 
 export interface ProjectFormData {
@@ -56,6 +64,8 @@ export interface ProjectFormData {
   readonly spaceId?: HortinisUuid;
   /** The project to change; none plans a new one. */
   readonly project?: CropProject;
+  /** "Plan the remaining 20": a recorded project whose rest a new one plans, filled in from it. */
+  readonly remainderOf?: ProjectView;
 }
 
 /** What the form edits. */
@@ -63,6 +73,8 @@ interface ProjectModel {
   names: CropNames;
   spaceId: string;
   start: 'sown' | 'planted';
+  /** The number of seeds or plants as typed; empty for none. */
+  amount: string;
   windowStart: LocalDate | null;
   windowEnd: LocalDate | null;
   noDate: boolean;
@@ -71,8 +83,8 @@ interface ProjectModel {
 }
 
 /**
- * Plan a crop, or change a crop project: crop and variety, space, Sow or Plant, what the
- * catalog says, the window or No date yet, the wait and an optional point. Full screen on a
+ * Plan a crop, or change a crop project: crop and variety, space, Sow or Plant, the
+ * amount, what the catalog says, the window or No date yet, the wait and an optional point. Full screen on a
  * phone; on a larger screen a wide dialog with the catalog windows beside the form.
  */
 @Component({
@@ -88,8 +100,10 @@ interface ProjectModel {
     MatDialogModule,
     MatError,
     MatFormField,
+    MatHint,
     MatIcon,
     MatIconButton,
+    MatInput,
     MatLabel,
     MatOption,
     MatSelect,
@@ -109,6 +123,7 @@ export class ProjectForm {
   private readonly dialogRef = inject<MatDialogRef<ProjectForm, CropProject>>(MatDialogRef);
   private readonly dialog = inject(MatDialog);
   private readonly projects = inject(CropProjectService);
+  private readonly today = inject(Today).date;
   private readonly cropFields = viewChild.required(CropFields);
   private readonly startField = viewChild<WindowDateField>('startField');
   private readonly endField = viewChild<WindowDateField>('endField');
@@ -147,7 +162,12 @@ export class ProjectForm {
   protected readonly failed = signal(false);
   /** The garden or the project is gone, or done: saving cannot succeed. */
   protected readonly gone = signal<
-    'gardenUnavailable' | 'projectUnavailable' | 'projectDone' | null
+    | 'gardenUnavailable'
+    | 'projectUnavailable'
+    | 'projectDone'
+    | 'remainderPlanned'
+    | 'remainderUnavailable'
+    | null
   >(null);
 
   protected readonly model = signal<ProjectModel>(this.initialModel());
@@ -163,6 +183,11 @@ export class ProjectForm {
         value()
           ? undefined
           : { kind: 'space-required', message: this.language.text('spaceRequired') },
+      );
+      validate(project.amount, ({ value }) =>
+        parseAmount(value(), this.language.language()) === undefined
+          ? { kind: 'amount-invalid', message: this.language.text('amountInvalid') }
+          : undefined,
       );
       disabled(project.wait, { when: () => this.waitDisabled() });
       disabled(project.windowStart, { when: ({ valueOf }) => valueOf(project.noDate) });
@@ -209,6 +234,12 @@ export class ProjectForm {
       },
     },
   );
+
+  /** "10 kg" for a project planned by harvest or area, which an amount would replace. */
+  protected readonly goal = computed(() => {
+    const goal = this.data.project?.goal;
+    return goal && goalText(goal, this.language);
+  });
 
   protected readonly space = computed(() =>
     this.spaces().find(({ id }) => id === this.model().spaceId),
@@ -304,6 +335,28 @@ export class ProjectForm {
     () => !!this.chosenCrop() || this.catalog()?.status === 'none',
   );
 
+  private readonly lastUsed = signal<UsedWindow | null>(null);
+  /** The catalog window used, while the form still holds its dates. */
+  protected readonly usedWindow = computed(() => {
+    const used = this.lastUsed();
+    const { windowStart, windowEnd, noDate } = this.model();
+    return !noDate && used?.window.start === windowStart && used?.window.end === windowEnd
+      ? used
+      : null;
+  });
+
+  /** "Use these dates" fills the window. It never changes Sow or Plant. */
+  protected useWindow(used: UsedWindow): void {
+    const { start, end } = used.window;
+    this.lastUsed.set(used);
+    this.model.update((model) => ({
+      ...model,
+      windowStart: start,
+      windowEnd: end,
+      noDate: false,
+    }));
+  }
+
   protected spaceChanged(): void {
     // A point and a wait belong to one space.
     this.model.update((model) => ({
@@ -350,6 +403,8 @@ export class ProjectForm {
     }
     if (fields.spaceId().invalid()) {
       this.spaceSelect()?.focus();
+    } else if (fields.amount().invalid()) {
+      fields.amount().focusBoundControl();
     } else if (fields.windowStart().invalid()) {
       this.startField()?.focus();
     } else if (fields.windowEnd().invalid()) {
@@ -367,6 +422,12 @@ export class ProjectForm {
           kind: failure,
           fieldTree: fields.names.cropText,
           message: this.language.text('cropRequired'),
+        };
+      case 'amount-invalid':
+        return {
+          kind: failure,
+          fieldTree: fields.amount,
+          message: this.language.text('amountInvalid'),
         };
       case 'start-missing':
         return {
@@ -402,6 +463,12 @@ export class ProjectForm {
       case 'project-done':
         this.gone.set('projectDone');
         return undefined;
+      case 'remainder-planned':
+        this.gone.set('remainderPlanned');
+        return undefined;
+      case 'remainder-unavailable':
+        this.gone.set('remainderUnavailable');
+        return undefined;
       default:
         this.gone.set('projectUnavailable');
         return undefined;
@@ -416,6 +483,14 @@ export class ProjectForm {
       start: model.start,
       wait: model.wait && !this.waitDisabled(),
     };
+    // Sent on every change: leaving it out removes the saved one.
+    const amount = parseAmount(model.amount, this.language.language());
+    if (amount) {
+      input.amount = amount;
+    }
+    if (this.data.remainderOf) {
+      input.remainderOf = this.data.remainderOf.project.id;
+    }
     const variety = model.names.variety ?? {
       source: 'own' as const,
       name: model.names.varietyText,
@@ -433,12 +508,14 @@ export class ProjectForm {
   }
 
   private initialModel(): ProjectModel {
-    const project = this.data.project;
+    const rest = this.data.remainderOf;
+    const project = this.data.project ?? rest?.project;
     if (!project) {
       return {
         names: { cropText: '', crop: null, varietyText: '', variety: null },
         spaceId: this.data.spaceId ?? '',
         start: 'sown',
+        amount: '',
         windowStart: null,
         windowEnd: null,
         noDate: false,
@@ -447,6 +524,10 @@ export class ProjectForm {
       };
     }
     const language = this.language.language();
+    const amount = rest ? rest.remaining : project.amount;
+    // The rest keeps the window until it ends; its point and wait are not copied.
+    const ended = !!rest && !!project.window && project.window.end < this.today();
+    const window = ended ? undefined : project.window;
     return {
       names: {
         cropText: plantNameText(project.crop, language).text,
@@ -456,11 +537,12 @@ export class ProjectForm {
       },
       spaceId: project.spaceId,
       start: project.start,
-      windowStart: project.window?.start ?? null,
-      windowEnd: project.window?.end ?? null,
+      amount: amount === undefined ? '' : String(amount),
+      windowStart: window?.start ?? null,
+      windowEnd: window?.end ?? null,
       noDate: !project.window,
-      wait: !!project.waitFor,
-      point: project.point ?? null,
+      wait: !rest && !!project.waitFor,
+      point: rest ? null : (project.point ?? null),
     };
   }
 }

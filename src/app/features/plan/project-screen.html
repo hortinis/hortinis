@@ -4,7 +4,7 @@
     <button
       matIconButton
       type="button"
-      [attr.aria-label]="language.text('close')"
+      [aria-label]="language.text('close')"
       [matDialogClose]="undefined">
       <mat-icon svgIcon="hortinis:close" />
     </button>
@@ -39,6 +39,7 @@
         [windows]="windows.hasValue() ? windows.value() : undefined"
         [windowsFailed]="!!windows.error()"
         (openSpace)="openSpace()"
+        (planRemaining)="planRemaining()"
         (openGuide)="guides.open(current.project)" />
     } @else if (current === null) {
       <p class="sheet__alert" role="alert">

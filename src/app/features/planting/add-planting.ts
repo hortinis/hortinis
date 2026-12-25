@@ -55,37 +55,41 @@ export class AddPlanting {
   protected readonly gone = signal<'gardenUnavailable' | 'spaceUnavailable' | null>(null);
 
   private readonly model = signal(newPlantingModel(this.data.space.id, this.today()));
-  protected readonly plantingForm = form(this.model, plantingSchema(this.today), {
-    submission: {
-      action: async (fields) => {
-        this.failed.set(false);
-        // Escape and the backdrop cannot dismiss the dialog while the planting is being saved.
-        this.dialog.disableClose = true;
-        try {
-          const result = await this.plantings.add(
-            this.data.space.gardenId,
-            this.id,
-            plantingInput(this.model()),
-          );
-          if (result.ok) {
-            this.dialog.close(result.value);
-            return undefined;
-          }
-          const error = plantingFieldError(result.failure, fields);
-          if (!error) {
-            this.gone.set(
-              result.failure === 'garden-unavailable' ? 'gardenUnavailable' : 'spaceUnavailable',
+  protected readonly plantingForm = form(
+    this.model,
+    plantingSchema(this.today, this.language.language),
+    {
+      submission: {
+        action: async (fields) => {
+          this.failed.set(false);
+          // Escape and the backdrop cannot dismiss the dialog while the planting is being saved.
+          this.dialog.disableClose = true;
+          try {
+            const result = await this.plantings.add(
+              this.data.space.gardenId,
+              this.id,
+              plantingInput(this.model(), this.language.language()),
             );
+            if (result.ok) {
+              this.dialog.close(result.value);
+              return undefined;
+            }
+            const error = plantingFieldError(result.failure, fields);
+            if (!error) {
+              this.gone.set(
+                result.failure === 'garden-unavailable' ? 'gardenUnavailable' : 'spaceUnavailable',
+              );
+            }
+            return error;
+          } catch {
+            this.failed.set(true);
+            return undefined;
+          } finally {
+            this.dialog.disableClose = false;
           }
-          return error;
-        } catch {
-          this.failed.set(true);
-          return undefined;
-        } finally {
-          this.dialog.disableClose = false;
-        }
+        },
+        onInvalid: () => this.fieldsView().focusFirstInvalid(),
       },
-      onInvalid: () => this.fieldsView().focusFirstInvalid(),
     },
-  });
+  );
 }

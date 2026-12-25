@@ -1,0 +1,92 @@
+<h3 class="head">
+  <button
+    type="button"
+    class="toggle"
+    [attr.aria-expanded]="open()"
+    [attr.aria-controls]="id"
+    (click)="open.set(!open())">
+    <mat-icon svgIcon="hortinis:info" />
+    <span class="toggle__text">{{ language.text('howEstimated') }}</span>
+    <mat-icon [svgIcon]="open() ? 'hortinis:chevron-up' : 'hortinis:chevron'" />
+  </button>
+</h3>
+@if (open()) {
+  <div class="body" [id]="id">
+    @for (step of calculations(); track step.label) {
+      <p class="step">
+        {{ language.text(step.label) }} {{ step.text }} =
+        <b>{{ step.result }}</b>
+      </p>
+      @if (step.label === 'estimatePlants' && sow()) {
+        <p>{{ language.text('plantsLeftGrowing') }}</p>
+      }
+    }
+    @for (reason of missing(); track reason) {
+      <p class="missing">{{ reason }}</p>
+    }
+    @if (yieldUsed(); as used) {
+      <h4>{{ language.text('yieldUsed') }}</h4>
+      <p class="value">{{ yieldValue() }}</p>
+      <ng-container [ngTemplateOutlet]="notes" [ngTemplateOutletContext]="{ list: yieldNotes() }" />
+      <ng-container [ngTemplateOutlet]="origin" [ngTemplateOutletContext]="{ item: used }" />
+    }
+    @if (spacingValue(); as value) {
+      <h4>{{ language.text('spacingUsed') }}</h4>
+      <p class="value">{{ value }}</p>
+      @if (spacing(); as used) {
+        <ng-container
+          [ngTemplateOutlet]="notes"
+          [ngTemplateOutletContext]="{ list: spacingNotes() }" />
+        <ng-container [ngTemplateOutlet]="origin" [ngTemplateOutletContext]="{ item: used }" />
+      } @else {
+        <p>{{ language.text('ownSpacing') }}</p>
+      }
+    }
+    @if (yieldUsed() && spacingValue()) {
+      <p class="mixed">{{ language.text('estimateMixed') }}</p>
+    }
+  </div>
+}
+
+<ng-template #notes let-list="list">
+  @for (note of list; track $index) {
+    <p>
+      @if (note.label) {
+        {{ language.text(note.label) }}
+      }
+      <span [attr.lang]="note.value.language">{{ note.value.text }}</span>
+    </p>
+  }
+</ng-template>
+
+<ng-template #origin let-item="item">
+  @let who = subject(item);
+  <p class="scope">
+    <mat-icon [svgIcon]="item.scope === 'variety' ? 'hortinis:tag' : 'hortinis:book'" />
+    <b>{{ scope(item) }}</b>
+    &ngsp;
+    <span [attr.lang]="who.language">· {{ who.text }}</span>
+  </p>
+  <p class="source">
+    @if (item.source; as source) {
+      @if (source.url) {
+        <a class="source__link" [href]="source.url" target="_blank" rel="noopener noreferrer">
+          {{ source.label }}
+          <mat-icon svgIcon="hortinis:external" />
+          <span class="cdk-visually-hidden">{{ language.text('opensOutside') }}</span>
+        </a>
+      } @else {
+        <b>{{ source.label }}</b>
+      }
+    }
+    @if (item.reviewStatus === 'accepted') {
+      <span class="badge">
+        <mat-icon svgIcon="hortinis:shield" />
+        {{ language.text('curatorAccepted') }}
+      </span>
+    } @else if (item.reviewStatus === 'unreviewed') {
+      <span class="badge">{{ language.text('notReviewed') }}</span>
+    }
+    <span>{{ language.text('catalogRelease', { release: item.release }) }}</span>
+  </p>
+</ng-template>

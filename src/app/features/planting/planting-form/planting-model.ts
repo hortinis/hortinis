@@ -10,6 +10,7 @@ import {
 } from '../../planting';
 import { plantNameText } from '../crop-search.rule';
 import { type PlantingFailure } from '../planting-service';
+import { parseAmount } from './amount.rule';
 
 /** What the planting form edits. A typed name without a catalog choice is an own name. */
 export interface PlantingModel {
@@ -20,6 +21,8 @@ export interface PlantingModel {
   /** The catalog variety chosen for `varietyText`, or `null` for an own name. */
   variety: PlantName | null;
   start: PlantingStart | null;
+  /** The number of seeds or plants as typed; empty for none. */
+  amount: string;
   date: LocalDate;
   spaceId: HortinisUuid;
 }
@@ -31,6 +34,7 @@ export function newPlantingModel(spaceId: HortinisUuid, today: LocalDate): Plant
     varietyText: '',
     variety: null,
     start: null,
+    amount: '',
     date: today,
     spaceId,
   };
@@ -44,13 +48,14 @@ export function plantingModel(planting: Planting, language: Language): PlantingM
     varietyText: variety ? plantNameText(variety, language).text : '',
     variety: variety?.source === 'catalog' ? variety : null,
     start: planting.start,
+    amount: planting.amount === undefined ? '' : String(planting.amount),
     date: planting.date,
     spaceId: planting.spaceId,
   };
 }
 
 /** The command input of a valid model. */
-export function plantingInput(model: PlantingModel): PlantingInput {
+export function plantingInput(model: PlantingModel, language: Language): PlantingInput {
   const input: PlantingInput = {
     spaceId: model.spaceId,
     crop: model.crop ?? { source: 'own', name: model.cropText },
@@ -60,6 +65,10 @@ export function plantingInput(model: PlantingModel): PlantingInput {
   const variety = model.variety ?? { source: 'own', name: model.varietyText };
   if (variety.source === 'catalog' || variety.name.trim()) {
     input.variety = variety;
+  }
+  const amount = parseAmount(model.amount, language);
+  if (amount) {
+    input.amount = amount;
   }
   return input;
 }
@@ -74,15 +83,22 @@ export function plantingText(
 }
 
 /**
- * A crop is required, Sown or Planted has no default, and the day is not in the future nor,
+ * A crop is required, Sown or Planted has no default, an amount is a whole number, and the day is not in the future nor,
  * for a cleared planting, after its cleared day.
  */
-export function plantingSchema(today: () => LocalDate, cleared?: LocalDate) {
+export function plantingSchema(
+  today: () => LocalDate,
+  language: () => Language,
+  cleared?: LocalDate,
+) {
   return schema<PlantingModel>((planting) => {
     validate(planting.cropText, ({ value }) =>
       value().trim() ? undefined : { kind: 'crop-blank' },
     );
     validate(planting.start, ({ value }) => (value() ? undefined : { kind: 'start-required' }));
+    validate(planting.amount, ({ value }) =>
+      parseAmount(value(), language()) === undefined ? { kind: 'amount-invalid' } : undefined,
+    );
     validate(planting.date, ({ value }) =>
       value() > today()
         ? { kind: 'date-in-future' }
@@ -97,6 +113,9 @@ export function plantingSchema(today: () => LocalDate, cleared?: LocalDate) {
 export function plantingFieldError(failure: PlantingFailure, fields: FieldTree<PlantingModel>) {
   if (failure === 'crop-blank') {
     return { kind: failure, fieldTree: fields.cropText };
+  }
+  if (failure === 'amount-invalid') {
+    return { kind: failure, fieldTree: fields.amount };
   }
   if (failure === 'date-in-future' || failure === 'date-after-cleared') {
     return { kind: failure, fieldTree: fields.date };

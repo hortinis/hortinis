@@ -8,6 +8,24 @@
     <hortinis-past-date-field
       [formField]="recordForm.day"
       [label]="language.text(sow ? 'sownOnField' : 'plantedOnField')" />
+    <mat-form-field class="amount" subscriptSizing="dynamic">
+      <mat-label>{{ language.text(sow ? 'seedsSownField' : 'plantsPlantedField') }}</mat-label>
+      <input matInput inputmode="numeric" autocomplete="off" [formField]="recordForm.amount" />
+      @if (planned(); as planned) {
+        <mat-hint>{{ planned }}</mat-hint>
+      }
+      @for (error of recordForm.amount().errors(); track $index) {
+        <mat-error>{{ error.message }}</mat-error>
+      }
+    </mat-form-field>
+    <div role="status">
+      @if (fewer(); as fewer) {
+        <p class="fewer">
+          <mat-icon svgIcon="hortinis:info" />
+          <span>{{ fewer }}</span>
+        </p>
+      }
+    </div>
     @if (stillThere(); as still) {
       <p class="note">
         <mat-icon svgIcon="hortinis:info" />
