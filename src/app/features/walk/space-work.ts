@@ -22,7 +22,14 @@ import { Today } from '../../utils/today';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { precautionWarning } from '../forecast/forecast.rule';
 import { type ProjectView } from '../crop-project';
-import { projectChip, projectLine, projectName, recordKey, startIcon } from '../plan/project-text';
+import {
+  projectAmount,
+  projectChip,
+  projectLine,
+  projectName,
+  recordKey,
+  startIcon,
+} from '../plan/project-text';
 import { type Planting } from '../planting';
 import { plantingText } from '../planting/planting-form/planting-model';
 import { type Suggestion } from '../suggestion';
@@ -297,8 +304,14 @@ export class SpaceWork {
     return projectName(view.project, this.language);
   }
 
-  protected projectLine(view: ProjectView): string {
-    return projectLine(view, this.language, this.today());
+  /** The window, the amount and the repeat; a waiting project leaves out its window. */
+  protected projectLine(view: ProjectView, waiting: boolean): string {
+    return [
+      waiting ? '' : projectLine(view, this.language, this.today()),
+      projectAmount(view, this.language),
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
 
   protected projectChip(view: ProjectView) {

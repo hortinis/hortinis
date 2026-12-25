@@ -46,7 +46,13 @@ import { plantNameText } from '../planting/crop-search.rule';
 import { type ProjectView } from '../crop-project';
 import { CropProjectService } from '../plan/crop-project-service';
 import { ProjectDialogs } from '../plan/project-dialogs';
-import { projectChip, projectName, startIcon, windowText } from '../plan/project-text';
+import {
+  projectAmount,
+  projectChip,
+  projectName,
+  startIcon,
+  windowText,
+} from '../plan/project-text';
 import { PlantingService } from '../planting/planting-service';
 import { SpaceService } from '../space/space-service';
 import { type Dismissal, type Suggestion } from '../suggestion';
@@ -973,6 +979,11 @@ export class Tasks {
   /** The window, or No date. */
   protected projectWindow(view: ProjectView): string {
     return windowText(view.project.window, this.language, this.today());
+  }
+
+  /** "60 seeds · Sowing 2 of 4". */
+  protected projectAmount(view: ProjectView): string {
+    return projectAmount(view, this.language);
   }
 
   /** Waiting, Ready or Window ended; an open or coming window shows its days instead. */

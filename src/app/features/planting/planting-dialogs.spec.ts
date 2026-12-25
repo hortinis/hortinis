@@ -16,6 +16,7 @@ import { generateUuidV7 } from '../../utils/uuid-v7';
 import { ActivityService } from '../activity/activity-service';
 import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
 import { type Garden } from '../garden';
+import { CropProjectService } from '../plan/crop-project-service';
 import { GardenService } from '../garden/garden-service';
 import { type Planting } from '../planting';
 import { type Space } from '../space';
@@ -251,11 +252,63 @@ describe('PlantingDialogs', () => {
     });
   });
 
+  describe('the amount', () => {
+    const labels = () => Array.from(pane().querySelectorAll('mat-label'), text);
+
+    it('follows Sown or Planted, refuses a wrong number and is optional', async () => {
+      const added = TestBed.inject(PlantingDialogs).add(patio);
+      await settled(() => title() === 'Add a planting');
+      expect(pane().querySelector('.sheet__head button')?.getAttribute('aria-label')).toBe('Close');
+      expect(labels()).toContain('Seeds or plants (optional)');
+      const [sown, planted] = Array.from(
+        pane().querySelectorAll<HTMLElement>('mat-button-toggle button'),
+      );
+      await click(sown!);
+      expect(labels()).toContain('Seeds to sow (optional)');
+      await click(planted!);
+      await type('Crop', 'Lettuce');
+      await type('Plants (optional)', '100001');
+      await click(submit());
+      expect(text(field('Plants (optional)').querySelector('mat-error'))).toBe(
+        'Enter a whole number from 1 to 100,000, like 60.',
+      );
+      expect(document.activeElement).toBe(control('Plants (optional)'));
+      expect(await plantings()).toEqual([]);
+
+      await type('Plants (optional)', '24');
+      await click(submit());
+      expect(await added).toMatchObject({ start: 'planted', amount: 24 });
+    });
+
+    it('stays when another field changes, and goes when emptied', async () => {
+      const basil = await plant('Basil');
+      const service = TestBed.inject(PlantingService);
+      const counted = await service.change(basil.id, { ...basil, amount: 24 });
+      if (!counted.ok) throw new Error(counted.failure);
+
+      const changed = TestBed.inject(PlantingDialogs).change(counted.value, 'Patio container');
+      await settled(() => title() === 'Change planting');
+      expect(control('Seeds to sow (optional)').value).toBe('24');
+      await type('Crop', 'Thai basil');
+      await click(submit());
+      const renamed = (await changed)!;
+      expect(renamed).toMatchObject({ crop: { name: 'Thai basil' }, amount: 24 });
+
+      TestBed.inject(AppLanguage).select('fr');
+      const emptied = TestBed.inject(PlantingDialogs).change(renamed, 'Patio container');
+      await settled(() => !!pane()?.querySelector('hortinis-planting-fields'));
+      await type('Graines à semer (facultatif)', '');
+      await click(submit());
+      expect(await emptied).not.toHaveProperty('amount');
+    });
+  });
+
   describe('Change planting', () => {
     it('moves a planting to another space and says where it went', async () => {
       const basil = await plant('Basil');
       const changed = TestBed.inject(PlantingDialogs).change(basil, 'Patio container');
       await settled(() => title() === 'Change planting');
+      expect(pane().querySelector('.sheet__head button')?.getAttribute('aria-label')).toBe('Close');
       expect(control('Crop').value).toBe('Basil');
       expect(control('Sowing date').value).toBe('12 May 2026');
       await settled(() => text(field('Space')).includes('Patio container'));
@@ -318,6 +371,37 @@ describe('PlantingDialogs', () => {
       expect(document.querySelector('hortinis-remove-planting')).toBeNull();
       await settled(() => snackBar() === 'Planting removed: Lettuce');
       expect(await plantings()).toEqual([]);
+    });
+
+    it('names the second project that planned the rest of its recording', async () => {
+      const projects = TestBed.inject(CropProjectService);
+      const input = {
+        spaceId: patio.id,
+        crop: { source: 'own', name: 'Lettuce' },
+        start: 'planted',
+        wait: false,
+      } as const;
+      const record = async (rest: object) => {
+        const id = generateUuidV7();
+        await projects.create(garden.id, id, { ...input, amount: 60 });
+        const day = '2026-06-16' as LocalDate;
+        const recorded = await projects.record(garden.id, id, generateUuidV7(), day, 40);
+        if (!recorded.ok) throw new Error(recorded.failure);
+        await projects.create(garden.id, generateUuidV7(), { ...input, ...rest, remainderOf: id });
+        return recorded.value;
+      };
+
+      await TestBed.inject(PlantingDialogs).remove(await record({ amount: 20 }));
+      await settled(
+        () =>
+          snackBar() ===
+          'Planting removed. The second project, 20 plants of Lettuce, stays on the plan.',
+      );
+      await TestBed.inject(PlantingDialogs).remove(await record({}));
+      await settled(
+        () => snackBar() === 'Planting removed. The second project, Lettuce, stays on the plan.',
+      );
+      expect(await database.table('cropProject').count()).toBe(4);
     });
 
     it('asks first when history entries or tasks go with it', async () => {

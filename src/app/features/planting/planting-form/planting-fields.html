@@ -28,6 +28,12 @@
   [label]="dateLabel()"
   [lastDay]="lastDay()" />
 
+<mat-form-field class="field" subscriptSizing="dynamic">
+  <mat-label>{{ amountLabel() }}</mat-label>
+  <input matInput inputmode="numeric" autocomplete="off" [formField]="f.amount" />
+  <mat-error>{{ language.text('amountInvalid') }}</mat-error>
+</mat-form-field>
+
 @if (spaces(); as spaces) {
   <mat-form-field class="field" subscriptSizing="dynamic">
     <mat-label>{{ language.text('space') }}</mat-label>

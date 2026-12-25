@@ -9,8 +9,9 @@ import {
 } from '@angular/core';
 import { type FieldTree, FormField } from '@angular/forms/signals';
 import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
-import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
+import { MatInput } from '@angular/material/input';
 import { MatOption } from '@angular/material/core';
 import { MatSelect } from '@angular/material/select';
 import { AppLanguage } from '../../../localization/app-language';
@@ -25,7 +26,7 @@ import { type PlantingModel } from './planting-model';
 let nextId = 0;
 
 /**
- * The fields of a planting: crop, variety, Sown or Planted, date and, when `spaces` is given,
+ * The fields of a planting: crop, variety, Sown or Planted, date, amount and, when `spaces` is given,
  * the space. The parent owns the form and saves it.
  */
 @Component({
@@ -34,9 +35,11 @@ let nextId = 0;
     FormField,
     MatButtonToggle,
     MatButtonToggleGroup,
+    MatError,
     MatFormField,
     MatHint,
     MatIcon,
+    MatInput,
     MatLabel,
     MatOption,
     MatSelect,
@@ -77,10 +80,27 @@ export class PlantingFields {
     );
   });
 
+  protected readonly amountLabel = computed(() => {
+    const start = this.fields().start().value();
+    return this.language.text(
+      start === 'sown'
+        ? 'seedsToSowField'
+        : start === 'planted'
+          ? 'plantsField'
+          : 'seedsOrPlantsField',
+    );
+  });
+
   /** Moves focus to the first field with an error, after a refused save. */
   focusFirstInvalid(): void {
-    if (!this.cropFields().focusIfInvalid() && this.fields().start().invalid()) {
+    const fields = this.fields();
+    if (this.cropFields().focusIfInvalid()) {
+      return;
+    }
+    if (fields.start().invalid()) {
       this.startElement().nativeElement.querySelector('button')?.focus();
+    } else if (fields.amount().invalid()) {
+      fields.amount().focusBoundControl();
     }
   }
 }

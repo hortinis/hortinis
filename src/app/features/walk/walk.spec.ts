@@ -756,7 +756,13 @@ describe('Walk', () => {
       expect(await openTitles()).toEqual(['Water the seedlings', 'Weed the edges']);
 
       checkbox('Weed the edges').click();
-      await until(() => snackBar() === 'Done: Weed the edges Undo', 'second done message');
+      // The message can show just before the checkbox stops waiting for the write.
+      await until(
+        () =>
+          snackBar() === 'Done: Weed the edges Undo' &&
+          checkbox('Weed the edges').getAttribute('aria-disabled') !== 'true',
+        'second done message, with the checkbox ready',
+      );
       checkbox('Weed the edges').click();
       await until(() => snackBar() === '', 'message closed by unticking');
       expect(await openTitles()).toEqual(['Water the seedlings', 'Weed the edges']);

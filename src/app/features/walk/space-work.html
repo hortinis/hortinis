@@ -103,9 +103,9 @@
             </span>
             <span class="project__text">
               <span class="project__name">{{ projectName(view) }}</span>
-              @if (!waiting) {
+              @if (projectLine(view, waiting); as line) {
                 &ngsp;
-                <span class="project__line">{{ projectLine(view) }}</span>
+                <span class="project__line">{{ line }}</span>
               }
               @if (chip) {
                 &ngsp;

@@ -6,6 +6,7 @@ import { CLOCK, fixedClock } from '../../utils/clock';
 import { Device } from '../../utils/device';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
+import { type ProjectView } from '../crop-project';
 import { type Planting } from '../planting';
 import { type Suggestion } from '../suggestion';
 import { type Task } from '../task';
@@ -132,6 +133,40 @@ describe('SpaceWork suggestion marks', () => {
       'Suggestion : Radish : levée visible ?',
       'Suggestion : Arroser : Radish',
     ]);
+  });
+
+  it('shows the amount and the repeat of a planned project, also while it waits', async () => {
+    const view = (id: string, wait: ProjectView['status']['wait']): ProjectView => ({
+      project: {
+        id: id as HortinisUuid,
+        gardenId,
+        spaceId,
+        crop: { source: 'own', name: 'Radish' },
+        start: 'sown',
+        amount: 60,
+        repeat: { index: 2, count: 4 },
+        window: { start: '2026-06-10' as LocalDate, end: '2026-06-30' as LocalDate },
+        earlierWindows: [],
+      },
+      spaceName: 'East bed',
+      status: { timing: 'open', wait },
+    });
+    await render();
+    fixture.componentRef.setInput('planned', [
+      view('a', { kind: 'none' }),
+      view('b', { kind: 'waiting', plantings: [radish] }),
+    ]);
+    await TestBed.inject(ApplicationRef).whenStable();
+    const lines = () =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.project__line'), text);
+    expect(lines()).toEqual([
+      'Sow · 10–30 June · 60 seeds · Sowing 2 of 4',
+      '60 seeds · Sowing 2 of 4',
+    ]);
+
+    TestBed.inject(AppLanguage).select('fr');
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(lines()[1]).toBe('60 graines · Semis 2 sur 4');
   });
 
   it('says under Due here which tasks come from the forecast, frost or heat', async () => {

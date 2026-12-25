@@ -705,6 +705,20 @@ describe('Tasks', () => {
       expect(page().querySelector('[data-project] .project__icon')).not.toBeNull();
     });
 
+    it('adds the amount and the repeat to a project row, in both languages', async () => {
+      const id = await project('Radish', ['2026-07-01', '2026-07-10']);
+      await database
+        .table('cropProject')
+        .update(id, { amount: 60, repeat: { index: 2, count: 4 } });
+      await open();
+      await until(() => groups().length === 1, 'groups');
+      expect(groups()[0]!.rows).toEqual([
+        'Sow: Radish Patio container · 1–10 July · 60 seeds · Sowing 2 of 4 Crop project',
+      ]);
+      TestBed.inject(AppLanguage).select('fr');
+      await until(() => groups()[0]!.rows[0]!.includes('60 graines · Semis 2 sur 4'), 'French');
+    });
+
     it('shows projects instead of the empty state', async () => {
       await project('Shallot');
       await open();

@@ -176,6 +176,15 @@ export class CropProjectPersistence {
     return record && toCropProject(record);
   }
 
+  /** The project that plans what is left of the one whose recording added this planting. */
+  async remainderOfPlanting(
+    gardenId: HortinisUuid,
+    plantingId: HortinisUuid,
+  ): Promise<CropProject | undefined> {
+    const recorded = await this.database.cropProject.where('plantingId').equals(plantingId).first();
+    return recorded && this.remainderProject(gardenId, recorded.id);
+  }
+
   /**
    * Changes a project that is not done. An amount replaces its goal; without one the goal
    * stays, and its evidence too while the crop, variety and method do. A new window keeps the

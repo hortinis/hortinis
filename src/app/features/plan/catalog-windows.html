@@ -90,6 +90,27 @@
                 <span>{{ where }}</span>
               </p>
             }
+            @if (useDates()) {
+              @if (item.timing.kind === 'dates') {
+                @let start = item.timing.start;
+                @let end = item.timing.end;
+                @let current = isUsed(item) ? used() : null;
+                <button
+                  [matButton]="current ? 'text' : 'outlined'"
+                  type="button"
+                  class="window__use"
+                  [class.window__use--used]="current"
+                  [disabled]="!!current"
+                  disabledInteractive
+                  [attr.aria-label]="current ? null : useLabel(item, start, end)"
+                  (click)="use(item, start, end)">
+                  <mat-icon [svgIcon]="current ? 'hortinis:check' : 'hortinis:calendar'" />
+                  {{ current ? usedText(current) : language.text('useDates') }}
+                </button>
+              } @else {
+                <p class="window__no-dates">{{ language.text('noDatesToUse') }}</p>
+              }
+            }
             <p class="window__scope">
               <mat-icon [svgIcon]="item.scope === 'variety' ? 'hortinis:tag' : 'hortinis:book'" />
               <span class="window__scope-name">{{ scope(item) }}</span>

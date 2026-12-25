@@ -25,6 +25,7 @@ export interface ProjectScreenData {
   readonly delete: (view: ProjectView) => Promise<boolean>;
   readonly reschedule: (view: ProjectView) => Promise<unknown>;
   readonly record: (view: ProjectView) => Promise<unknown>;
+  readonly planRemaining: (view: ProjectView) => Promise<unknown>;
 }
 
 /**
@@ -115,6 +116,14 @@ export class ProjectScreen {
   protected async record(): Promise<void> {
     const view = this.view();
     if (view && (await this.data.record(view))) {
+      afterNextRender(() => this.focus('[data-focus="project"]'), { injector: this.injector });
+    }
+  }
+
+  /** Once the rest is planned the offer is gone; Cancel returns focus to its button. */
+  protected async planRemaining(): Promise<void> {
+    const view = this.view();
+    if (view && (await this.data.planRemaining(view))) {
       afterNextRender(() => this.focus('[data-focus="project"]'), { injector: this.injector });
     }
   }

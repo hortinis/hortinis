@@ -305,6 +305,8 @@ test('dismisses the drawer with Escape and focuses route headings', async ({ pag
 
   await menu.click();
   await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  // The drawer takes focus, and with it Escape, once it has finished opening.
+  await expect(page.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveAttribute('aria-expanded', 'false');
   await expect(menu).toBeFocused();

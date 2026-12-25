@@ -226,10 +226,39 @@ describe('CropProjectService', () => {
         failure: 'remainder-planned',
       });
       await expect(service.remainderProject(gardenId, id)).resolves.toMatchObject({ id: rest });
+      const plantingId = view.value()!.project.recorded!.plantingId;
+      await expect(service.remainderOfPlanting(gardenId, plantingId)).resolves.toMatchObject({
+        id: rest,
+      });
+      await expect(
+        service.remainderOfPlanting(gardenId, generateUuidV7()),
+      ).resolves.toBeUndefined();
 
       await service.delete(gardenId, rest);
       await settled(() => view.value()?.remaining === 20);
       await expect(service.remainderProject(gardenId, id)).resolves.toBeUndefined();
+    });
+
+    it('leaves out the recorded amount once the planting counts something else', async () => {
+      const id = generateUuidV7();
+      const plantingId = generateUuidV7();
+      await service.create(gardenId, id, bean({ amount: 60 }));
+      await service.record(gardenId, id, plantingId, clock.today(), 40);
+      const planting = (await TestBed.inject(PlantingPersistence).listByGarden(gardenId)).find(
+        (item) => item.planting.id === plantingId,
+      )!.planting;
+      await TestBed.inject(PlantingPersistence).change(plantingId, {
+        spaceId: planting.spaceId,
+        crop: planting.crop,
+        start: planting.start === 'sown' ? 'planted' : 'sown',
+        date: planting.date,
+        amount: 40,
+      });
+
+      const view = project(id);
+      await settled(() => !!view.value()?.project.recorded);
+      expect(view.value()).not.toHaveProperty('recordedAmount');
+      expect(view.value()).not.toHaveProperty('remaining');
     });
 
     it('refuses the remainder of a project that is not recorded in the garden', async () => {

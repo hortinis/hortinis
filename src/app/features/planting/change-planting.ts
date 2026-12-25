@@ -32,7 +32,7 @@ export interface ChangePlantingResult {
   readonly spaceName: string;
 }
 
-/** Dialog that changes a planting's crop, variety, Sown or Planted, date or space. */
+/** Dialog that changes a planting's crop, variety, Sown or Planted, date, amount or space. */
 @Component({
   imports: [FormRoot, MatButton, MatDialogModule, MatIcon, MatIconButton, PlantingFields],
   selector: 'hortinis-change-planting',

@@ -1,4 +1,4 @@
-import { inject, Service } from '@angular/core';
+import { DOCUMENT, inject, Service } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { firstValueFrom } from 'rxjs';
@@ -11,11 +11,13 @@ import { type CropProject, type ProjectView } from '../crop-project';
 import { type Planting } from '../planting';
 import { sheetDialogConfig, shortDialogConfig } from '../planting/planting-form/sheet-dialog';
 import { PlantingService } from '../planting/planting-service';
+import { remainingAmount } from './crop-project.rule';
 import { CropProjectService } from './crop-project-service';
 import { type ProjectFormData } from './project-form';
 import { type ProjectScreenData } from './project-screen';
-import { projectName, windowText } from './project-text';
+import { countText, projectName, secondProjectText, windowText } from './project-text';
 import { type RecordProjectData, type RecordProjectResult } from './record-project';
+import { RecordedMessage, type RecordedMessageData } from './recorded-message';
 import { type RescheduleProjectData } from './reschedule-project';
 
 /** How long a message stays, in milliseconds. */
@@ -34,6 +36,7 @@ export class ProjectDialogs {
   private readonly today = inject(Today).date;
   private readonly projects = inject(CropProjectService);
   private readonly plantings = inject(PlantingService);
+  private readonly document = inject(DOCUMENT);
 
   /** Plan a crop, or change a project; resolves with it once saved. */
   async form(data: ProjectFormData): Promise<CropProject | undefined> {
@@ -65,6 +68,7 @@ export class ProjectDialogs {
       delete: (view) => this.delete(gardenId, view),
       reschedule: (view) => this.reschedule(gardenId, view),
       record: (view) => this.record(gardenId, view),
+      planRemaining: (view) => this.planRemaining(gardenId, view),
     };
     const ref = this.dialog.open<InstanceType<typeof component>, ProjectScreenData, 'deleted'>(
       component,
@@ -98,9 +102,18 @@ export class ProjectDialogs {
   }
 
   /**
+   * "Plan the remaining 20": Plan a crop, filled in from a recorded project. Nothing is saved
+   * until the gardener saves it.
+   */
+  planRemaining(gardenId: HortinisUuid, view: ProjectView): Promise<CropProject | undefined> {
+    return this.form({ gardenId, remainderOf: view });
+  }
+
+  /**
    * Record sowing or planting; resolves with the planting. When the dialog added it, its
    * message has Undo, which removes the planting and reopens the project; `undone` runs once
-   * it has. A project already recorded keeps its planting and says so, without Undo.
+   * it has. With fewer seeds or plants than planned, the message also offers to plan the rest,
+   * unless another project does. A project already recorded keeps its planting and says so, without Undo.
    */
   async record(
     gardenId: HortinisUuid,
@@ -108,11 +121,13 @@ export class ProjectDialogs {
     undone?: () => void,
   ): Promise<Planting | undefined> {
     const { RecordProject: component } = await import('./record-project');
+    // An earlier recording, since undone, may have left a project that plans the rest.
+    const second = await this.projects.remainderProject(gardenId, view.project.id);
     const ref = this.dialog.open<
       InstanceType<typeof component>,
       RecordProjectData,
       RecordProjectResult
-    >(component, this.short({ gardenId, view }));
+    >(component, this.short({ gardenId, view, remainderPlanned: !!second }));
     const result = await firstValueFrom(ref.afterClosed());
     if (!result) {
       return undefined;
@@ -129,24 +144,80 @@ export class ProjectDialogs {
       );
       return planting;
     }
-    const text = this.language.text(planting.start === 'sown' ? 'sownSnack' : 'plantedSnack', {
-      crop: projectName(view.project, this.language),
-      space: view.spaceName,
-    });
+    const sown = planting.start === 'sown';
+    const crop = projectName(view.project, this.language);
+    const space = view.spaceName;
+    const undo = () => void this.undoRecording(gardenId, view, planting, undone);
+    const remaining = remainingAmount(view.project, planting, second ? [second] : []);
+    if (remaining !== undefined && planting.amount !== undefined) {
+      this.snackBar.openFromComponent<RecordedMessage, RecordedMessageData>(RecordedMessage, {
+        duration: messageDuration,
+        panelClass: 'hortinis-snackbar',
+        data: {
+          text: this.language.text(sown ? 'sownAmountSnack' : 'plantedAmountSnack', {
+            amount: countText(planting.start, planting.amount, this.language),
+            crop,
+            space,
+          }),
+          planText: this.language.text('planRemaining', {
+            count: this.language.number(remaining),
+          }),
+          plan: () => void this.planFromMessage(gardenId, { ...view, remaining }, planting),
+          undo,
+        },
+      });
+      return planting;
+    }
+    const text = this.language.text(sown ? 'sownSnack' : 'plantedSnack', { crop, space });
     const message = this.snackBar.open(text, this.language.text('undo'), {
       duration: messageDuration,
       panelClass: 'hortinis-snackbar',
     });
-    message.onAction().subscribe(() => {
-      void this.plantings.remove(planting.id).then((removed) => {
-        if (removed.ok) {
-          undone?.();
-        } else {
-          this.message('undoFailed');
-        }
-      });
-    });
+    message.onAction().subscribe(undo);
     return planting;
+  }
+
+  /**
+   * Removes the recorded planting, which reopens the project with its plan. A second project
+   * that plans the rest stays, and the message names it.
+   */
+  private async undoRecording(
+    gardenId: HortinisUuid,
+    view: ProjectView,
+    planting: Planting,
+    undone?: () => void,
+  ): Promise<void> {
+    const removed = await this.plantings.remove(planting.id);
+    if (!removed.ok) {
+      this.message('undoFailed');
+      return;
+    }
+    undone?.();
+    const second = await this.projects.remainderProject(gardenId, view.project.id);
+    if (second) {
+      this.show(
+        `${this.language.text('recordingUndone')} ${secondProjectText(second, this.language)}`,
+      );
+    }
+  }
+
+  /** The message that opened the form is gone, so focus goes to the project it came from. */
+  private async planFromMessage(
+    gardenId: HortinisUuid,
+    view: ProjectView,
+    planting: Planting,
+  ): Promise<void> {
+    const saved = await this.planRemaining(gardenId, view);
+    const id = view.project.id;
+    const target = [
+      saved ? '[data-focus="project"]' : `[data-remaining="${id}"]`,
+      `[data-project="${id}"]`,
+      `[data-planting="${planting.id}"] button`,
+      'h1[tabindex]',
+    ]
+      .map((selector) => this.document.querySelector<HTMLElement>(selector))
+      .find((element) => !!element);
+    target?.focus();
   }
 
   /** Deletes a project not done, at once; resolves with whether it is gone. */
@@ -164,7 +235,11 @@ export class ProjectDialogs {
   }
 
   private message(key: MessageKey): void {
-    this.snackBar.open(this.language.text(key), undefined, {
+    this.show(this.language.text(key));
+  }
+
+  private show(text: string): void {
+    this.snackBar.open(text, undefined, {
       duration: messageDuration,
       panelClass: 'hortinis-snackbar',
     });

@@ -2,7 +2,13 @@ import { type AppLanguage } from '../../localization/app-language';
 import { type MessageKey } from '../../localization/messages.en';
 import { dateLocale, dayText } from '../../utils/day-text.rule';
 import { type LocalDate } from '../../utils/local-date.rule';
-import { type CropProject, type ProjectView, type ProjectWindow } from '../crop-project';
+import {
+  type CropProject,
+  type ProjectGoal,
+  type ProjectView,
+  type ProjectWindow,
+} from '../crop-project';
+import { type PlantingStart } from '../planting';
 import { plantingText } from '../planting/planting-form/planting-model';
 
 /** The status a project's chip shows, its icon and text. */
@@ -15,6 +21,87 @@ export interface ProjectChip {
 /** "Tomato · Sun Gold". */
 export function projectName(project: CropProject, language: AppLanguage): string {
   return plantingText(project, language.language());
+}
+
+/** "60 seeds" when sown, "60 plants" when planted. */
+export function countText(start: PlantingStart, amount: number, language: AppLanguage): string {
+  const key =
+    start === 'sown'
+      ? language.plural(amount, 'seedCountOne', 'seedCountOther')
+      : language.plural(amount, 'plantCountOne', 'plantCountOther');
+  return language.text(key, { count: language.number(amount) });
+}
+
+/** "10 kg" or "2 m²". */
+export function goalText(goal: ProjectGoal, language: AppLanguage): string {
+  return goal.kind === 'harvest'
+    ? `${language.number(goal.kilograms)}\u00a0kg`
+    : `${language.number(goal.squareMetres)}\u00a0m²`;
+}
+
+/** What the project plans: "60 plants", "10 kg" or "2 m²"; `undefined` without an amount. */
+export function plannedText(project: CropProject, language: AppLanguage): string | undefined {
+  if (project.amount !== undefined) {
+    return countText(project.start, project.amount, language);
+  }
+  return project.goal && goalText(project.goal, language);
+}
+
+/** "40 of 60 plants planted" when fewer than planned were recorded. */
+export function someOfText(
+  { project, recordedAmount }: ProjectView,
+  language: AppLanguage,
+): string | undefined {
+  const planned = project.amount;
+  if (planned === undefined || recordedAmount === undefined || recordedAmount >= planned) {
+    return undefined;
+  }
+  const key =
+    project.start === 'sown'
+      ? language.plural(recordedAmount, 'someSeedsSownOne', 'someSeedsSownOther')
+      : language.plural(recordedAmount, 'somePlantsPlantedOne', 'somePlantsPlantedOther');
+  return language.text(key, {
+    count: language.number(recordedAmount),
+    planned: language.number(planned),
+  });
+}
+
+/** "Sowing 2 of 4" for a repeated sowing or planting. */
+export function repeatText(project: CropProject, language: AppLanguage): string | undefined {
+  return (
+    project.repeat &&
+    language.text(project.start === 'sown' ? 'sowingOf' : 'plantingOf', {
+      index: language.number(project.repeat.index),
+      count: language.number(project.repeat.count),
+    })
+  );
+}
+
+/**
+ * What a row adds about the amount and the repeat: "60 seeds · Sowing 2 of 4", "10 kg wanted"
+ * or, once recorded, "40 of 60 plants planted" or the real amount; `''` with neither.
+ */
+export function projectAmount(view: ProjectView, language: AppLanguage): string {
+  const { project, recordedAmount } = view;
+  const amount =
+    someOfText(view, language) ??
+    (recordedAmount !== undefined
+      ? countText(project.start, recordedAmount, language)
+      : project.goal?.kind === 'harvest'
+        ? language.text('harvestWanted', { amount: goalText(project.goal, language) })
+        : plannedText(project, language));
+  return [amount, repeatText(project, language)].filter(Boolean).join(' · ');
+}
+
+/** "The second project, 20 plants of Lettuce, stays on the plan." */
+export function secondProjectText(project: CropProject, language: AppLanguage): string {
+  const crop = projectName(project, language);
+  return project.amount === undefined
+    ? language.text('secondProjectStays', { crop })
+    : language.text('secondProjectAmountStays', {
+        crop,
+        amount: countText(project.start, project.amount, language),
+      });
 }
 
 /** A list of names in the app language: "Spinach and Radish". */

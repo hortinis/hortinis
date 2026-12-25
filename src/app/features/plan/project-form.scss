@@ -16,6 +16,10 @@
 .field {
   width: 100%;
   margin-bottom: 12px;
+
+  &--amount {
+    margin: 14px 0 0;
+  }
 }
 
 .label {

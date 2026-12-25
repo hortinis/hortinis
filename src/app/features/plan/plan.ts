@@ -537,6 +537,14 @@ export class Plan {
     }
   }
 
+  /** Plans the rest of a recorded project; Cancel returns focus to the offer. */
+  protected async planRemaining(view: ProjectView): Promise<void> {
+    const gardenId = this.gardenId();
+    if (gardenId && (await this.projectDialogs.planRemaining(gardenId, view))) {
+      this.focusLater('#project-panel-name');
+    }
+  }
+
   /** Deletes at once; focus goes to the next row the panel lists, or to its heading. */
   protected async deleteProject(view: ProjectView): Promise<void> {
     const gardenId = this.gardenId();

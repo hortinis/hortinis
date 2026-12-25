@@ -110,6 +110,7 @@ describe('PlaceSpace', () => {
     await open('Raspberry row');
 
     expect(text(dialog().querySelector('h2'))).toBe('Place Raspberry row');
+    expect(dialog().querySelector('.sheet__head button')?.getAttribute('aria-label')).toBe('Close');
     expect(inputs().map((input) => input.value)).toEqual(['5.5', '4.5', '2', '1']);
     expect(button('Remove from plan')).toBeUndefined();
 

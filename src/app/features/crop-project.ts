@@ -177,7 +177,7 @@ export interface ProjectView {
   project: CropProject;
   spaceName: string;
   status: ProjectStatus;
-  /** The seeds or plants recorded, when the planting has an amount. */
+  /** The seeds or plants recorded, when the planting has an amount and still counts the same. */
   recordedAmount?: number;
   /** What is left to plan after recording fewer than planned. */
   remaining?: number;

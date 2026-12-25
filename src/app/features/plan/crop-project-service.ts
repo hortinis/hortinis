@@ -107,7 +107,8 @@ function views(read: GardenProjectRecords, today: LocalDate): ProjectView[] {
     };
     const planting =
       project.recorded && read.plantings.find(({ id }) => id === project.recorded?.plantingId);
-    if (planting?.amount !== undefined) {
+    // A planting changed between Sown and Planted no longer counts what the project does.
+    if (planting?.amount !== undefined && planting.start === project.start) {
       view.recordedAmount = planting.amount;
     }
     const remaining = remainingAmount(project, planting, read.projects);
@@ -182,6 +183,14 @@ export class CropProjectService {
    */
   remainderProject(gardenId: HortinisUuid, id: HortinisUuid): Promise<CropProject | undefined> {
     return this.persistence.remainderProject(gardenId, id);
+  }
+
+  /** The same from the planting the recording added: a plain read, before it is removed. */
+  remainderOfPlanting(
+    gardenId: HortinisUuid,
+    plantingId: HortinisUuid,
+  ): Promise<CropProject | undefined> {
+    return this.persistence.remainderOfPlanting(gardenId, plantingId);
   }
 
   /** Changes a project not done. A changed window keeps the one it had as an earlier window. */

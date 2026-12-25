@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 :host {
   display: flex;
   flex-direction: column;
@@ -89,6 +91,29 @@ p {
   mat-icon {
     width: 20px;
     height: 20px;
+  }
+}
+
+.remaining {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 12px;
+  border-radius: 12px;
+  background: light-dark(#f6e8cc, #4f412a);
+  color: light-dark(#573d0f, #f4dfba);
+  font: 500 0.875rem/1.25rem system-ui;
+
+  &__plan {
+    @include mat.button-overrides(
+      (
+        filled-container-color: var(--hortinis-dialog),
+        filled-label-text-color: var(--mat-sys-primary),
+        filled-container-height: 48px,
+      )
+    );
   }
 }
 

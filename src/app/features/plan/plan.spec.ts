@@ -940,6 +940,62 @@ describe('Plan', () => {
       expect(button('Open the planting', query('.panel')!)).toBeDefined();
     });
 
+    it('shows amounts, goals and repeats on the rows', async () => {
+      const lettuce = await project('West bed', 'Lettuce', ['2026-05-01', '2026-05-20'], {
+        start: 'planted',
+        amount: 60,
+      });
+      const radish = await project('West bed', 'Radish', ['2026-09-01', '2026-09-30'], {
+        amount: 60,
+      });
+      const carrot = await project('West bed', 'Carrot');
+      await database.table('cropProject').update(radish, { repeat: { index: 2, count: 4 } });
+      await database
+        .table('cropProject')
+        .update(carrot, { goal: { kind: 'harvest', kilograms: 10 } });
+      await render();
+      await until(() => all('[data-project]').length === 3);
+      const line = (id: string) => text(query(`[data-project="${id}"] .row__line`));
+      expect(line(lettuce)).toBe('Plant · 1–20 May · West bed · 60 plants');
+      expect(line(radish)).toBe('Sow · 1–30 September · West bed · 60 seeds · Sowing 2 of 4');
+      expect(line(carrot)).toBe('Sow · no date · West bed · 10 kg wanted');
+
+      await TestBed.inject(CropProjectService).record(
+        gardenId,
+        lettuce,
+        generateUuidV7(),
+        '2026-05-12' as LocalDate,
+        40,
+      );
+      await until(() => line(lettuce).includes('40 of 60'));
+      expect(line(lettuce)).toBe('Planned 1–20 May · West bed · 40 of 60 plants planted');
+    });
+
+    it('plans the rest of a done project from the desktop panel', async () => {
+      wide.set(true);
+      const id = await project('West bed', 'Lettuce', ['2026-05-01', '2026-05-20'], {
+        amount: 60,
+      });
+      await TestBed.inject(CropProjectService).record(
+        gardenId,
+        id,
+        generateUuidV7(),
+        '2026-05-12' as LocalDate,
+        40,
+      );
+      await render();
+      await until(() => !!query('.panel [data-project]'));
+      query(`.panel [data-project="${id}"]`)!.click();
+      await until(() => !!query(`[data-remaining="${id}"]`));
+
+      query(`[data-remaining="${id}"]`)!.click();
+      await until(() => !!document.body.querySelector('hortinis-project-form'));
+      button('Save project', document.body)!.click();
+      await until(() => !query(`[data-remaining="${id}"]`));
+      await until(() => document.activeElement === query('#project-panel-name'));
+      expect(await database.table('cropProject').count()).toBe(2);
+    });
+
     it('plans a crop in the space shown in the desktop panel', async () => {
       wide.set(true);
       await render();

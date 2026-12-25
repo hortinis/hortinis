@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 :host {
   display: block;
 }
@@ -135,6 +137,27 @@ p {
       width: 16px;
       height: 16px;
     }
+  }
+
+  &__use {
+    margin: 6px 0;
+
+    &--used {
+      margin-left: -8px;
+      font-weight: 600;
+
+      @include mat.button-overrides(
+        (
+          text-disabled-label-text-color: var(--mat-sys-primary),
+        )
+      );
+    }
+  }
+
+  &__no-dates {
+    margin-top: 4px;
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.8125rem/1.125rem system-ui;
   }
 
   &__scope-name {
