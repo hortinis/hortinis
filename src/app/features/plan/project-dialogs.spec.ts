@@ -591,7 +591,7 @@ describe('ProjectDialogs', () => {
 
       // Recorded again, the rest is already planned.
       void TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
-      await until(() => !!top()?.querySelector('.amount'));
+      await until(() => !!top()?.querySelector('.amount') && amount().value === '60');
       await type(amount(), '40');
       expect(text(top().querySelector('.fewer'))).toBe('20 fewer than the 60 planned.');
       button('Record planting')!.click();
@@ -608,13 +608,54 @@ describe('ProjectDialogs', () => {
       );
       await type(amount(), '40');
       expect(text(top().querySelector('.fewer'))).toBe(
-        '20 de moins que les 60 prévus. Une fois noté, vous pourrez prévoir le reste.',
+        '20 de moins que prévu (60). Une fois noté, vous pourrez prévoir le reste.',
       );
       button('Noter la plantation')!.click();
       await until(
         () =>
           snackBar() === 'Planté dans North bed : Laitue, 40 plants. Prévoir le reste : 20 Annuler',
       );
+    });
+
+    it('opens and offers the rest when the second project cannot be read', async () => {
+      const id = await lettuce();
+      const read = vi
+        .spyOn(TestBed.inject(CropProjectService), 'remainderProject')
+        .mockRejectedValue(new Error('read failed'));
+      expect((await recordFewer(id)).amount).toBe(40);
+      await until(() => !!button('Plan the remaining 20', message()));
+
+      // Undo reopens the project, without a message about a second one.
+      read.mockClear();
+      button('Undo', message())!.click();
+      await until(async () => !(await view(id)).project.recorded);
+      await until(() => read.mock.calls.length === 1 && !message());
+    });
+
+    it('says nothing about a second project already recorded when undone', async () => {
+      const id = await lettuce();
+      await recordFewer(id);
+      await until(() => !!button('Undo', message()));
+      const rest = await lettuce({ amount: 20, remainderOf: id });
+      const service = TestBed.inject(CropProjectService);
+      await service.record(gardenId, rest, generateUuidV7(), '2026-05-12' as LocalDate, 20);
+      const read = vi.spyOn(service, 'remainderProject');
+      button('Undo', message())!.click();
+      await until(async () => !(await view(id)).project.recorded);
+      await until(() => read.mock.calls.length === 1 && !message());
+      await stable();
+      expect(message()).toBeNull();
+      expect((await view(rest)).project.recorded).toBeDefined();
+    });
+
+    it('accepts an English thousands comma', async () => {
+      const id = await lettuce({ amount: 2000 });
+      const recorded = TestBed.inject(ProjectDialogs).record(gardenId, await view(id));
+      await until(() => !!text(top()?.querySelector('hortinis-record-project h2')));
+      await type(amount(), '1,000');
+      expect(text(top().querySelector('.fewer'))).toContain('1,000 fewer than the 2,000 planned.');
+      button('Record planting')!.click();
+      expect((await recorded)?.amount).toBe(1000);
     });
 
     it('keeps the day after a failed write and records on Try again', async () => {

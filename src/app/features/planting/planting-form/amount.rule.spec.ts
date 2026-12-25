@@ -17,6 +17,20 @@ describe('parseAmount', () => {
     ['about 60', undefined],
     ['100001', undefined],
   ])('reads "%s" as %s', (text, amount) => {
-    expect(parseAmount(text)).toBe(amount);
+    expect(parseAmount(text, 'en')).toBe(amount);
+    expect(parseAmount(text, 'fr')).toBe(amount);
+  });
+
+  it.each([
+    ['1,000', 1000],
+    ['100,000', 100_000],
+    ['1,00', undefined],
+    ['0,100', undefined],
+    ['1000,000', undefined],
+    ['1,000,000', undefined],
+    [',100', undefined],
+  ])('reads "%s" as %s in English, and refuses any comma in French', (text, amount) => {
+    expect(parseAmount(text, 'en')).toBe(amount);
+    expect(parseAmount(text, 'fr')).toBeUndefined();
   });
 });

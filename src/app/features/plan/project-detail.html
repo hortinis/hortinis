@@ -5,7 +5,14 @@
     <mat-icon svgIcon="hortinis:project" />
     {{ language.text('cropProject') }}
   </p>
-  <p class="head__name" tabindex="-1" data-focus="project" [id]="headingId()">{{ name() }}</p>
+  <p
+    class="head__name"
+    tabindex="-1"
+    data-focus="project"
+    [attr.data-project-name]="current.id"
+    [id]="headingId()">
+    {{ name() }}
+  </p>
   <p class="head__sub">
     {{ language.text(sow() ? 'sowAction' : 'plantAction') }} · {{ view().spaceName }}
     @if (repeat(); as repeat) {

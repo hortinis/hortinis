@@ -101,7 +101,7 @@ export class ProjectEstimate {
       const densityText = this.range(density, density.minimum < 10 ? 1 : 0);
       steps.push({
         label: 'estimatePlants',
-        text: `${areaText} × ${densityText} plants/m²`,
+        text: `${areaText} × ${this.language.text('plantsPerArea', { value: densityText })}`,
         result: plants,
       });
     }

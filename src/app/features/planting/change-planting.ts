@@ -74,42 +74,48 @@ export class ChangePlanting {
   private readonly model = signal(plantingModel(this.data.planting, this.language.language()));
   /** A cleared planting starts on or before its cleared day. */
   protected readonly cleared = this.data.planting.cleared;
-  protected readonly plantingForm = form(this.model, plantingSchema(this.today, this.cleared), {
-    submission: {
-      action: async (fields) => {
-        this.failed.set(false);
-        this.spaceGone.set(false);
-        this.dialog.disableClose = true;
-        try {
-          const result = await this.plantings.change(
-            this.data.planting.id,
-            plantingInput(this.model()),
-          );
-          if (result.ok) {
-            const planting = result.value;
-            const space = this.spaces().find(({ id }) => id === planting.spaceId);
-            this.dialog.close({ planting, spaceName: space?.name ?? '' });
-            return undefined;
-          }
-          if (result.failure === 'space-unavailable') {
-            this.spaceGone.set(true);
-            return undefined;
-          }
-          const error = plantingFieldError(result.failure, fields);
-          if (!error) {
-            this.gone.set(
-              result.failure === 'garden-unavailable' ? 'gardenUnavailable' : 'plantingUnavailable',
+  protected readonly plantingForm = form(
+    this.model,
+    plantingSchema(this.today, this.language.language, this.cleared),
+    {
+      submission: {
+        action: async (fields) => {
+          this.failed.set(false);
+          this.spaceGone.set(false);
+          this.dialog.disableClose = true;
+          try {
+            const result = await this.plantings.change(
+              this.data.planting.id,
+              plantingInput(this.model(), this.language.language()),
             );
+            if (result.ok) {
+              const planting = result.value;
+              const space = this.spaces().find(({ id }) => id === planting.spaceId);
+              this.dialog.close({ planting, spaceName: space?.name ?? '' });
+              return undefined;
+            }
+            if (result.failure === 'space-unavailable') {
+              this.spaceGone.set(true);
+              return undefined;
+            }
+            const error = plantingFieldError(result.failure, fields);
+            if (!error) {
+              this.gone.set(
+                result.failure === 'garden-unavailable'
+                  ? 'gardenUnavailable'
+                  : 'plantingUnavailable',
+              );
+            }
+            return error;
+          } catch {
+            this.failed.set(true);
+            return undefined;
+          } finally {
+            this.dialog.disableClose = false;
           }
-          return error;
-        } catch {
-          this.failed.set(true);
-          return undefined;
-        } finally {
-          this.dialog.disableClose = false;
-        }
+        },
+        onInvalid: () => this.fieldsView().focusFirstInvalid(),
       },
-      onInvalid: () => this.fieldsView().focusFirstInvalid(),
     },
-  });
+  );
 }

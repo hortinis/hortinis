@@ -353,8 +353,8 @@ describe('ProjectForm', () => {
     expect(document.activeElement).toBe(amount());
     expect(await projectCount()).toBe(0);
 
-    await type(amount(), '60');
-    expect(await save()).toMatchObject({ start: 'planted', amount: 60 });
+    await type(amount(), '1,000');
+    expect(await save()).toMatchObject({ start: 'planted', amount: 1000 });
   });
 
   it('keeps the amount when another field changes, and removes an emptied one', async () => {

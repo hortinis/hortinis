@@ -122,7 +122,7 @@ export class ProjectDialogs {
   ): Promise<Planting | undefined> {
     const { RecordProject: component } = await import('./record-project');
     // An earlier recording, since undone, may have left a project that plans the rest.
-    const second = await this.projects.remainderProject(gardenId, view.project.id);
+    const second = await this.secondProject(gardenId, view);
     const ref = this.dialog.open<
       InstanceType<typeof component>,
       RecordProjectData,
@@ -179,7 +179,7 @@ export class ProjectDialogs {
 
   /**
    * Removes the recorded planting, which reopens the project with its plan. A second project
-   * that plans the rest stays, and the message names it.
+   * that plans the rest stays, and the message names it unless it is done too.
    */
   private async undoRecording(
     gardenId: HortinisUuid,
@@ -193,11 +193,26 @@ export class ProjectDialogs {
       return;
     }
     undone?.();
-    const second = await this.projects.remainderProject(gardenId, view.project.id);
-    if (second) {
+    const second = await this.secondProject(gardenId, view);
+    if (second && !second.recorded) {
       this.show(
         `${this.language.text('recordingUndone')} ${secondProjectText(second, this.language)}`,
       );
+    }
+  }
+
+  /**
+   * The project that plans the rest of this one, if any. A failed read counts as none: it must
+   * not stop recording, and saving the rest still refuses a second one.
+   */
+  private async secondProject(
+    gardenId: HortinisUuid,
+    view: ProjectView,
+  ): Promise<CropProject | undefined> {
+    try {
+      return await this.projects.remainderProject(gardenId, view.project.id);
+    } catch {
+      return undefined;
     }
   }
 
@@ -210,7 +225,7 @@ export class ProjectDialogs {
     const saved = await this.planRemaining(gardenId, view);
     const id = view.project.id;
     const target = [
-      saved ? '[data-focus="project"]' : `[data-remaining="${id}"]`,
+      saved ? `[data-project-name="${id}"]` : `[data-remaining="${id}"]`,
       `[data-project="${id}"]`,
       `[data-planting="${planting.id}"] button`,
       'h1[tabindex]',

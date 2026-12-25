@@ -77,19 +77,34 @@ export function repeatText(project: CropProject, language: AppLanguage): string 
   );
 }
 
+/** "80 plants planted", or "Planned: 60 plants" when no amount was recorded. */
+function doneAmount(
+  { project, recordedAmount }: ProjectView,
+  language: AppLanguage,
+): string | undefined {
+  if (recordedAmount === undefined) {
+    const amount = plannedText(project, language);
+    return amount && language.text('plannedAmountIs', { amount });
+  }
+  const key =
+    project.start === 'sown'
+      ? language.plural(recordedAmount, 'seedsSownCountOne', 'seedsSownCountOther')
+      : language.plural(recordedAmount, 'plantsPlantedCountOne', 'plantsPlantedCountOther');
+  return language.text(key, { count: language.number(recordedAmount) });
+}
+
 /**
  * What a row adds about the amount and the repeat: "60 seeds · Sowing 2 of 4", "10 kg wanted"
- * or, once recorded, "40 of 60 plants planted" or the real amount; `''` with neither.
+ * or, once recorded, "40 of 60 plants planted", "80 plants planted" or "Planned: 60 plants";
+ * `''` with neither.
  */
 export function projectAmount(view: ProjectView, language: AppLanguage): string {
-  const { project, recordedAmount } = view;
-  const amount =
-    someOfText(view, language) ??
-    (recordedAmount !== undefined
-      ? countText(project.start, recordedAmount, language)
-      : project.goal?.kind === 'harvest'
-        ? language.text('harvestWanted', { amount: goalText(project.goal, language) })
-        : plannedText(project, language));
+  const { project } = view;
+  const amount = project.recorded
+    ? (someOfText(view, language) ?? doneAmount(view, language))
+    : project.goal?.kind === 'harvest'
+      ? language.text('harvestWanted', { amount: goalText(project.goal, language) })
+      : plannedText(project, language);
   return [amount, repeatText(project, language)].filter(Boolean).join(' · ');
 }
 

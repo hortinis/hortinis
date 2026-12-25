@@ -97,7 +97,7 @@ export class RecordProject {
           : undefined,
       );
       validate(record.amount, ({ value }) =>
-        parseAmount(value()) === undefined
+        parseAmount(value(), this.language.language()) === undefined
           ? { kind: 'amount-invalid', message: this.language.text('amountInvalid') }
           : undefined,
       );
@@ -113,7 +113,7 @@ export class RecordProject {
               this.project.id,
               this.plantingId,
               this.model().day,
-              parseAmount(this.model().amount) ?? undefined,
+              parseAmount(this.model().amount, this.language.language()) ?? undefined,
             );
             if (result.ok) {
               // Recorded already, here or in another tab, it returns that planting instead.
@@ -161,7 +161,7 @@ export class RecordProject {
   /** "20 fewer than the 60 planned. After recording, you can plan the rest." */
   protected readonly fewer = computed(() => {
     const planned = this.project.amount;
-    const amount = parseAmount(this.model().amount);
+    const amount = parseAmount(this.model().amount, this.language.language());
     if (planned === undefined || !amount || amount >= planned) {
       return undefined;
     }

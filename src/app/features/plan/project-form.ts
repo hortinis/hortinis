@@ -185,7 +185,7 @@ export class ProjectForm {
           : { kind: 'space-required', message: this.language.text('spaceRequired') },
       );
       validate(project.amount, ({ value }) =>
-        parseAmount(value()) === undefined
+        parseAmount(value(), this.language.language()) === undefined
           ? { kind: 'amount-invalid', message: this.language.text('amountInvalid') }
           : undefined,
       );
@@ -484,7 +484,7 @@ export class ProjectForm {
       wait: model.wait && !this.waitDisabled(),
     };
     // Sent on every change: leaving it out removes the saved one.
-    const amount = parseAmount(model.amount);
+    const amount = parseAmount(model.amount, this.language.language());
     if (amount) {
       input.amount = amount;
     }

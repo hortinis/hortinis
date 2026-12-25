@@ -80,7 +80,8 @@ export class PlantingDialogs {
   /**
    * Removes a planting at once when only its Sown or Planted entry goes with it, and after a
    * confirmation when history entries or tasks do. The crop project it was recorded from opens
-   * again; a second project that plans the rest of it stays, and the message says so. Resolves
+   * again; a second project that plans the rest of it stays, and the message says so unless it is
+   * done too. Resolves
    * with whether it was removed.
    */
   async remove(planting: Planting): Promise<boolean> {
@@ -109,7 +110,7 @@ export class PlantingDialogs {
     // A planting another tab already removed is gone all the same.
     const removed = result.ok || result.failure === 'planting-unavailable';
     this.message(
-      removed && second
+      removed && second && !second.recorded
         ? `${this.language.text('plantingRemovedShort')} ${secondProjectText(second, this.language)}`
         : this.language.text(removed ? 'plantingRemoved' : 'plantingRemoveFailed', { name }),
     );

@@ -55,7 +55,7 @@ export function plantingModel(planting: Planting, language: Language): PlantingM
 }
 
 /** The command input of a valid model. */
-export function plantingInput(model: PlantingModel): PlantingInput {
+export function plantingInput(model: PlantingModel, language: Language): PlantingInput {
   const input: PlantingInput = {
     spaceId: model.spaceId,
     crop: model.crop ?? { source: 'own', name: model.cropText },
@@ -66,7 +66,7 @@ export function plantingInput(model: PlantingModel): PlantingInput {
   if (variety.source === 'catalog' || variety.name.trim()) {
     input.variety = variety;
   }
-  const amount = parseAmount(model.amount);
+  const amount = parseAmount(model.amount, language);
   if (amount) {
     input.amount = amount;
   }
@@ -86,14 +86,18 @@ export function plantingText(
  * A crop is required, Sown or Planted has no default, an amount is a whole number, and the day is not in the future nor,
  * for a cleared planting, after its cleared day.
  */
-export function plantingSchema(today: () => LocalDate, cleared?: LocalDate) {
+export function plantingSchema(
+  today: () => LocalDate,
+  language: () => Language,
+  cleared?: LocalDate,
+) {
   return schema<PlantingModel>((planting) => {
     validate(planting.cropText, ({ value }) =>
       value().trim() ? undefined : { kind: 'crop-blank' },
     );
     validate(planting.start, ({ value }) => (value() ? undefined : { kind: 'start-required' }));
     validate(planting.amount, ({ value }) =>
-      parseAmount(value()) === undefined ? { kind: 'amount-invalid' } : undefined,
+      parseAmount(value(), language()) === undefined ? { kind: 'amount-invalid' } : undefined,
     );
     validate(planting.date, ({ value }) =>
       value() > today()

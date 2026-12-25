@@ -275,9 +275,9 @@ describe('PlantingDialogs', () => {
       expect(document.activeElement).toBe(control('Plants (optional)'));
       expect(await plantings()).toEqual([]);
 
-      await type('Plants (optional)', '24');
+      await type('Plants (optional)', '1,000');
       await click(submit());
-      expect(await added).toMatchObject({ start: 'planted', amount: 24 });
+      expect(await added).toMatchObject({ start: 'planted', amount: 1000 });
     });
 
     it('stays when another field changes, and goes when emptied', async () => {
@@ -402,6 +402,14 @@ describe('PlantingDialogs', () => {
         () => snackBar() === 'Planting removed. The second project, Lettuce, stays on the plan.',
       );
       expect(await database.table('cropProject').count()).toBe(4);
+
+      // A second project already recorded is done, not on the plan.
+      const planting = await record({ amount: 20 });
+      const second = (await projects.remainderOfPlanting(garden.id, planting.id))!;
+      const day = '2026-06-16' as LocalDate;
+      await projects.record(garden.id, second.id, generateUuidV7(), day, 20);
+      await TestBed.inject(PlantingDialogs).remove(planting);
+      await settled(() => snackBar() === 'Planting removed: Lettuce');
     });
 
     it('asks first when history entries or tasks go with it', async () => {
