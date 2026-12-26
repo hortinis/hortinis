@@ -57,7 +57,7 @@ Inner views can be replaced outright. Milestone 1 removed the Home, Schedule and
 - Mark done records a "Done" history entry, with Undo. Deleting that entry reopens the task.
 - Sown and Planted history entries come from the planting itself; changing the planting changes its entry.
 - A failed save and retry is tested in the component specs rather than in the browser.
-- The backup format is deferred to milestone 9, although this plan suggested defining it alongside milestone 2.
+- The backup format is deferred to milestone 10, although this plan suggested defining it alongside milestone 2.
 
 ### 3. Turn a catalog-backed check into work
 
@@ -151,25 +151,9 @@ Extend the [evidence contract](../architecture/decisions/0025-recommendation-evi
 
 **Verify** seed versus plant units, unknown stock, repeated use, cancellation, shortfall and variety substitution. Interrupt and resume a proposal offline. Apply twice and confirm a single set of projects. Product review must settle portion assumptions, yield units and uncertainty, space conflicts and succession timing. The pin's household multipliers, default dates, spacing and yield ranges supply test examples only.
 
-### 8. Compare seasons using recorded results
+### 8. Plan a season automatically
 
-**Depends on** milestones 2, 5 and 7. Extend Plantings and Past plantings with a year-specific review. Store space, crop/variety, planting method, amount actually planted, measured yield and unit, completeness, taste and household feedback. Project these records into Activity history and Compare seasons. Offer a path from comparison to the next editable proposal.
-
-**Accept when** comparison distinguishes no review, a partial harvest, a measured zero and a complete total. History can be grouped by date, variety, space and garden. Only comparable complete local records can inform a labeled personal estimate. Product review must specify how much influence that estimate has on a proposal.
-
-**Verify** one year, two years with different varieties, missing feedback, mismatched units and method, and past plantings after a rename. Show which inputs informed a new draft. Confirm no feedback write changes a catalog record or a previously accepted proposal.
-
-### 9. Export and restore a whole garden
-
-**Depends on** the garden-owned record types above. Define the versioned backup envelope alongside milestone 2 and extend its coverage as each feature lands. Finish the user-facing restore flow under **Records → Gardens and backups**. Include related spaces, plantings, plans, observations, tasks, responses, activity, forecasts, geometry, drafts, stock and feedback. Preserve catalog references and explain how to reinstall a catalog release separately.
-
-**Accept when** an exported garden restores offline with all internal links intact. A preview names the destination garden, compares counts and lets the user cancel, download the current state, or confirm replacement. Replace only that garden in one transaction. Reconcile the last-space preference, preserve other gardens and catalog snapshots, and show local failures without logging garden data.
-
-**Verify** round trips for old and current supported formats, unknown versions, dangling or cross-garden references, altered files, quota failure mid-write, retries and cancellation. Reopen the restored garden and repeat the phone scenario. Confirm existing disabled gardens, catalog images and both snapshot pointers survive. Decide which older backup formats to accept before advertising compatibility with maquette JSON.
-
-### 10. Plan a season automatically
-
-**Depends on** the season draft of milestone 7, the recorded results of milestone 8 and the catalog data listed below. Fill a season draft for the gardener: varieties, spaces, amounts, dates and repeat sowings for the crops they want. The result is an ordinary milestone 7 draft, which the gardener reviews and edits before any crop project is created.
+**Depends on** the season draft of milestone 7 and the catalog data listed below. Fill a season draft for the gardener: varieties, spaces, amounts, dates and repeat sowings for the crops they want. The result is an ordinary milestone 7 draft, which the gardener reviews and edits before any crop project is created.
 
 **Settle first**, each in a decision record:
 
@@ -178,9 +162,35 @@ Extend the [evidence contract](../architecture/decisions/0025-recommendation-evi
 
 **Catalog data needed**, all present for the 69 edible crops they apply to since 2026.12.22-internal-r12, with the gaps its release record lists, such as a default spacing for only one method on most crops: sowing and planting times relative to the last frost, times to harvest, harvest durations, yields (many come from professional growing), sun needs, rotation groups and a default spacing for each crop and method. The gardener supplies the sun or shade of each space.
 
-**Accept when** a gardener can choose crops and get a complete editable draft, and can see for each value where it came from: the catalog, the weather provider, their own records or their own choice. A value without evidence stays empty and says why. Choices the gardener has made or edited survive a new automatic run. Nothing is created until the gardener confirms the draft.
+**Accept when** a gardener can choose crops and get a complete editable draft, and can see for each value where it came from: the catalog, the weather provider or their own choice. Recorded results come with milestone 11. A value without evidence stays empty and says why. Choices the gardener has made or edited survive a new automatic run. Nothing is created until the gardener confirms the draft.
 
 **Verify** missing data for each kind of value, a crop that fits no space, beds that are not free in time, a garden without a location, a provider failure and offline use, a corrected frost date, and a second run after edits.
+
+### 9. Deploy the app
+
+**Depends on** milestones 1–8. Publish the static production build so the gardener can install and use Hortinis on their own devices. There is still no backend: each device keeps its own data and imports the catalog release itself.
+
+**Settle first**, in a decision record: the host and address, who can reach the app, how a version is published and rolled back, and whether this deployment is the first release. If it is, IndexedDB schema changes need versioned migrations from then on. If it is not, a schema change can still erase the gardener's data, and backup only arrives with milestone 10.
+
+**Accept when** a documented, repeatable process publishes a build that passed `pnpm validate`. The app is served over HTTPS with navigation fallback to `index.html`, installs on a phone, works offline and picks up a new version without losing local data. No catalog data that is not cleared for distribution is published with it.
+
+**Verify** a first install, a direct link to an inner page, offline use after the first visit, an update from the previous version with existing garden data, and a rollback.
+
+### 10. Export and restore a whole garden
+
+**Depends on** the garden-owned record types above. Define the versioned backup envelope here and extend its coverage as later features land, starting with the season results and feedback of milestone 11. Finish the user-facing restore flow under **Records → Gardens and backups**. Include related spaces, plantings, plans, observations, tasks, responses, activity, forecasts, geometry, drafts and stock. Preserve catalog references and explain how to reinstall a catalog release separately.
+
+**Accept when** an exported garden restores offline with all internal links intact. A preview names the destination garden, compares counts and lets the user cancel, download the current state, or confirm replacement. Replace only that garden in one transaction. Reconcile the last-space preference, preserve other gardens and catalog snapshots, and show local failures without logging garden data.
+
+**Verify** round trips for old and current supported formats, unknown versions, dangling or cross-garden references, altered files, quota failure mid-write, retries and cancellation. Reopen the restored garden and repeat the phone scenario. Confirm existing disabled gardens, catalog images and both snapshot pointers survive. Decide which older backup formats to accept before advertising compatibility with maquette JSON.
+
+### 11. Compare seasons using recorded results
+
+**Depends on** milestones 2, 5, 7, 8 and 10. Extend Plantings and Past plantings with a year-specific review. Store space, crop/variety, planting method, amount actually planted, measured yield and unit, completeness, taste and household feedback. Project these records into Activity history and Compare seasons. Offer a path from comparison to the next editable proposal, and let automatic planning (milestone 8) use the recorded results. Add the new records to the backup of milestone 10.
+
+**Accept when** comparison distinguishes no review, a partial harvest, a measured zero and a complete total. History can be grouped by date, variety, space and garden. Only comparable complete local records can inform a labeled personal estimate. Product review must specify how much influence that estimate has on a proposal.
+
+**Verify** one year, two years with different varieties, missing feedback, mismatched units and method, and past plantings after a rename. Show which inputs informed a new draft. Confirm no feedback write changes a catalog record or a previously accepted proposal.
 
 ## Release verification
 
