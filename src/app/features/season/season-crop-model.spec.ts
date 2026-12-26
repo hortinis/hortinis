@@ -53,6 +53,15 @@ describe('season crop model', () => {
     );
   });
 
+  it('gives the crop before the edit when the name is erased', () => {
+    const erased = { cropText: '', crop: null, varietyText: '', variety: null };
+    const partial: SeasonRow = { ...full, crop: { source: 'own', name: 'C' } };
+    const { crop, variety } = full;
+    expect(save({ names: erased, before: { crop, variety } }, partial)).toEqual(full);
+    const blank = { crop: { source: 'own', name: '' } } as const;
+    expect(save({ names: erased, before: blank }, partial).crop).toEqual(blank.crop);
+  });
+
   it('needs both dates, and dates to repeat', () => {
     expect(save({ windowEnd: null })).not.toHaveProperty('dates');
     expect(save({ windowEnd: null })).not.toHaveProperty('repeat');

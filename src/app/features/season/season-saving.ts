@@ -1,4 +1,4 @@
-import { computed, effect, inject, linkedSignal, Service, signal, untracked } from '@angular/core';
+import { computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type SeasonRow } from '../season-draft';
 import { SeasonService } from './season-service';
@@ -6,7 +6,9 @@ import { SeasonService } from './season-service';
 /** A change on its way to the draft. */
 interface Unsaved {
   gardenId: HortinisUuid;
-  row: SeasonRow;
+  id: HortinisUuid;
+  /** Missing for a row to take out of the draft. */
+  row?: SeasonRow;
   /** Once written: the row the live read showed then, as text. The change shows until it moves on. */
   written?: string;
 }
@@ -16,24 +18,22 @@ const textOf = (row: SeasonRow | undefined) => JSON.stringify(row) ?? '';
 /**
  * The rows of a season draft as its page edits them: every change shows at once and is saved in
  * order, the latest one of a row. A change that cannot be saved stays on screen for Try again.
- * The page provides it, and sets the garden it shows.
+ * `gardenId` reads the garden the page shows. Create it in an injection context.
  */
-@Service({ autoProvided: false })
 export class SeasonSaving {
   private readonly service = inject(SeasonService);
 
-  readonly gardenId = signal<HortinisUuid | undefined>(undefined);
-  readonly draft = this.service.draft(() => this.gardenId());
+  readonly draft: ReturnType<SeasonService['draft']>;
   private readonly stored = computed(() =>
     this.draft.hasValue() ? (this.draft.value()?.rows ?? []) : undefined,
   );
   private readonly unsaved = linkedSignal<HortinisUuid | undefined, ReadonlyMap<string, Unsaved>>({
-    source: this.gardenId,
+    source: () => this.gardenId(),
     computation: () => new Map(),
   });
   /** Rows removed here, hidden before the live read shows it. */
   private readonly removed = linkedSignal<HortinisUuid | undefined, ReadonlySet<string>>({
-    source: this.gardenId,
+    source: () => this.gardenId(),
     computation: () => new Set(),
   });
   /** Rows this page added, which the live read may not show yet. */
@@ -55,19 +55,24 @@ export class SeasonSaving {
         rows.set(row.id, row);
       }
     }
-    for (const { row } of this.unsaved().values()) {
-      rows.set(row.id, row);
+    for (const { id, row } of this.unsaved().values()) {
+      if (row) {
+        rows.set(id, row);
+      } else {
+        rows.delete(id);
+      }
     }
     return [...rows.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
   });
 
-  constructor() {
+  constructor(private readonly gardenId: () => HortinisUuid | undefined) {
+    this.draft = this.service.draft(gardenId);
     // Drops each written change once the live read shows it, or a later one of another tab.
     effect(() => {
       const stored = this.stored();
       const unsaved = this.unsaved();
-      const settled = [...unsaved.values()].filter(({ row, written }) => {
-        const shown = textOf(stored?.find(({ id }) => id === row.id));
+      const settled = [...unsaved.values()].filter(({ id, row, written }) => {
+        const shown = textOf(stored?.find((other) => other.id === id));
         return written !== undefined && (shown === textOf(row) || shown !== written);
       });
       if (settled.length) {
@@ -80,7 +85,16 @@ export class SeasonSaving {
   save(row: SeasonRow): void {
     const gardenId = this.gardenId();
     if (gardenId) {
-      this.put({ gardenId, row });
+      this.put({ gardenId, id: row.id, row });
+      void this.run();
+    }
+  }
+
+  /** Takes a row out, in its turn, as when the name of a crop being added is erased. */
+  withdraw(id: HortinisUuid): void {
+    const gardenId = this.gardenId();
+    if (gardenId) {
+      this.put({ gardenId, id });
       void this.run();
     }
   }
@@ -95,33 +109,37 @@ export class SeasonSaving {
     return !this.failed();
   }
 
-  /** Removes a row, with any change of it not saved yet. `save` puts it back. */
-  async remove(rowId: HortinisUuid): Promise<boolean> {
+  /**
+   * Removes a row, with any change of it not saved yet; one that cannot be removed stays, and so
+   * does its change.
+   * `save` puts it back.
+   */
+  async remove(id: HortinisUuid): Promise<boolean> {
     const gardenId = this.gardenId();
     if (!gardenId) {
       return false;
     }
     await this.running;
-    try {
-      const result = await this.service.removeRow(gardenId, rowId);
-      if (!result.ok) {
-        return false;
-      }
-    } catch {
-      return false;
+    const previous = this.unsaved().get(id);
+    const item: Unsaved = { gardenId, id };
+    this.put(item);
+    await this.run();
+    if (this.unsaved().get(id) !== item) {
+      return true;
     }
-    this.added.delete(rowId);
-    this.removed.update((removed) => new Set(removed).add(rowId));
-    const item = this.unsaved().get(rowId);
-    if (item) {
+    if (previous) {
+      this.put(previous);
+    } else {
       this.drop(item);
     }
     this.saveFailed.set(this.waiting().length > 0);
-    return true;
+    return false;
   }
 
+  /** The changes to write: removals first, so a change that fails never holds one back. */
   private waiting(): Unsaved[] {
-    return [...this.unsaved().values()].filter(({ written }) => written === undefined);
+    const waiting = [...this.unsaved().values()].filter(({ written }) => written === undefined);
+    return waiting.sort((a, b) => Number(!!a.row) - Number(!!b.row));
   }
 
   private run(): Promise<void> {
@@ -132,19 +150,21 @@ export class SeasonSaving {
   /** Writes the waiting changes one by one and stops at the first that fails. */
   private async write(): Promise<void> {
     for (let [item] = this.waiting(); item; [item] = this.waiting()) {
-      const { gardenId, row } = item;
+      const { gardenId, id, row } = item;
       const add =
-        !this.added.has(row.id) &&
-        (this.removed().has(row.id) || !this.stored()?.some(({ id }) => id === row.id));
+        !this.added.has(id) &&
+        (this.removed().has(id) || !this.stored()?.some((other) => other.id === id));
       try {
-        const result = add
-          ? await this.service.addRow(gardenId, row)
-          : await this.service.changeRow(gardenId, row);
+        const result = !row
+          ? await this.service.removeRow(gardenId, id)
+          : add
+            ? await this.service.addRow(gardenId, row)
+            : await this.service.changeRow(gardenId, row);
         if (!result.ok) {
           if (result.failure === 'row-unavailable') {
             // Another tab removed or created it: it leaves this page too.
-            this.added.delete(row.id);
-            const latest = this.unsaved().get(row.id);
+            this.added.delete(id);
+            const latest = this.unsaved().get(id);
             if (latest) {
               this.drop(latest);
             }
@@ -157,13 +177,19 @@ export class SeasonSaving {
         this.saveFailed.set(true);
         return;
       }
+      if (!row) {
+        this.added.delete(id);
+        this.removed.update((removed) => new Set(removed).add(id));
+        this.drop(item);
+        continue;
+      }
       if (add) {
-        this.added.add(row.id);
-        this.removed.update((removed) => new Set([...removed].filter((id) => id !== row.id)));
+        this.added.add(id);
+        this.removed.update((removed) => new Set([...removed].filter((other) => other !== id)));
       }
       // A newer change of the row waits for its own turn.
-      if (this.unsaved().get(row.id) === item) {
-        const written = textOf(this.stored()?.find(({ id }) => id === row.id));
+      if (this.unsaved().get(id) === item) {
+        const written = textOf(this.stored()?.find((other) => other.id === id));
         this.put({ ...item, written });
       }
     }
@@ -171,7 +197,7 @@ export class SeasonSaving {
   }
 
   private put(item: Unsaved): void {
-    this.unsaved.update((unsaved) => new Map(unsaved).set(item.row.id, item));
+    this.unsaved.update((unsaved) => new Map(unsaved).set(item.id, item));
   }
 
   private drop(item: Unsaved): void {

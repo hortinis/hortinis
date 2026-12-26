@@ -4,7 +4,8 @@
     data-field="crop"
     [fields]="f.names"
     [catalog]="catalog()"
-    blankMessage="cropRequired" />
+    blankMessage="cropRequired"
+    (focusin)="startNaming()" />
   @if (spaces().length) {
     <mat-form-field class="field" subscriptSizing="dynamic" data-field="space">
       <mat-label>{{ language.text('space') }}</mat-label>
@@ -60,12 +61,14 @@
     <hortinis-window-date-field
       class="window-start"
       [formField]="f.windowStart"
-      [label]="language.text('windowStart')" />
+      [label]="language.text('windowStart')"
+      (valueChange)="datePicked()" />
     <hortinis-window-date-field
       class="window-end"
       [formField]="f.windowEnd"
       [openAt]="model().windowStart"
-      [label]="language.text('windowEnd')" />
+      [label]="language.text('windowEnd')"
+      (valueChange)="datePicked()" />
   </div>
   @if (usedNote(); as note) {
     <p class="note">{{ note }}</p>

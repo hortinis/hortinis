@@ -17,6 +17,8 @@ export type EntryKind = 'count' | 'area' | 'harvest';
 /** What a crop of the season draft edits. */
 export interface SeasonCropModel {
   names: CropNames;
+  /** The crop and variety before the name was edited, which an erased name goes back to. */
+  before: Pick<SeasonRow, 'crop' | 'variety'>;
   spaceId: string;
   start: 'sown' | 'planted';
   windowStart: LocalDate | null;
@@ -57,6 +59,7 @@ export function rowModel(
         ? spaceArea(space)
         : undefined;
   return {
+    before: { crop, ...(variety ? { variety } : {}) },
     names: {
       cropText: plantNameText(crop, language).text,
       crop: crop.source === 'catalog' ? crop : null,
@@ -89,7 +92,8 @@ function decimalText(value: number, language: Language): string {
 
 /**
  * The row to save for a form. A field with an error keeps what `saved` has, so the others are
- * saved all the same, and a space the garden no longer has is dropped.
+ * saved all the same, and a space the garden no longer has is dropped. An erased name gives the
+ * crop before the edit, never a part of what was typed: a crop without a name if it was new.
  */
 export function modelRow(
   model: SeasonCropModel,
@@ -97,11 +101,11 @@ export function modelRow(
   spaces: readonly Space[],
   language: Language,
 ): SeasonRow {
-  const { names, windowStart: start, windowEnd: end } = model;
+  const { names, before, windowStart: start, windowEnd: end } = model;
   const blank = !names.crop && !names.cropText.trim();
-  const crop: PlantName = blank ? saved.crop : (names.crop ?? own(names.cropText));
+  const crop: PlantName = blank ? before.crop : (names.crop ?? own(names.cropText));
   const variety = blank
-    ? saved.variety
+    ? before.variety
     : (names.variety ?? (names.varietyText.trim() ? own(names.varietyText) : undefined));
   const dates = model.noDate
     ? 'no-date'
@@ -178,9 +182,18 @@ export function seasonCropSchema(
   validate(crop.names.cropText, ({ value }) =>
     value().trim() ? undefined : { kind: 'crop-blank', message: language.text('cropRequired') },
   );
+  // Both dates can wait, but one needs the other. "No date yet" disables them.
+  validate(crop.windowStart, ({ value, valueOf }) =>
+    !value() && valueOf(crop.windowEnd)
+      ? { kind: 'start-missing', message: language.text('windowStartMissing') }
+      : undefined,
+  );
   validate(crop.windowEnd, ({ value, valueOf }) => {
     const [start, end] = [valueOf(crop.windowStart), value()];
-    return start && end && end < start && !valueOf(crop.noDate)
+    if (start && !end) {
+      return { kind: 'end-missing', message: language.text('windowEndMissing') };
+    }
+    return start && end && end < start
       ? { kind: 'window-reversed', message: language.text('windowReversed') }
       : undefined;
   });

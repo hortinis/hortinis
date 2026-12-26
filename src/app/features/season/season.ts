@@ -5,6 +5,7 @@ import {
   afterRenderEffect,
   Component,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -14,7 +15,7 @@ import {
   untracked,
 } from '@angular/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, type MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { Router } from '@angular/router';
@@ -63,6 +64,7 @@ const fieldSelectors: Record<SeasonField, string> = {
  * crop and the review one at a time; from 760 px a table has the selected crop beside it.
  */
 @Component({
+  host: { '(focusin)': 'worksIn($event)', '(input)': 'worksIn($event)' },
   imports: [
     MatButton,
     MatIcon,
@@ -76,7 +78,6 @@ const fieldSelectors: Record<SeasonField, string> = {
     SeasonReview,
     SeasonTable,
   ],
-  providers: [SeasonSaving],
   selector: 'hortinis-season',
   styleUrl: './season.scss',
   templateUrl: './season.html',
@@ -84,7 +85,6 @@ const fieldSelectors: Record<SeasonField, string> = {
 export class Season {
   protected readonly language = inject(AppLanguage);
   protected readonly wide = inject(Device).wide;
-  protected readonly saving = inject(SeasonSaving);
   private readonly service = inject(SeasonService);
   private readonly followUp = inject(SeasonFollowUp);
   private readonly currentGarden = inject(CurrentGarden);
@@ -97,6 +97,7 @@ export class Season {
   private readonly announcer = inject(LiveAnnouncer);
 
   readonly gardenId = input<HortinisUuid>();
+  protected readonly saving = new SeasonSaving(() => this.gardenId());
 
   protected readonly garden = computed(() =>
     this.currentGarden.list()?.find(({ id }) => id === this.gardenId()),
@@ -155,6 +156,14 @@ export class Season {
   private readonly removing = signal(false);
   private readonly correctionFailed = signal(false);
   private entered = false;
+  private leaving = false;
+  /**
+   * Whether the gardener was last in a crop's fields or typing the next crop. Kept while focus
+   * is on a message, whose Undo must not take them elsewhere.
+   */
+  private busy = false;
+  /** Set once the page is gone: a message or a write that ends later moves nothing on it. */
+  private destroyed = false;
 
   private readonly urlIsStale = computed(
     () => !!this.currentGarden.list() && !this.currentGarden.gardens.isLoading() && !this.garden(),
@@ -174,7 +183,7 @@ export class Season {
   });
 
   constructor() {
-    effect(() => this.saving.gardenId.set(this.gardenId()));
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     // The page moves focus itself when it opens.
     afterRenderEffect(() => {
       if (this.state() === 'ready' && !this.entered) {
@@ -243,6 +252,10 @@ export class Season {
   protected changeRow(row: SeasonRow): void {
     if (this.isBlank(row)) {
       this.newRow.set(row);
+      // Its name was erased while it was being added.
+      if (this.rows().some(({ id }) => id === row.id)) {
+        this.saving.withdraw(row.id);
+      }
       return;
     }
     this.saving.save(row);
@@ -296,7 +309,7 @@ export class Season {
   /** Finish: the first thing missing. A phone's Done then returns to the review. */
   protected finish(row: SeasonRow): void {
     if (this.wide()) {
-      this.view.set('list');
+      this.closeReview();
     }
     this.edit(row);
   }
@@ -335,6 +348,11 @@ export class Season {
       this.followUp.show(this.language.text('cropRemoveFailed'));
       return;
     }
+    // A crop taken out here is no news from another tab.
+    this.refused.update((ids) => {
+      const left = ids?.filter((id) => id !== row.id);
+      return left?.length ? left : null;
+    });
     this.selectedId.set(next?.id ?? null);
     this.editing.set(false);
     if (!next) {
@@ -353,8 +371,10 @@ export class Season {
       .onAction()
       .subscribe(() => {
         this.saving.save(row);
-        this.selectedId.set(row.id);
-        this.focusLater(`[data-row="${row.id}"] :is(.open, .name)`);
+        if (!this.destroyed && !this.editing() && !this.busy) {
+          this.selectedId.set(row.id);
+          this.focusLater(`[data-row="${row.id}"] :is(.open, .name)`);
+        }
       });
   }
 
@@ -379,9 +399,7 @@ export class Season {
         ...(wide ? { width: '1040px', maxWidth: 'calc(100vw - 48px)' } : {}),
       },
     );
-    const stopWatching = closeOnBack(() => ref.close());
-    const choice = await firstValueFrom(ref.afterClosed());
-    stopWatching();
+    const choice = await this.closed(ref);
     const current = this.rows().find(({ id }) => id === row.id);
     if (!choice || !current) {
       return;
@@ -413,22 +431,24 @@ export class Season {
       panelClass: 'hortinis-dialog',
       position: this.wide() ? undefined : { top: phoneDialogTop },
     });
-    if ((await firstValueFrom(dialog.afterClosed())) && this.editor().length) {
+    const space = await this.closed(dialog);
+    if (space && this.editor().length) {
       this.focusLater('[data-field="space"] mat-select', fieldSelectors.crop);
     }
   }
 
   // Review and create
 
+  /** Opens the review, with the problem of a creation that failed while it was closed. */
   protected review(): void {
-    this.problem.set(null);
-    this.refused.set(null);
     this.editing.set(false);
     this.view.set('review');
     this.focusLater('h1');
   }
 
   protected closeReview(): void {
+    this.problem.set(null);
+    this.refused.set(null);
     this.view.set('list');
     this.focusLater('h1');
   }
@@ -475,6 +495,9 @@ export class Season {
   private notCreated(problem: MessageKey | null): void {
     this.creating.set(false);
     this.problem.set(problem);
+    if (problem && (this.destroyed || !this.reviewing())) {
+      this.followUp.show(this.language.text(problem));
+    }
     this.focusLater('.foot [role="alert"]');
   }
 
@@ -494,7 +517,7 @@ export class Season {
         autoFocus: '.keep',
         panelClass: 'hortinis-dialog',
       });
-      if (!(await firstValueFrom(ref.afterClosed()))) {
+      if (!(await this.closed(ref))) {
         return;
       }
     }
@@ -515,14 +538,24 @@ export class Season {
     await this.leave();
   }
 
-  /** To the Plan page: back in the history when the gardener came from it. */
+  /** To the Plan page, once: back in the history when the gardener came from it. */
   protected async leave(): Promise<void> {
+    if (this.leaving || this.destroyed) {
+      return;
+    }
+    this.leaving = true;
     const plan = `/plan/${this.gardenId()}`;
     const previous = this.router.lastSuccessfulNavigation()?.previousNavigation?.finalUrl;
     if (previous?.toString() === plan) {
       this.location.back();
     } else {
-      await this.router.navigateByUrl(plan, { replaceUrl: true });
+      let left = false;
+      try {
+        left = await this.router.navigateByUrl(plan, { replaceUrl: true });
+      } finally {
+        // After a failed navigation the page is still here, and can be left again.
+        this.leaving = left;
+      }
     }
   }
 
@@ -543,19 +576,44 @@ export class Season {
     }
   }
 
+  /**
+   * Waits for a dialog's result. The phone's Back closes the dialog, not what is under it, and
+   * does nothing while the dialog is saving.
+   */
+  private async closed<C, R>(dialog: MatDialogRef<C, R>): Promise<R | undefined> {
+    let stopWatching: () => void = () => undefined;
+    const watch = () => {
+      stopWatching = closeOnBack(() => (dialog.disableClose ? watch() : dialog.close()));
+    };
+    watch();
+    const result = await firstValueFrom(dialog.afterClosed());
+    stopWatching();
+    return result;
+  }
+
+  protected worksIn(event: Event): void {
+    this.busy = !!(event.target as HTMLElement).closest('.editor, #season-add');
+  }
+
   private isBlank({ crop }: SeasonRow): boolean {
     return crop.source === 'own' && !crop.name;
   }
 
   /** Focuses the first element found once the page has rendered its latest state. */
   private focusLater(...selectors: string[]): void {
-    afterNextRender(() => this.focus(...selectors), { injector: this.injector });
+    if (!this.destroyed) {
+      afterNextRender(() => this.focus(...selectors), { injector: this.injector });
+    }
   }
 
   private focus(...selectors: string[]): void {
-    selectors
+    const target = selectors
       .map((selector) => this.host.querySelector<HTMLElement>(selector))
-      .find((element) => !!element)
-      ?.focus();
+      .find((element) => !!element);
+    target?.focus();
+    // The page itself may focus the line for the next crop; nothing is typed there yet.
+    if (target?.id === 'season-add') {
+      this.busy = false;
+    }
   }
 }

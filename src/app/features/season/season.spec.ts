@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { Location } from '@angular/common';
 import { ApplicationRef, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
@@ -142,6 +143,45 @@ describe('Season', () => {
     );
   }
 
+  /** Opens a date field's calendar and picks a day of the month it shows. */
+  async function pickDay(field: 'start' | 'end', wanted: number): Promise<void> {
+    await click(query(`.window-${field} input`));
+    const cells = Array.from(
+      document.body.querySelectorAll<HTMLElement>('.mat-calendar-body-cell'),
+    );
+    await click(cells.find((element) => text(element) === String(wanted)));
+  }
+
+  /** The browser's `CloseWatcher`: `back` closes the newest one, as the phone's Back does. */
+  function stubBack() {
+    const watchers: { close: () => void; destroyed: boolean }[] = [];
+    vi.stubGlobal(
+      'CloseWatcher',
+      class extends EventTarget {
+        readonly entry = {
+          close: () => {
+            this.entry.destroyed = true;
+            this.dispatchEvent(new Event('close'));
+          },
+          destroyed: false,
+        };
+        constructor() {
+          super();
+          watchers.push(this.entry);
+        }
+        destroy(): void {
+          this.entry.destroyed = true;
+        }
+      },
+    );
+    const live = () => watchers.filter(({ destroyed }) => !destroyed);
+    const back = async () => {
+      live().at(-1)!.close();
+      await stable();
+    };
+    return { live, back };
+  }
+
   const amount = () => query<HTMLInputElement>('[data-field="amount"] input')!;
   const lines = () => all('.line', query('hortinis-season-amount')!).map(text);
   const saved = async (index = 0) => (await draft())?.rows[index];
@@ -159,6 +199,7 @@ describe('Season', () => {
         provideRouter([
           { path: 'plan', children: [] },
           { path: 'plan/:gardenId', children: [] },
+          { path: 'plan/:gardenId/season', children: [] },
         ]),
       ],
     });
@@ -253,28 +294,7 @@ describe('Season', () => {
     });
 
     it('opens a crop and returns to its row with Done and with the phone’s Back', async () => {
-      const watchers: { close: () => void; destroyed: boolean }[] = [];
-      vi.stubGlobal(
-        'CloseWatcher',
-        class extends EventTarget {
-          readonly entry = {
-            close: () => this.dispatchEvent(new Event('close')),
-            destroyed: false,
-          };
-          constructor() {
-            super();
-            watchers.push(this.entry);
-          }
-          destroy(): void {
-            this.entry.destroyed = true;
-          }
-        },
-      );
-      const live = () => watchers.filter(({ destroyed }) => !destroyed);
-      const back = async () => {
-        live().at(-1)!.close();
-        await stable();
-      };
+      const { live, back } = stubBack();
       await render(ready('Radish'), row('Leek'));
       expect(live()).toHaveLength(0);
 
@@ -324,6 +344,53 @@ describe('Season', () => {
       await until(async () => (await draft()) === undefined);
       expectActive(button('Add a crop'));
       expect(text(query('.empty h2'))).toBe('What do you want to grow?');
+    });
+
+    it('puts a removed crop back without leaving the crop being added', async () => {
+      await render(ready('Radish'), ready('Leek'));
+      await click(button('More for Leek'));
+      await click(button('Remove from the draft', document.body));
+      await until(() => all('.row').length === 1);
+      await click(button('Add a crop'));
+      await type(query('[data-field="crop"] input'), 'Tom');
+
+      await click(button('Undo', document.body));
+      await until(async () => (await draft())?.rows.length === 3);
+      expect(text(query('h1'))).toBe('Tom');
+      expectActive(query('[data-field="crop"] input'));
+    });
+
+    it('puts a removed crop back after the page is left', async () => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await render(ready('Radish'), ready('Leek'));
+      await click(button('More for Leek'));
+      await click(button('Remove from the draft', document.body));
+      await until(async () => (await draft())?.rows.length === 1);
+      fixture.destroy();
+
+      await click(button('Undo', document.body));
+      await until(async () => (await draft())?.rows.length === 2);
+      expect(errors).not.toHaveBeenCalled();
+    });
+
+    it('closes only Add a space with Back, and not while it is saving', async () => {
+      const { live, back } = stubBack();
+      await database.table('space').clear();
+      await render();
+      await click(button('Add a crop'));
+      await click(button('Add a space', query('[data-field="space"]')!));
+      await until(() => !!dialog());
+      expect(live()).toHaveLength(2);
+
+      const ref = TestBed.inject(MatDialog).openDialogs[0]!;
+      ref.disableClose = true;
+      await back();
+      expect(dialog()).not.toBeNull();
+      ref.disableClose = false;
+      await back();
+      expect(dialog()).toBeNull();
+      expect(text(query('h1'))).toBe('New crop');
+      expect(live()).toHaveLength(1);
     });
 
     it('says a garden has no spaces and still lists crops', async () => {
@@ -429,6 +496,99 @@ describe('Season', () => {
       await until(async () => (await saved())?.start === 'planted');
       expect((await saved())?.entry).toEqual({ kind: 'count', amount: 60 });
       expect(amount().value).toBe('6.5');
+    });
+
+    it('says a window is reversed or incomplete, whichever date was changed', async () => {
+      const window = { start: day('2027-05-10'), end: day('2027-05-20') };
+      await open(ready('Radish', { dates: window }));
+      const errors = () => all('[data-field="dates"] mat-error').map(text);
+      expect(errors()).toEqual([]);
+
+      await pickDay('start', 25);
+      expect(errors()).toEqual(['The end must be on or after the start.']);
+      expect((await saved())?.dates).toEqual(window);
+      await pickDay('start', 12);
+      expect(errors()).toEqual([]);
+      await until(async () => {
+        const dates = (await saved())?.dates;
+        return dates !== 'no-date' && dates?.start === '2027-05-12';
+      });
+    });
+
+    it.each([
+      ['start', 'Enter an end, or tick No date yet.'],
+      ['end', 'Enter a start, or tick No date yet.'],
+    ] as const)('asks for the other date after only a %s', async (field, message) => {
+      await open(row('Radish'));
+      const errors = () => all('[data-field="dates"] mat-error').map(text);
+      expect(errors()).toEqual([]);
+      await pickDay(field, 25);
+      expect(errors()).toEqual([message]);
+      await click(query('mat-checkbox input'));
+      expect(errors()).toEqual([]);
+    });
+
+    it('goes back to the crop and variety before the edit when the name is erased', async () => {
+      await install();
+      const item = ready('season_crop', {
+        variety: {
+          source: 'catalog',
+          subjectId: 'season_cultivar',
+          release: '1.0.0',
+          names: { en: 'Season cultivar', fr: 'Season cultivar' },
+        },
+      });
+      await open(item);
+      const crop = () => query<HTMLInputElement>('[data-field="crop"] input')!;
+      for (const name of ['Season cro', 'S', '']) {
+        await type(crop(), name);
+      }
+      await click(button('Done'));
+      expect(text(query('.name'))).toBe('Season crop · Season cultivar');
+      await until(async () => (await saved())?.crop.source === 'catalog');
+      expect(await saved()).toEqual(item);
+    });
+
+    it('leaves nothing of a new crop whose name is erased', async () => {
+      await render();
+      await click(button('Add a crop'));
+      const crop = () => query<HTMLInputElement>('[data-field="crop"] input')!;
+      for (const name of ['T', 'Tom', 'T', '']) {
+        await type(crop(), name);
+      }
+      await until(async () => !(await draft()));
+      expectActive(crop());
+      await type(crop(), 'Leek');
+      await until(async () => !!(await saved()));
+
+      await type(crop(), '');
+      await click(button('Done'));
+      await until(async () => !(await draft()));
+      expect(all('.row')).toHaveLength(0);
+      expect(snack()).not.toContain('no longer in the draft');
+    });
+
+    it('never goes back to a half-typed name', async () => {
+      await install();
+      const crop = () => query<HTMLInputElement>('[data-field="crop"] input')!;
+      const again = async () => {
+        crop().dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        await stable();
+      };
+      const item = ready('season_crop');
+      await open(item);
+      await type(crop(), 'S');
+      await again();
+      await type(crop(), '');
+      await until(async () => (await saved())?.crop.source === 'catalog');
+      expect(await saved()).toEqual(item);
+
+      await click(button('Add another'));
+      await type(crop(), 'T');
+      await again();
+      await type(crop(), '');
+      await until(async () => (await draft())?.rows.length === 1);
+      expect(text(query('h1'))).toBe('New crop');
     });
 
     it.each<[string, Partial<SeasonRow>, string[]]>([
@@ -717,6 +877,46 @@ describe('Season', () => {
       expectActive(query('[data-field="space"] mat-select'));
     });
 
+    it('puts a removed crop back without leaving the fields or the line in use', async () => {
+      await render(ready('Radish'), ready('Leek'), ready('Bean'));
+      const undo = async () => {
+        const action = button('Undo', document.body)!;
+        action.focus();
+        await click(action);
+      };
+      const remove = async (crop: string) => {
+        await click(button(`More for ${crop}`, query('table')!));
+        await click(button('Remove from the draft', document.body));
+        await until(() => rows().length === 2);
+      };
+
+      // Straight into the panel, which always shows a crop here.
+      await remove('Leek');
+      expect(text(query('#season-crop-name'))).toBe('Bean');
+      amount().focus();
+      await type(amount(), '6.5');
+      await undo();
+      await until(() => rows().length === 3);
+      expect(text(query('#season-crop-name'))).toBe('Bean');
+      expect(amount().value).toBe('6.5');
+
+      await remove('Leek');
+      const line = query<HTMLInputElement>('#season-add')!;
+      line.focus();
+      await type(line, 'Tom');
+      await undo();
+      await until(() => rows().length === 3);
+      expect(text(query('#season-crop-name'))).toBe('Bean');
+      expect(line.value).toBe('Tom');
+
+      // Nothing in use: the crop is shown again.
+      await remove('Leek');
+      await undo();
+      await until(() => rows().length === 3);
+      expect(text(query('#season-crop-name'))).toBe('Leek');
+      expectActive(name(1));
+    });
+
     it('keeps the open crop and what is typed when crossing 760 px', async () => {
       await install();
       await render(ready('season_crop'), ready('Leek'));
@@ -826,6 +1026,63 @@ describe('Season', () => {
       expect(await projects()).toHaveLength(1);
     });
 
+    it('reports a creation that fails once the review is closed, there and in the review', async () => {
+      await render(ready('Radish'));
+      await click(button('Review'));
+      let fail: (error: Error) => void = () => undefined;
+      vi.spyOn(service(), 'create').mockReturnValueOnce(
+        new Promise((_resolve, reject) => (fail = reject)),
+      );
+      await click(create());
+      expect(text(create())).toBe('Creating…');
+      await click(button('Back: Season draft'));
+      fail(new Error('full'));
+      await until(() => snack().includes('None was created'));
+      expect(text(query('h1'))).toBe('Season draft');
+
+      await click(button('Review'));
+      expect(text(query('.foot [role="alert"]'))).toContain('None was created');
+      await click(button('Back: Season draft'));
+      await click(button('Review'));
+      expect(query('.foot [role="alert"]')).toBeNull();
+    });
+
+    it('forgets a problem once seen when Finish leaves the review on desktop', async () => {
+      wide.set(true);
+      await render(ready('Radish'), row('Leek'));
+      await click(button('Review and create'));
+      vi.spyOn(service(), 'create').mockRejectedValueOnce(new Error('full'));
+      await click(create());
+      await until(() => !!query('.foot [role="alert"]'));
+      await click(button('Finish: Leek'));
+      expectActive(query('[data-field="space"] mat-select'));
+      await click(button('Review and create'));
+      expect(query('.foot [role="alert"]')).toBeNull();
+      expect(text(create())).toBe('Create the one ready');
+    });
+
+    it('stays when the gardener removed the refused crops', async () => {
+      await render(ready('Radish'), row('Leek'));
+      await click(button('Review'));
+      let refuse: () => void = () => undefined;
+      vi.spyOn(service(), 'create').mockReturnValueOnce(
+        new Promise((resolve) => (refuse = () => resolve({ ok: false, failure: 'draft-changed' }))),
+      );
+      await click(create());
+      await click(button('Back: Season draft'));
+      refuse();
+      await until(() => snack().includes('The draft changed in another tab.'));
+      await click(button('More for Radish'));
+      await click(button('Remove from the draft', document.body));
+      await until(() => all('.row').length === 1);
+
+      await click(button('Review'));
+      expect(text(query('h1'))).toBe('Review');
+      expect(text(query('.foot [role="alert"]'))).toContain('The draft changed in another tab.');
+      expect(snack()).not.toContain('already created or removed');
+      expect(url()).toBe('/');
+    });
+
     it('shows a draft changed in another tab again, or leaves when its crops are gone', async () => {
       const [radish, leek] = [ready('Radish'), ready('Leek')];
       await render(radish, leek);
@@ -888,6 +1145,52 @@ describe('Season', () => {
       await click(button('Back: Plan'));
       await until(() => url() === `/plan/${gardenId}`);
       expect((await draft())?.rows).toHaveLength(1);
+    });
+
+    it('closes only the discard dialog with Back and keeps the draft', async () => {
+      const { live, back } = stubBack();
+      await render(ready('Radish'));
+      await click(button('More for Season draft'));
+      await click(button('Discard draft', document.body));
+      await until(() => !!dialog());
+      expect(live()).toHaveLength(1);
+
+      await back();
+      await until(() => !dialog());
+      expect(live()).toHaveLength(0);
+      expect(text(query('h1'))).toBe('Season draft');
+      expect((await draft())?.rows).toHaveLength(1);
+    });
+
+    it('can be left again after a navigation that failed', async () => {
+      await render(ready('Radish'));
+      const navigate = vi
+        .spyOn(TestBed.inject(Router), 'navigateByUrl')
+        .mockResolvedValueOnce(false);
+      await click(button('Back: Plan'));
+      expect(url()).toBe('/');
+
+      button('Back: Plan')!.click();
+      button('Back: Plan')!.click();
+      await until(() => url() === `/plan/${gardenId}`);
+      expect(navigate).toHaveBeenCalledTimes(2);
+    });
+
+    it('goes back once on a double tap', async () => {
+      const router = TestBed.inject(Router);
+      // Starts listening to the history, as the application does.
+      router.initialNavigation();
+      await router.navigateByUrl('/plan');
+      await router.navigateByUrl(`/plan/${gardenId}`);
+      await router.navigateByUrl(`/plan/${gardenId}/season`);
+      await render(ready('Radish'));
+      const back = vi.spyOn(TestBed.inject(Location), 'back');
+
+      const arrow = button('Back: Plan')!;
+      arrow.click();
+      arrow.click();
+      await until(() => url() === `/plan/${gardenId}`);
+      expect(back).toHaveBeenCalledTimes(1);
     });
 
     it('goes to the Plan page when the garden is deleted in another tab', async () => {

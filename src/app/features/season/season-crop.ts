@@ -166,6 +166,27 @@ export class SeasonCrop {
     });
   }
 
+  /**
+   * An erased name goes back to the last crop chosen in the catalog, or the one this editor
+   * opened with. An own name may be half typed, so it never becomes the one to go back to.
+   */
+  protected startNaming(): void {
+    const { crop, variety } = this.row();
+    if (crop.source === 'own' || variety?.source === 'own') {
+      return;
+    }
+    this.model.update((model) => ({
+      ...model,
+      before: { crop, ...(variety ? { variety } : {}) },
+    }));
+  }
+
+  /** A date changed: an error of the window shows at once, whichever date has it. */
+  protected datePicked(): void {
+    this.cropForm.windowStart().markAsTouched();
+    this.cropForm.windowEnd().markAsTouched();
+  }
+
   /** "Use these dates" fills the window. It never changes Sow or Plant. */
   protected useWindow(used: UsedWindow): void {
     this.lastUsed.set(used);

@@ -39,13 +39,11 @@ describe('SeasonSaving', () => {
       providers: [
         { provide: HortinisDatabase, useValue: database },
         { provide: CLOCK, useValue: fixedClock(new Date(2027, 0, 19, 9)) },
-        SeasonSaving,
       ],
     });
     gardenId = (await TestBed.inject(GardenPersistence).createGarden({ name: 'Home' })).id;
     service = TestBed.inject(SeasonService);
-    saving = TestBed.inject(SeasonSaving);
-    saving.gardenId.set(gardenId);
+    saving = TestBed.runInInjectionContext(() => new SeasonSaving(() => gardenId));
     await stable();
   });
 
@@ -110,6 +108,67 @@ describe('SeasonSaving', () => {
     await saving.settled();
     await stable();
     expect(names(saving.rows())).toEqual(['Radish', 'Leek']);
+    await expect(stored()).resolves.toEqual(['Radish', 'Leek']);
+  });
+
+  it('withdraws a row being added and adds it again when it gets a name', async () => {
+    const radish = row('R');
+    saving.save(radish);
+    saving.withdraw(radish.id);
+    expect(saving.rows()).toEqual([]);
+    await saving.settled();
+    await expect(stored()).resolves.toBeUndefined();
+
+    // Typed again while the removal is on its way.
+    saving.save(radish);
+    await saving.settled();
+    saving.withdraw(radish.id);
+    saving.save({ ...radish, crop: { source: 'own', name: 'Leek' } });
+    await expect(saving.settled()).resolves.toBe(true);
+    await stable();
+    expect(names(saving.rows())).toEqual(['Leek']);
+    await expect(stored()).resolves.toEqual(['Leek']);
+  });
+
+  it('keeps a row it cannot remove, and removes one while another cannot be saved', async () => {
+    const [first, second] = [row('Radish'), row('Leek')];
+    saving.save(first);
+    saving.save(second);
+    await saving.settled();
+    await stable();
+    vi.spyOn(service, 'removeRow').mockRejectedValueOnce(new Error('full'));
+    await expect(saving.remove(first.id)).resolves.toBe(false);
+    expect(names(saving.rows())).toEqual(['Radish', 'Leek']);
+    expect(saving.failed()).toBe(false);
+
+    vi.spyOn(service, 'changeRow').mockRejectedValue(new Error('full'));
+    saving.save({ ...second, start: 'planted' });
+    await saving.settled();
+    await expect(saving.remove(first.id)).resolves.toBe(true);
+    expect(names(saving.rows())).toEqual(['Leek']);
+    expect(saving.failed()).toBe(true);
+  });
+
+  it('brings back an unsaved change when its row cannot be removed', async () => {
+    const [stays, isNew] = [row('Radish'), row('Leek')];
+    saving.save(stays);
+    await saving.settled();
+    await stable();
+    vi.spyOn(service, 'changeRow').mockRejectedValue(new Error('full'));
+    vi.spyOn(service, 'addRow').mockRejectedValue(new Error('full'));
+    vi.spyOn(service, 'removeRow').mockRejectedValue(new Error('full'));
+    saving.save({ ...stays, start: 'planted' });
+    saving.save(isNew);
+    await saving.settled();
+
+    await expect(saving.remove(stays.id)).resolves.toBe(false);
+    await expect(saving.remove(isNew.id)).resolves.toBe(false);
+    expect(names(saving.rows())).toEqual(['Radish', 'Leek']);
+    expect(saving.rows()?.[0]?.start).toBe('planted');
+    expect(saving.failed()).toBe(true);
+
+    vi.restoreAllMocks();
+    await expect(saving.retry()).resolves.toBe(true);
     await expect(stored()).resolves.toEqual(['Radish', 'Leek']);
   });
 
