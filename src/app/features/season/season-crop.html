@@ -1,0 +1,138 @@
+@let f = cropForm;
+<section class="part">
+  <hortinis-crop-fields
+    data-field="crop"
+    [fields]="f.names"
+    [catalog]="catalog()"
+    blankMessage="cropRequired"
+    (focusin)="startNaming()" />
+  @if (spaces().length) {
+    <mat-form-field class="field" subscriptSizing="dynamic" data-field="space">
+      <mat-label>{{ language.text('space') }}</mat-label>
+      <mat-select [formField]="f.spaceId" (selectionChange)="spaceChanged()">
+        @for (space of spaces(); track space.id) {
+          <mat-option [value]="space.id">{{ space.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  } @else {
+    <div class="no-spaces" data-field="space">
+      <p>
+        <mat-icon svgIcon="hortinis:bed" />
+        <span>{{ language.text('seasonNoSpaces') }}</span>
+      </p>
+      <button matButton="outlined" type="button" (click)="addSpace.emit()">
+        <mat-icon svgIcon="hortinis:plus" />
+        {{ language.text('addSpace') }}
+      </button>
+    </div>
+  }
+  <p class="label" id="season-start-label">{{ language.text('sowOrPlant') }}</p>
+  <mat-button-toggle-group
+    class="start"
+    hideSingleSelectionIndicator
+    [formField]="f.start"
+    aria-labelledby="season-start-label">
+    <mat-button-toggle value="sown">
+      <mat-icon [svgIcon]="sow() ? 'hortinis:check' : 'hortinis:sown'" />
+      {{ language.text('sowAction') }}
+    </mat-button-toggle>
+    <mat-button-toggle value="planted">
+      <mat-icon [svgIcon]="sow() ? 'hortinis:plant' : 'hortinis:check'" />
+      {{ language.text('plantAction') }}
+    </mat-button-toggle>
+  </mat-button-toggle-group>
+</section>
+
+<section class="part" data-field="dates">
+  <h2 class="heading">{{ language.text('whenHeading') }}</h2>
+  @if (windows()?.status === 'windows' || windowsFailed()) {
+    <hortinis-catalog-windows
+      class="windows"
+      [collapsible]="true"
+      [windows]="windows()"
+      [failed]="windowsFailed()"
+      [cropName]="cropName()"
+      [useDates]="true"
+      [used]="usedWindow()"
+      (useWindow)="useWindow($event)" />
+  }
+  <div class="pair pair--dates">
+    <hortinis-window-date-field
+      class="window-start"
+      [formField]="f.windowStart"
+      [label]="language.text('windowStart')"
+      (valueChange)="datePicked()" />
+    <hortinis-window-date-field
+      class="window-end"
+      [formField]="f.windowEnd"
+      [openAt]="model().windowStart"
+      [label]="language.text('windowEnd')"
+      (valueChange)="datePicked()" />
+  </div>
+  @if (usedNote(); as note) {
+    <p class="note">{{ note }}</p>
+  }
+  <mat-checkbox class="no-date" [formField]="f.noDate">
+    {{ language.text('noDateYet') }}
+  </mat-checkbox>
+</section>
+
+<section class="part">
+  <div class="repeat">
+    <span class="repeat__text">
+      <span class="repeat__title" id="season-repeat-label">
+        {{ language.text(sow() ? 'repeatSowing' : 'repeatPlanting') }}
+      </span>
+      &ngsp;
+      <span class="note" id="season-repeat-text">
+        {{ language.text(dated() ? 'repeatText' : 'repeatNeedsDates') }}
+      </span>
+    </span>
+    <mat-slide-toggle
+      hideIcon
+      [formField]="f.repeat"
+      aria-labelledby="season-repeat-label"
+      aria-describedby="season-repeat-text" />
+  </div>
+  @if (repeats().length) {
+    <div class="pair">
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ language.text(sow() ? 'sowingsInAll' : 'plantingsInAll') }}</mat-label>
+        <mat-select class="repeat-count" [formField]="f.repeatCount">
+          @for (count of repeatCounts; track count) {
+            <mat-option [value]="count">{{ count }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field subscriptSizing="dynamic">
+        <mat-label>{{ language.text('weeksApart') }}</mat-label>
+        <mat-select class="weeks-apart" [formField]="f.weeksApart">
+          @for (count of weeks; track count) {
+            <mat-option [value]="count">{{ count }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+    <ol class="repeats">
+      @for (repeat of repeats(); track repeat.name) {
+        <li>
+          <span class="repeats__name">{{ repeat.name }}</span>
+          &ngsp;
+          <span>{{ repeat.window }}</span>
+        </li>
+      }
+    </ol>
+  }
+</section>
+
+<section class="part" data-field="amount">
+  <hortinis-season-amount
+    [fields]="f"
+    [row]="row()"
+    [space]="space()"
+    [facts]="facts()"
+    [factsFailed]="factsFailed()"
+    [cropName]="cropName()"
+    (chooseSpacing)="chooseSpacing.emit()" />
+</section>

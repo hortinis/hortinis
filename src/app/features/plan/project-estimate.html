@@ -20,6 +20,9 @@
       @if (step.label === 'estimatePlants' && sow()) {
         <p>{{ language.text('plantsLeftGrowing') }}</p>
       }
+      @if (step.label === 'estimateArea' && sow() && goal().kind === 'count') {
+        <p>{{ language.text('seedsCountedAsPlants') }}</p>
+      }
     }
     @for (reason of missing(); track reason) {
       <p class="missing">{{ reason }}</p>
@@ -28,7 +31,7 @@
       <h4>{{ language.text('yieldUsed') }}</h4>
       <p class="value">{{ yieldValue() }}</p>
       <ng-container [ngTemplateOutlet]="notes" [ngTemplateOutletContext]="{ list: yieldNotes() }" />
-      <ng-container [ngTemplateOutlet]="origin" [ngTemplateOutletContext]="{ item: used }" />
+      <hortinis-catalog-origin [item]="used" />
     }
     @if (spacingValue(); as value) {
       <h4>{{ language.text('spacingUsed') }}</h4>
@@ -37,13 +40,13 @@
         <ng-container
           [ngTemplateOutlet]="notes"
           [ngTemplateOutletContext]="{ list: spacingNotes() }" />
-        <ng-container [ngTemplateOutlet]="origin" [ngTemplateOutletContext]="{ item: used }" />
+        <hortinis-catalog-origin [item]="used" />
       } @else {
         <p>{{ language.text('ownSpacing') }}</p>
       }
     }
-    @if (yieldUsed() && spacingValue()) {
-      <p class="mixed">{{ language.text('estimateMixed') }}</p>
+    @if (caution(); as caution) {
+      <p class="mixed">{{ language.text(caution) }}</p>
     }
   </div>
 }
@@ -57,36 +60,4 @@
       <span [attr.lang]="note.value.language">{{ note.value.text }}</span>
     </p>
   }
-</ng-template>
-
-<ng-template #origin let-item="item">
-  @let who = subject(item);
-  <p class="scope">
-    <mat-icon [svgIcon]="item.scope === 'variety' ? 'hortinis:tag' : 'hortinis:book'" />
-    <b>{{ scope(item) }}</b>
-    &ngsp;
-    <span [attr.lang]="who.language">· {{ who.text }}</span>
-  </p>
-  <p class="source">
-    @if (item.source; as source) {
-      @if (source.url) {
-        <a class="source__link" [href]="source.url" target="_blank" rel="noopener noreferrer">
-          {{ source.label }}
-          <mat-icon svgIcon="hortinis:external" />
-          <span class="cdk-visually-hidden">{{ language.text('opensOutside') }}</span>
-        </a>
-      } @else {
-        <b>{{ source.label }}</b>
-      }
-    }
-    @if (item.reviewStatus === 'accepted') {
-      <span class="badge">
-        <mat-icon svgIcon="hortinis:shield" />
-        {{ language.text('curatorAccepted') }}
-      </span>
-    } @else if (item.reviewStatus === 'unreviewed') {
-      <span class="badge">{{ language.text('notReviewed') }}</span>
-    }
-    <span>{{ language.text('catalogRelease', { release: item.release }) }}</span>
-  </p>
 </ng-template>

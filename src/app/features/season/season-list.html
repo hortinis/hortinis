@@ -1,0 +1,55 @@
+<ul class="rows">
+  @for (item of items(); track item.row.id) {
+    <li class="row" [attr.data-row]="item.row.id">
+      <button type="button" class="open" (click)="openRow.emit(item.row)">
+        <span class="picture" aria-hidden="true">
+          <mat-icon [svgIcon]="item.row.start === 'sown' ? 'hortinis:sown' : 'hortinis:plant'" />
+        </span>
+        <span class="text">
+          <span class="name">
+            {{ item.name }}
+            @if (item.own) {
+              &ngsp;
+              <span class="own">{{ language.text('ownName') }}</span>
+            }
+          </span>
+          &ngsp;
+          <span class="line">{{ item.line }}</span>
+          &ngsp;
+          @if (item.repeats) {
+            <span class="line">{{ item.repeats }}</span>
+            &ngsp;
+          }
+          <span class="summary">
+            <b>{{ item.entry }}</b>
+            @if (item.estimate) {
+              &ngsp;
+              <span class="summary__estimate">{{ item.estimate }}</span>
+            }
+          </span>
+          @if (item.needs) {
+            &ngsp;
+            <span class="needs">
+              <mat-icon svgIcon="hortinis:error" />
+              <span>{{ item.needs }}</span>
+            </span>
+          }
+        </span>
+      </button>
+      <button
+        matIconButton
+        type="button"
+        class="more"
+        [aria-label]="language.text('moreFor', { name: item.name })"
+        [matMenuTriggerFor]="menu">
+        <mat-icon svgIcon="hortinis:more" />
+      </button>
+      <mat-menu #menu="matMenu" xPosition="before">
+        <button mat-menu-item type="button" (click)="removeRow.emit(item.row)">
+          <mat-icon svgIcon="hortinis:delete" />
+          {{ language.text('removeCrop') }}
+        </button>
+      </mat-menu>
+    </li>
+  }
+</ul>

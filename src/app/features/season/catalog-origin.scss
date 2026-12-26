@@ -1,0 +1,53 @@
+:host {
+  display: block;
+}
+
+p {
+  margin: 0;
+}
+
+mat-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.scope + .source {
+  margin-top: 4px;
+}
+
+.scope {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.75rem/1rem system-ui;
+
+  &__link {
+    display: inline-flex;
+    gap: 3px;
+    align-items: center;
+    min-height: 24px;
+    color: var(--mat-sys-primary);
+    font-weight: 600;
+    text-underline-offset: 3px;
+  }
+}
+
+.badge {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 1px 8px 1px 4px;
+  border-radius: 8px;
+  background: var(--mat-sys-surface-container-highest);
+  color: var(--mat-sys-on-surface);
+  font: 500 0.75rem/1rem system-ui;
+}

@@ -203,6 +203,71 @@ h1 {
   }
 }
 
+// Draft a season, or the season draft to resume.
+.season {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 64px;
+  margin: 0 0 12px;
+  padding: 10px 8px 10px 14px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--hortinis-card);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  > mat-icon {
+    flex: none;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  &__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__title {
+    font: 600 1rem/1.5rem system-ui;
+  }
+
+  &__sub {
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.875rem/1.25rem system-ui;
+  }
+
+  &__resume {
+    font: 600 0.875rem/1.25rem system-ui;
+  }
+
+  .panel & {
+    margin-top: 8px;
+  }
+
+  // The narrowest phones give the picture's room to the text.
+  > mat-icon:first-child {
+    @media (max-width: 339px) {
+      display: none;
+    }
+  }
+
+  &--draft {
+    border-color: transparent;
+    background: var(--hortinis-selection);
+    color: var(--mat-sys-on-primary-container);
+
+    > mat-icon,
+    .season__sub {
+      color: inherit;
+    }
+  }
+}
+
 .number {
   display: inline-grid;
   flex: none;

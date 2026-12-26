@@ -1,0 +1,150 @@
+@use '@angular/material' as mat;
+
+:host {
+  display: block;
+}
+
+.part {
+  padding: 14px 0;
+
+  & + & {
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  &:first-child {
+    padding-top: 4px;
+  }
+}
+
+.heading {
+  margin: 0 0 8px;
+  font: 600 0.9375rem/1.25rem system-ui;
+}
+
+.label {
+  margin: 12px 0 8px;
+  font: 500 0.9375rem/1.25rem system-ui;
+}
+
+.note {
+  margin: 6px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.8125rem/1.125rem system-ui;
+}
+
+.field {
+  width: 100%;
+}
+
+.start {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+
+  @include mat.button-toggle-overrides(
+    (
+      height: 48px,
+      shape: 24px,
+      selected-state-background-color: var(--hortinis-selection),
+      selected-state-text-color: var(--mat-sys-on-primary-container),
+    )
+  );
+
+  mat-button-toggle {
+    flex: 1;
+  }
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 6px;
+    vertical-align: -3px;
+  }
+}
+
+.no-spaces {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--hortinis-field);
+
+  p {
+    display: flex;
+    gap: 10px;
+    margin: 0 0 8px;
+    font: 400 0.875rem/1.25rem system-ui;
+  }
+
+  p mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.windows {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.pair {
+  display: grid;
+  // Side by side only where a long label or date fits, so none is cut off on a narrow phone.
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+
+  mat-form-field {
+    width: 100%;
+  }
+}
+
+.pair--dates {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.no-date {
+  display: block;
+  margin: 8px 0 -8px -8px;
+}
+
+.repeat {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+
+  &__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__title {
+    font: 500 1rem/1.5rem system-ui;
+  }
+
+  .note {
+    margin: 0;
+  }
+
+  & + .pair {
+    margin-top: 10px;
+  }
+}
+
+.repeats {
+  margin: 8px 0 0;
+  padding: 0;
+  font: 400 0.875rem/1.25rem system-ui;
+  list-style: none;
+
+  li {
+    display: flex;
+    gap: 10px;
+    padding: 3px 0;
+  }
+
+  &__name {
+    min-width: 92px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}

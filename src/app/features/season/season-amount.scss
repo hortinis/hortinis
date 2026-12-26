@@ -1,0 +1,187 @@
+@use '@angular/material' as mat;
+@use 'season-looks' as season;
+
+:host {
+  display: block;
+}
+
+.heading {
+  margin: 0 0 8px;
+  font: 600 0.9375rem/1.25rem system-ui;
+}
+
+.hint,
+.note {
+  margin: 0 0 10px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.8125rem/1.125rem system-ui;
+}
+
+.note {
+  margin: 6px 0 0;
+}
+
+.field {
+  width: 100%;
+}
+
+.kinds {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  margin-bottom: 10px;
+
+  @include mat.button-toggle-overrides(
+    (
+      height: 48px,
+      shape: 24px,
+      selected-state-background-color: var(--hortinis-selection),
+      selected-state-text-color: var(--mat-sys-on-primary-container),
+    )
+  );
+
+  mat-button-toggle {
+    flex: 1;
+    font: 500 0.875rem/1.125rem system-ui;
+
+    ::ng-deep .mat-button-toggle-label-content {
+      padding: 0 4px;
+    }
+  }
+
+  mat-icon {
+    width: 17px;
+    height: 17px;
+    margin-right: 2px;
+    vertical-align: -3px;
+  }
+}
+
+.info {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--hortinis-field);
+  font: 400 0.875rem/1.25rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.fill {
+  height: auto;
+  min-height: 48px;
+  margin-top: 8px;
+}
+
+.whole {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 40px;
+  margin: 4px 0 0;
+  color: var(--mat-sys-primary);
+  font: 600 0.875rem/1.25rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.spacing {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 12px;
+
+  &__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  &__title {
+    font: 500 1rem/1.5rem system-ui;
+  }
+
+  &__value {
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.875rem/1.25rem system-ui;
+  }
+
+  button {
+    flex: none;
+  }
+}
+
+.results {
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: baseline;
+  padding: 10px 12px;
+  background: season.$estimate;
+  color: season.$on-estimate;
+
+  & + & {
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  &--entered {
+    background: var(--hortinis-selection);
+    color: var(--mat-sys-on-primary-container);
+  }
+
+  &__label {
+    font: 400 0.8125rem/1.25rem system-ui;
+  }
+
+  &__value {
+    font: 600 1rem/1.375rem system-ui;
+    overflow-wrap: anywhere;
+
+    &--missing {
+      font: 400 0.875rem/1.25rem system-ui;
+    }
+  }
+
+  &__kind {
+    display: inline-flex;
+    gap: 3px;
+    align-items: center;
+    font: 500 0.75rem/1rem system-ui;
+    white-space: nowrap;
+
+    mat-icon {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  &__note {
+    grid-column: 2 / -1;
+    font: 400 0.8125rem/1.125rem system-ui;
+  }
+}
+
+.how {
+  padding: 0 12px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}

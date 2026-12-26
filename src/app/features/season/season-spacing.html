@@ -1,0 +1,199 @@
+@let f = spacingForm;
+<ng-template #ownFields>
+  <div class="own">
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>{{ language.text('withinRowField') }}</mat-label>
+      <input
+        matInput
+        inputmode="decimal"
+        autocomplete="off"
+        [formField]="f.withinRow"
+        (input)="typedOwn()" />
+      @for (error of f.withinRow().errors(); track $index) {
+        <mat-error>{{ error.message }}</mat-error>
+      }
+    </mat-form-field>
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>{{ language.text('betweenRowsField') }}</mat-label>
+      <input
+        matInput
+        inputmode="decimal"
+        autocomplete="off"
+        [formField]="f.betweenRows"
+        (input)="typedOwn()" />
+      @for (error of f.betweenRows().errors(); track $index) {
+        <mat-error>{{ error.message }}</mat-error>
+      }
+    </mat-form-field>
+  </div>
+</ng-template>
+<ng-template #notes let-list="list">
+  @for (note of list; track $index) {
+    <span class="note">
+      @if (note.label) {
+        {{ language.text(note.label) }}
+      }
+      <span [attr.lang]="note.value.language">{{ note.value.text }}</span>
+    </span>
+    &ngsp;
+  }
+</ng-template>
+<form class="sheet" [formRoot]="spacingForm">
+  <div class="sheet__head">
+    @if (!wide()) {
+      <button
+        matIconButton
+        type="button"
+        [aria-label]="language.text('back')"
+        [matDialogClose]="undefined">
+        <mat-icon svgIcon="hortinis:back" />
+      </button>
+    }
+    <h2 mat-dialog-title>{{ language.text('spacingTitle', { crop: data.cropName }) }}</h2>
+  </div>
+  <mat-dialog-content class="sheet__body">
+    <p class="intro">
+      {{ language.text(hasDefault ? 'spacingIntroDefault' : 'spacingIntroNoDefault') }}
+    </p>
+    @if (wide()) {
+      <table>
+        <thead>
+          <tr>
+            <td class="pick"></td>
+            <th scope="col">{{ language.text('spacingWord') }}</th>
+            <th scope="col">{{ language.text('perSquareMetre') }}</th>
+            @if (amount(); as amount) {
+              <th scope="col">{{ language.text('forAmount', { amount }) }}</th>
+            }
+            <th scope="col">{{ language.text('appliesToColumn') }}</th>
+            <th scope="col" class="origin">{{ language.text('sourceColumn') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (option of options(); track option.key; let index = $index) {
+            <tr
+              class="option"
+              [class.option--on]="chosen() === option.key"
+              (click)="f.choice().value.set(option.key)">
+              <td class="pick">
+                <input
+                  type="radio"
+                  [value]="option.key"
+                  [formField]="f.choice"
+                  [attr.aria-labelledby]="'spacing-' + index" />
+              </td>
+              <td [id]="'spacing-' + index">
+                <b>{{ option.text }}</b>
+                @if (option.isDefault) {
+                  &ngsp;
+                  <span class="default">{{ language.text('catalogDefault') }}</span>
+                }
+              </td>
+              <td>{{ option.density }}</td>
+              @if (amount()) {
+                <td>
+                  <b>{{ option.result }}</b>
+                </td>
+              }
+              <td><hortinis-catalog-origin part="scope" [item]="option.spacing.spacing" /></td>
+              <td>
+                <ng-container
+                  [ngTemplateOutlet]="notes"
+                  [ngTemplateOutletContext]="{ list: option.notes }" />
+                <hortinis-catalog-origin part="source" [item]="option.spacing.spacing" />
+              </td>
+            </tr>
+          }
+          <tr class="option" [class.option--on]="chosen() === 'own'">
+            <td class="pick">
+              <input
+                type="radio"
+                value="own"
+                [formField]="f.choice"
+                aria-labelledby="spacing-own" />
+            </td>
+            <td id="spacing-own">
+              <b>{{ language.text('myOwnSpacing') }}</b>
+            </td>
+            <td>{{ ownDensity() }}</td>
+            @if (amount()) {
+              <td>
+                <b>{{ ownResult() }}</b>
+              </td>
+            }
+            <td colspan="2"><ng-container [ngTemplateOutlet]="ownFields" /></td>
+          </tr>
+        </tbody>
+      </table>
+    } @else {
+      @for (option of options(); track option.key; let index = $index) {
+        <div class="card option" [class.option--on]="chosen() === option.key">
+          <label class="card__label">
+            <input
+              type="radio"
+              [value]="option.key"
+              [formField]="f.choice"
+              [attr.aria-labelledby]="'spacing-' + index" />
+            <span class="card__text" [id]="'spacing-' + index">
+              <b class="card__title">{{ option.text }}</b>
+              @if (option.isDefault) {
+                &ngsp;
+                <span class="default">{{ language.text('catalogDefault') }}</span>
+              }
+              &ngsp;
+              <span class="card__density">
+                {{ language.text('plantsPerSquareMetre', { value: option.density }) }}
+              </span>
+              @if (option.result; as result) {
+                &ngsp;
+                <span class="result">
+                  {{ language.text('forAmountResult', { amount: amount(), result }) }}
+                </span>
+              }
+            </span>
+          </label>
+          <div class="card__more">
+            <ng-container
+              [ngTemplateOutlet]="notes"
+              [ngTemplateOutletContext]="{ list: option.notes }" />
+            <hortinis-catalog-origin [item]="option.spacing.spacing" />
+          </div>
+        </div>
+      }
+      <div class="card option" [class.option--on]="chosen() === 'own'">
+        <label class="card__label">
+          <input type="radio" value="own" [formField]="f.choice" aria-labelledby="spacing-own" />
+          <span class="card__text">
+            <b class="card__title" id="spacing-own">{{ language.text('myOwnSpacing') }}</b>
+          </span>
+        </label>
+        @if (chosen() === 'own') {
+          <div class="card__more">
+            <ng-container [ngTemplateOutlet]="ownFields" />
+            @if (ownDensity(); as density) {
+              <span class="card__density">
+                {{ language.text('plantsPerSquareMetre', { value: density }) }}
+              </span>
+            }
+            @if (ownResult(); as result) {
+              &ngsp;
+              <span class="result">
+                {{ language.text('forAmountResult', { amount: amount(), result }) }}
+              </span>
+            }
+          </div>
+        }
+      </div>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions class="sheet__foot">
+    <div class="sheet__buttons">
+      <button matButton type="button" [matDialogClose]="undefined">
+        {{ language.text('cancel') }}
+      </button>
+      <button matButton="filled" class="sheet__submit" type="submit" [disabled]="!chosen()">
+        {{ language.text('useSpacing') }}
+      </button>
+    </div>
+  </mat-dialog-actions>
+</form>

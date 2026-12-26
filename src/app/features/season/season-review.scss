@@ -1,0 +1,225 @@
+@use 'season-looks' as season;
+
+@include season.bars;
+@include season.summary;
+@include season.table;
+
+:host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.body {
+  padding: 4px 16px 24px;
+
+  @media #{season.$wide} {
+    padding: 4px 32px 24px;
+  }
+}
+
+.sum {
+  margin: 0 0 12px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.9375rem/1.375rem system-ui;
+
+  @media #{season.$wide} {
+    margin: 0;
+  }
+}
+
+.foot .alert {
+  @include season.alert;
+
+  flex: 1 1 100%;
+
+  @media #{season.$wide} {
+    flex: 1;
+    margin: 0;
+  }
+}
+
+.unfinished {
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1.5px solid var(--mat-sys-error);
+  border-radius: 16px;
+
+  h2 {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    color: var(--mat-sys-error);
+    font: 600 0.9375rem/1.25rem system-ui;
+  }
+
+  h2 mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+
+  p {
+    margin: 2px 0 4px;
+    font: 400 0.875rem/1.25rem system-ui;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 8px 0;
+
+    & + li {
+      border-top: 1px solid var(--mat-sys-outline-variant);
+    }
+  }
+
+  li button {
+    flex: none;
+  }
+
+  &__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+}
+
+.name {
+  font: 500 1rem/1.5rem system-ui;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.875rem/1.25rem system-ui;
+}
+
+.month__count {
+  margin-left: 4px;
+  color: var(--mat-sys-on-surface-variant);
+  font-weight: 400;
+}
+
+// Phone
+
+.month-heading {
+  margin: 18px 2px 6px;
+  font: 600 1rem/1.375rem system-ui;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--hortinis-card);
+  list-style: none;
+
+  .project {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 10px 12px;
+
+    & + .project {
+      border-top: 1px solid var(--mat-sys-outline-variant);
+    }
+
+    &__text {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+    }
+  }
+}
+
+.picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: season.$planned;
+  color: season.$on-planned;
+
+  mat-icon {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+// Desktop: a long calendar scrolls sideways, each month keeping room for its name.
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  min-width: calc(640px + var(--months) * 44px);
+}
+
+.month th {
+  padding: 7px 10px;
+  background: var(--hortinis-navigation);
+  font: 600 0.875rem/1.25rem system-ui;
+}
+
+.project th {
+  font-weight: 400;
+
+  b {
+    font-weight: 600;
+  }
+}
+
+.calendar {
+  padding: 0;
+
+  &__months {
+    display: grid;
+    grid-template-columns: repeat(var(--months), 1fr);
+
+    span {
+      padding: 10px 4px;
+    }
+  }
+
+  &--row {
+    position: relative;
+    height: 40px;
+    background: repeating-linear-gradient(
+      to right,
+      var(--mat-sys-outline-variant) 0 1px,
+      transparent 1px calc(100% / var(--months))
+    );
+  }
+
+  i {
+    position: absolute;
+    top: calc(50% - 8px);
+    box-sizing: border-box;
+    min-width: 6px;
+    height: 16px;
+    border: 1.5px solid season.$on-planned;
+    border-radius: 8px;
+    background: season.$planned;
+
+    &.sow {
+      border-color: season.$on-growing;
+      background: season.$growing;
+    }
+  }
+}

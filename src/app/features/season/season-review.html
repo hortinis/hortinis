@@ -1,0 +1,173 @@
+<div class="top">
+  <button
+    matIconButton
+    type="button"
+    [aria-label]="language.text('backTo', { page: language.text('seasonDraft') })"
+    (click)="back.emit()">
+    <mat-icon svgIcon="hortinis:back" />
+  </button>
+  <div class="top__title">
+    @if (wide()) {
+      <p class="top__crumb">{{ gardenName() }} · {{ language.text('seasonDraft') }}</p>
+    }
+    <h1 tabindex="-1">{{ language.text('seasonReview') }}</h1>
+  </div>
+  @if (wide()) {
+    <p class="sum">{{ summary() }}</p>
+  }
+</div>
+<div class="body">
+  @if (!wide()) {
+    <p class="sum">{{ summary() }}</p>
+  }
+  @if (unfinished().length) {
+    <section class="unfinished" aria-labelledby="season-unfinished">
+      <h2 id="season-unfinished">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ unfinishedHeading() }}
+      </h2>
+      <p>{{ language.text(count() ? 'unfinishedText' : 'unfinishedAll') }}</p>
+      <ul>
+        @for (item of unfinished(); track item.row.id) {
+          <li>
+            <span class="unfinished__text">
+              <span class="name">{{ item.name }}</span>
+              &ngsp;
+              <span class="line">{{ item.needs }}</span>
+            </span>
+            <button
+              matButton="tonal"
+              type="button"
+              [attr.data-finish]="item.row.id"
+              [attr.aria-label]="language.text('finishCropNamed', { crop: item.name })"
+              [disabled]="creating()"
+              (click)="finish.emit(item.row)">
+              {{ language.text('finishCrop') }}
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+  @if (wide()) {
+    @if (months().length) {
+      <div class="scroll">
+        <table [style.--months]="calendarNames().length">
+          <colgroup>
+            <col style="width: 20%" />
+            <col style="width: 13%" />
+            <col style="width: 17%" />
+            <col style="width: 19%" />
+            <col />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">{{ language.text('crop') }}</th>
+              <th scope="col">{{ language.text('space') }}</th>
+              <th scope="col">{{ language.text('datesColumn') }}</th>
+              <th scope="col">{{ language.text('countAndArea') }}</th>
+              <td class="calendar" aria-hidden="true">
+                <div class="calendar__months">
+                  @for (month of calendarNames(); track $index) {
+                    <span>{{ month }}</span>
+                  }
+                </div>
+              </td>
+            </tr>
+          </thead>
+          @for (month of months(); track month.name) {
+            <tbody>
+              <tr class="month">
+                <th scope="rowgroup" colspan="5">
+                  {{ month.name }}
+                  <span class="month__count">{{ month.projects.length }}</span>
+                </th>
+              </tr>
+              @for (project of month.projects; track project.key) {
+                <tr class="project">
+                  <th scope="row">
+                    <b>{{ project.name }}</b>
+                    @if (project.repeat) {
+                      <span class="sub">{{ project.repeat }}</span>
+                    }
+                  </th>
+                  <td>{{ project.space }}</td>
+                  <td>{{ project.dates }}</td>
+                  <td>
+                    <span class="summary">
+                      <b>{{ project.entry }}</b>
+                      @if (project.estimate) {
+                        &ngsp;
+                        <span class="summary__estimate">{{ project.estimate }}</span>
+                      }
+                    </span>
+                  </td>
+                  <td class="calendar calendar--row" aria-hidden="true">
+                    @if (project.bar; as bar) {
+                      <i
+                        [class.sow]="project.sow"
+                        [style.left.%]="bar.left"
+                        [style.width.%]="bar.width"></i>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          }
+        </table>
+      </div>
+    }
+  } @else {
+    @for (month of months(); track month.name) {
+      <h2 class="month-heading">
+        {{ month.name }}
+        <span class="month__count">{{ month.projects.length }}</span>
+      </h2>
+      <ul class="rows">
+        @for (project of month.projects; track project.key) {
+          <li class="project">
+            <span class="picture" aria-hidden="true">
+              <mat-icon [svgIcon]="project.sow ? 'hortinis:sown' : 'hortinis:plant'" />
+            </span>
+            <span class="project__text">
+              <span class="name">{{ project.name }}</span>
+              &ngsp;
+              <span class="line">{{ project.dates }} · {{ project.space }}</span>
+              &ngsp;
+              @if (project.repeat) {
+                <span class="line">{{ project.repeat }}</span>
+                &ngsp;
+              }
+              <span class="summary">
+                <b>{{ project.entry }}</b>
+                @if (project.estimate) {
+                  &ngsp;
+                  <span class="summary__estimate">{{ project.estimate }}</span>
+                }
+              </span>
+            </span>
+          </li>
+        }
+      </ul>
+    }
+  }
+</div>
+<div class="foot">
+  @if (problem(); as problem) {
+    <p class="alert" role="alert" tabindex="-1">
+      <mat-icon svgIcon="hortinis:error" />
+      <span>{{ language.text(problem) }}</span>
+    </p>
+  }
+  <button
+    matButton="filled"
+    type="button"
+    class="create"
+    [disabled]="creating() || !count()"
+    (click)="create.emit()">
+    @if (canRetry()) {
+      <mat-icon svgIcon="hortinis:retry" />
+    }
+    {{ canRetry() ? language.text('tryAgain') : createLabel() }}
+  </button>
+</div>

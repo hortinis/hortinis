@@ -1,0 +1,195 @@
+@use 'season-looks' as season;
+
+@include season.bars;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.body,
+.editor {
+  padding: 4px 16px 24px;
+}
+
+.saved {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 8px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.8125rem/1.125rem system-ui;
+
+  @media #{season.$wide} {
+    margin: 0 8px;
+  }
+
+  mat-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.alert {
+  @include season.alert;
+
+  &__text button {
+    margin-left: -12px;
+  }
+}
+
+.no-spaces {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--hortinis-field);
+  font: 400 0.875rem/1.25rem system-ui;
+
+  > mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+
+  button {
+    margin: 0 0 -8px -12px;
+  }
+}
+
+.empty {
+  padding: 40px 8px 20px;
+  text-align: center;
+
+  h2 {
+    margin: 0 0 8px;
+    font: 400 1.375rem/1.75rem system-ui;
+  }
+
+  p {
+    max-width: 420px;
+    margin: 0 auto 8px;
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.9375rem/1.375rem system-ui;
+  }
+
+  &__art {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    background: var(--hortinis-selection);
+    color: var(--mat-sys-on-primary-container);
+
+    mat-icon {
+      width: 32px;
+      height: 32px;
+    }
+
+    &--error {
+      background: color-mix(in srgb, var(--mat-sys-error) 14%, var(--mat-sys-background));
+      color: var(--mat-sys-error);
+    }
+  }
+}
+
+// Phone: one crop
+
+.crop-page,
+.crop {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.crop > .top {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  background: var(--hortinis-background);
+}
+
+// Desktop: the table with the crop beside it, or over it below 1100 px
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 432px;
+  gap: 20px;
+  align-items: start;
+  padding: 4px 32px 24px;
+
+  &--one {
+    grid-template-columns: minmax(0, 860px);
+    justify-content: center;
+  }
+
+  @media (max-width: 1099px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.panel {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--hortinis-card);
+
+  &__head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 8px 8px 20px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+    h2 {
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+      font: 400 1.375rem/1.75rem system-ui;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__close {
+    display: none;
+  }
+
+  .editor {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px 20px;
+  }
+
+  @media (max-width: 1099px) {
+    position: fixed;
+    z-index: 3;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 432px;
+    max-height: none;
+    border-width: 0 0 0 1px;
+    border-radius: 16px 0 0 16px;
+    box-shadow: var(--mat-sys-level3);
+
+    &:not(.panel--open) {
+      display: none;
+    }
+
+    .panel__close {
+      display: inline-block;
+    }
+  }
+}

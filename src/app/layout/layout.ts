@@ -33,7 +33,8 @@ const gardenPages = new Set(['walk', 'tasks', 'plan', 'history']);
 
 /**
  * The navigation shell: a bottom bar and a left drawer below 760 px, a permanent sidebar from
- * 760 px. Both show the same garden switcher, destinations and language toggle.
+ * 760 px. Both show the same garden switcher, destinations and language toggle. The season
+ * draft hides them.
  */
 @Component({
   imports: [
@@ -92,8 +93,15 @@ export class Layout {
   /** The page and garden ID in the URL: `walk`, `tasks`, `plan` or `history` name their garden. */
   private readonly urlGarden = computed(() => {
     const url = this.navigationEnd()?.url ?? this.router.url;
-    const [page, gardenId] = this.router.parseUrl(url).root.children['primary']?.segments ?? [];
-    return { page: page?.path, gardenId: gardenId?.path };
+    const [page, gardenId, child] =
+      this.router.parseUrl(url).root.children['primary']?.segments ?? [];
+    return { page: page?.path, gardenId: gardenId?.path, child: child?.path };
+  });
+
+  /** The season draft has the whole screen: no bottom bar and no sidebar. */
+  protected readonly fullPage = computed(() => {
+    const { page, child } = this.urlGarden();
+    return page === 'plan' && child === 'season';
   });
 
   /**
@@ -126,7 +134,7 @@ export class Layout {
       const wide = this.device.wide();
       const crossed = this.previousWide !== undefined && this.previousWide !== wide;
       this.previousWide = wide;
-      if (!crossed) {
+      if (!crossed || untracked(this.fullPage)) {
         return;
       }
       untracked(() => {

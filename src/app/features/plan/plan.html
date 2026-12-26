@@ -35,6 +35,34 @@
     @case ('ready') {
       @let gardenSize = size();
       @let list = spaces() ?? [];
+      @let season = seasonDraft();
+      <ng-template #seasonEntry>
+        <button
+          type="button"
+          class="season"
+          id="season-entry"
+          [class.season--draft]="season"
+          (click)="openSeason()">
+          <mat-icon svgIcon="hortinis:list" />
+          <span class="season__text">
+            <span class="season__title">
+              {{ language.text(season ? 'seasonDraft' : 'draftSeason') }}
+            </span>
+            &ngsp;
+            <span class="season__sub">
+              {{ season ? seasonDraftText() : language.text('draftSeasonText') }}
+            </span>
+          </span>
+          @if (season) {
+            &ngsp;
+            <span class="season__resume">{{ language.text('resume') }}</span>
+          }
+          <mat-icon svgIcon="hortinis:chevron-right" />
+        </button>
+      </ng-template>
+      @if (!wide && season) {
+        <ng-container [ngTemplateOutlet]="seasonEntry" />
+      }
       @let planLabel = language.text('planOf', { garden: garden()?.name ?? '' });
       @if (wide && editing() && gardenSize) {
         <div class="edit" tabindex="-1" (keydown.escape)="escape($event)">
@@ -325,6 +353,9 @@
                   <span class="count">{{ language.number(projectCount()) }}</span>
                 }
               </h2>
+              @if (season === null) {
+                <ng-container [ngTemplateOutlet]="seasonEntry" />
+              }
               @if (list.length) {
                 @if (projects(); as all) {
                   @if (projectCount()) {
@@ -512,6 +543,9 @@
                     </button>
                   }
                 </div>
+                @if (season !== undefined) {
+                  <ng-container [ngTemplateOutlet]="seasonEntry" />
+                }
                 @if (!list.length) {
                   <p class="panel__text">{{ language.text('noSpacesText') }}</p>
                 } @else if (projects(); as all) {
