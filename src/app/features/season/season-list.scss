@@ -1,0 +1,110 @@
+@use 'season-looks' as season;
+
+@include season.summary;
+
+:host {
+  display: block;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--hortinis-card);
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+
+  & + & {
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+}
+
+.open {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 72px;
+  padding: 10px 0 10px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.more {
+  flex: none;
+  margin-top: 8px;
+}
+
+.picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: season.$planned;
+  color: season.$on-planned;
+
+  mat-icon {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.name {
+  font: 500 1rem/1.5rem system-ui;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.875rem/1.25rem system-ui;
+}
+
+.own {
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: var(--mat-sys-surface-container-highest);
+  font: 500 0.75rem/1rem system-ui;
+  white-space: nowrap;
+}
+
+.needs {
+  display: inline-flex;
+  gap: 4px;
+  align-items: flex-start;
+  margin-top: 4px;
+  padding: 1px 8px 1px 6px;
+  border: 1px solid var(--mat-sys-error);
+  border-radius: 8px;
+  color: var(--mat-sys-error);
+  font: 500 0.8125rem/1.125rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+  }
+}

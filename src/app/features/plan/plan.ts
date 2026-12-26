@@ -15,6 +15,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { type FieldTree, FormField, FormRoot, form } from '@angular/forms/signals';
 import { MatButton, MatFabButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -41,6 +42,8 @@ import { type Planting } from '../planting';
 import { PlantingDialogs } from '../planting/planting-dialogs';
 import { PlantingService } from '../planting/planting-service';
 import { type Rectangle, type Space } from '../space';
+import { SeasonFollowUp } from '../season/season-follow-up';
+import { SeasonService } from '../season/season-service';
 import { SpaceService } from '../space/space-service';
 import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
 import { AddSpace, type AddSpaceData } from '../walk/add-space';
@@ -55,7 +58,7 @@ import { PlacementFields, placementProblemText } from './placement-fields';
 import { ProjectDetail } from './project-detail';
 import { ProjectDialogs } from './project-dialogs';
 import { ProjectList } from './project-list';
-import { markerState, projectLabel, recordKey, startIcon } from './project-text';
+import { markerState, projectLabel, recordKey, shortDay, startIcon } from './project-text';
 import { SpaceDetail } from './space-detail';
 
 const messageDuration = 6000;
@@ -86,6 +89,7 @@ type PlanState = 'loading' | 'error' | 'no-garden' | 'ready';
     MatIcon,
     MatInput,
     MatLabel,
+    NgTemplateOutlet,
     PlacementFields,
     PlanEditor,
     ProjectDetail,
@@ -155,6 +159,26 @@ export class Plan {
       sow: view.project.start === 'sown',
     })),
   );
+
+  private readonly seasonFollowUp = inject(SeasonFollowUp);
+  private readonly draftRead = inject(SeasonService).draft(() => this.gardenId());
+  /** The garden's season draft; `null` without one, `undefined` while it loads. */
+  protected readonly seasonDraft = computed(() =>
+    this.draftRead.hasValue() ? this.draftRead.value() : undefined,
+  );
+  /** "6 crops · changed Sun 17 Jan". */
+  protected readonly seasonDraftText = computed(() => {
+    const draft = this.seasonDraft();
+    return draft
+      ? this.language.text(
+          this.language.plural(draft.rows.length, 'seasonChangedOne', 'seasonChangedOther'),
+          {
+            count: this.language.number(draft.rows.length),
+            date: shortDay(draft.changedOn, this.language, this.today()),
+          },
+        )
+      : '';
+  });
 
   /** The garden's spaces in walk order, with how many plantings grow in each. */
   protected readonly spaces = computed<PlanSpace[] | undefined>(() => {
@@ -325,6 +349,7 @@ export class Plan {
       !!this.spacesResource.error() ||
       !!this.plantingsResource.error() ||
       !!this.projectsRead.error() ||
+      !!this.draftRead.error() ||
       this.correctionFailed(),
   );
 
@@ -390,6 +415,25 @@ export class Plan {
       ) {
         this.pendingProjectFocus.set(null);
       }
+    });
+    // After the season page created projects or discarded the draft, or an Undo, focus goes to
+    // the season entry or Crop projects once the live reads show the result.
+    afterRenderEffect(() => {
+      const target = this.seasonFollowUp.focus();
+      const draft = this.seasonDraft();
+      if (!target || draft === undefined || !this.projects() || this.state() !== 'ready') {
+        return;
+      }
+      const shown = target === 'projects' || (target === 'draft') === !!draft;
+      const selectors =
+        target === 'projects'
+          ? ['#projects-heading', '#projects-panel-heading']
+          : ['#season-entry'];
+      untracked(() => {
+        if (shown && this.focus(...selectors)) {
+          this.seasonFollowUp.focus.set(null);
+        }
+      });
     });
     // Syncs the router with live data that changed under the current URL (ADR-0024 exception).
     effect(() => {
@@ -497,6 +541,14 @@ export class Plan {
     const project = await this.projectDialogs.form({ gardenId, spaceId });
     if (project) {
       this.pendingProjectFocus.set(project.id);
+    }
+  }
+
+  /** Drafts a season, or resumes the draft. The page there moves focus itself. */
+  protected async openSeason(): Promise<void> {
+    const gardenId = this.gardenId();
+    if (gardenId) {
+      await this.router.navigate(['/plan', gardenId, 'season'], { info: keepFocusInfo });
     }
   }
 
@@ -942,6 +994,9 @@ export class Plan {
     }
     if (this.projectsRead.error()) {
       this.projectsRead.reload();
+    }
+    if (this.draftRead.error()) {
+      this.draftRead.reload();
     }
   }
 

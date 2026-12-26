@@ -15,6 +15,9 @@ import { GardenService } from '../garden/garden-service';
 import { GuideDialogs } from '../guide/guide-dialogs';
 import { type Rectangle, type Space } from '../space';
 import { PlantingService } from '../planting/planting-service';
+import { type SeasonRow } from '../season-draft';
+import { SeasonFollowUp } from '../season/season-follow-up';
+import { SeasonService } from '../season/season-service';
 import { SpaceService } from '../space/space-service';
 import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
 import { type CropProjectInput } from '../crop-project';
@@ -103,6 +106,7 @@ describe('Plan', () => {
         { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
         provideRouter([
           { path: 'plan', children: [] },
+          { path: 'plan/:gardenId/season', children: [] },
           { path: 'walk/:gardenId/:spaceId', children: [] },
         ]),
       ],
@@ -1203,6 +1207,113 @@ describe('Plan', () => {
       expect(groups()[0]!.rows[0]).toBe(
         'Cucumber Semer · 1–20 mai · West bed Jusqu’au mer. 20 mai',
       );
+    });
+  });
+
+  describe('the season draft', () => {
+    const entry = () => query<HTMLButtonElement>('#season-entry');
+    const draft = async (...names: string[]) => {
+      const rows = names.map((name): SeasonRow => ({
+        id: generateUuidV7(),
+        crop: { source: 'own', name },
+        start: 'sown',
+      }));
+      for (const row of rows) {
+        await TestBed.inject(SeasonService).addRow(gardenId, row);
+      }
+      return rows;
+    };
+
+    it.each([false, true])(
+      'offers to draft a season, also without spaces (wide: %s)',
+      async (w) => {
+        wide.set(w);
+        await render();
+
+        expect(text(entry())).toBe(
+          'Draft a season List the crops you want, then create their projects together.',
+        );
+        expect(all('#season-entry')).toHaveLength(1);
+        entry()!.click();
+        await stable();
+        expect(TestBed.inject(Router).url).toBe(`/plan/${gardenId}/season`);
+      },
+    );
+
+    it('offers to resume a draft, first on a phone, and follows its crops', async () => {
+      const [first] = await draft('Radish');
+      await render();
+      expect(text(entry())).toBe('Season draft 1 crop · changed Tue 12 May Resume');
+      expect(entry()!.previousElementSibling).toBe(query('h1'));
+
+      await draft('Leek');
+      await until(() => text(entry()).includes('2 crops'));
+      TestBed.inject(AppLanguage).select('fr');
+      await stable();
+      expect(text(entry())).toContain('Brouillon de saison 2 cultures · modifié');
+
+      expect(first).toBeDefined();
+      await TestBed.inject(SeasonService).discard(gardenId);
+      await until(() => text(entry()).startsWith('Préparer une saison'));
+      expect(entry()!.previousElementSibling?.id).toBe('projects-heading');
+    });
+
+    it.each([false, true])(
+      'takes focus after a creation, its Undo and a discard (wide: %s)',
+      async (w) => {
+        wide.set(w);
+        await addSpaces('East bed');
+        const season = TestBed.inject(SeasonService);
+        const followUp = TestBed.inject(SeasonFollowUp);
+        const [radish] = await draft('Radish', 'Leek');
+        const row: SeasonRow = { ...radish!, spaceId: ids.get('East bed'), dates: 'no-date' };
+        await season.changeRow(gardenId, row);
+        const creation = season.prepare([row]);
+        await season.create(gardenId, creation);
+
+        followUp.created(gardenId, creation, 1);
+        await render();
+        expect(document.activeElement).toBe(entry());
+        expect(text(document.querySelector('mat-snack-bar-container'))).toContain(
+          '1 crop project created. 1 crop stays in the draft.',
+        );
+
+        followUp.focus.set('projects');
+        await stable();
+        expect(document.activeElement?.id).toBe(w ? 'projects-panel-heading' : 'projects-heading');
+
+        vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue(`/plan/${gardenId}`);
+        document.querySelector<HTMLElement>('mat-snack-bar-container button')!.click();
+        await until(() => text(entry()).includes('2 crops'));
+        expect(document.activeElement).toBe(entry());
+
+        await season.discard(gardenId);
+        followUp.discarded();
+        await until(() => followUp.focus() === null);
+        expect(text(document.activeElement)).toContain('Draft a season');
+      },
+    );
+
+    it('says why an Undo is refused and changes nothing', async () => {
+      await addSpaces('East bed');
+      const season = TestBed.inject(SeasonService);
+      const [radish] = await draft('Radish');
+      const row: SeasonRow = { ...radish!, spaceId: ids.get('East bed'), dates: 'no-date' };
+      await season.changeRow(gardenId, row);
+      const creation = season.prepare([row]);
+      await season.create(gardenId, creation);
+      await TestBed.inject(CropProjectService).delete(gardenId, creation.rows[0]!.projectIds[0]!);
+      TestBed.inject(SeasonFollowUp).created(gardenId, creation, 0);
+      await render();
+
+      document.querySelector<HTMLElement>('mat-snack-bar-container button')!.click();
+      const message = () =>
+        text(Array.from(document.querySelectorAll('mat-snack-bar-container')).at(-1));
+      await until(() => message().includes('undo:'));
+      expect(message()).toContain(
+        'Can’t undo: one of these projects was already recorded or deleted. Nothing was changed.',
+      );
+      expect(await database.table('seasonDraft').count()).toBe(0);
     });
   });
 });

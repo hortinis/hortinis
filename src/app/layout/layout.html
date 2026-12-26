@@ -3,7 +3,7 @@
     class="side"
     [mode]="device.wide() ? 'side' : 'over'"
     [disableClose]="device.wide()"
-    [opened]="device.wide() || drawerOpen()"
+    [opened]="!fullPage() && (device.wide() || drawerOpen())"
     (openedChange)="drawerOpen.set($event)"
     [attr.role]="device.wide() ? null : 'dialog'"
     [attr.aria-label]="device.wide() ? null : language.text('menu')">
@@ -33,6 +33,7 @@
             mat-list-item
             [routerLink]="destination.path"
             routerLinkActive
+            ariaCurrentWhenActive="page"
             #active="routerLinkActive"
             [activated]="active.isActive"
             (click)="closeDrawer()">
@@ -50,7 +51,7 @@
     <main class="page">
       <router-outlet />
     </main>
-    @if (!device.wide()) {
+    @if (!device.wide() && !fullPage()) {
       <nav class="bar" [attr.aria-label]="language.text('shortcuts')">
         <button
           #menuButton

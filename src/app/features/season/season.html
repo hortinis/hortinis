@@ -1,0 +1,249 @@
+<ng-template #saveState>
+  @if (saving.failed()) {
+    <div class="alert" role="alert">
+      <mat-icon svgIcon="hortinis:error" />
+      <span class="alert__text">
+        {{ language.text('seasonSaveFailed') }}
+        <button matButton type="button" (click)="saving.retry()">
+          <mat-icon svgIcon="hortinis:retry" />
+          {{ language.text('tryAgain') }}
+        </button>
+      </span>
+    </div>
+  }
+</ng-template>
+<ng-template #saved>
+  @if (!saving.failed() && views().length) {
+    <p class="saved" role="status">
+      <mat-icon svgIcon="hortinis:check" />
+      {{ language.text('seasonSaved') }}
+    </p>
+  }
+</ng-template>
+<ng-template #empty>
+  <div class="empty">
+    <div class="empty__art"><mat-icon svgIcon="hortinis:list" /></div>
+    <h2>{{ language.text('seasonEmptyHeading') }}</h2>
+    <p>{{ language.text('seasonEmptyText') }}</p>
+  </div>
+</ng-template>
+
+@if (state() === 'error') {
+  <div class="top">
+    <button
+      matIconButton
+      type="button"
+      [aria-label]="language.text('backTo', { page: language.text('plan') })"
+      (click)="leave()">
+      <mat-icon svgIcon="hortinis:back" />
+    </button>
+    <h1 class="top__title" tabindex="-1">{{ language.text('seasonDraft') }}</h1>
+  </div>
+  <div class="empty" role="alert">
+    <div class="empty__art empty__art--error"><mat-icon svgIcon="hortinis:error" /></div>
+    <h2>{{ language.text('seasonLoadFailed') }}</h2>
+    <button matButton="outlined" type="button" (click)="retry()">
+      <mat-icon svgIcon="hortinis:retry" />
+      {{ language.text('tryAgain') }}
+    </button>
+  </div>
+} @else if (state() === 'loading') {
+  <div class="top">
+    <h1 class="top__title" tabindex="-1">{{ language.text('seasonDraft') }}</h1>
+  </div>
+} @else {
+  @if (reviewing()) {
+    <hortinis-season-review
+      [rows]="views()"
+      [wide]="wide()"
+      [gardenName]="garden()?.name ?? ''"
+      [creating]="creating()"
+      [problem]="problem()"
+      (back)="closeReview()"
+      (finish)="finish($event)"
+      (create)="create()" />
+  } @else if (wide() || !editor().length) {
+    <div class="top">
+      <button
+        matIconButton
+        type="button"
+        [aria-label]="language.text('backTo', { page: language.text('plan') })"
+        (click)="leave()">
+        <mat-icon svgIcon="hortinis:back" />
+      </button>
+      <div class="top__title">
+        @if (wide()) {
+          <p class="top__crumb">{{ garden()?.name }} · {{ language.text('plan') }}</p>
+        }
+        <h1 tabindex="-1">{{ language.text('seasonDraft') }}</h1>
+      </div>
+      @if (!wide()) {
+        <button
+          matIconButton
+          type="button"
+          [aria-label]="language.text('moreFor', { name: language.text('seasonDraft') })"
+          [matMenuTriggerFor]="draftMenu">
+          <mat-icon svgIcon="hortinis:more" />
+        </button>
+        <mat-menu #draftMenu="matMenu" xPosition="before">
+          <button mat-menu-item type="button" (click)="discard()">
+            <mat-icon svgIcon="hortinis:delete" />
+            {{ language.text('discardDraft') }}
+          </button>
+        </mat-menu>
+      } @else if (views().length) {
+        <ng-container [ngTemplateOutlet]="saved" />
+        <button matButton type="button" (click)="discard()">
+          {{ language.text('discardDraft') }}
+        </button>
+        <button matButton="filled" type="button" (click)="review()">
+          {{ language.text('seasonReviewCreate') }}
+          <mat-icon iconPositionEnd svgIcon="hortinis:chevron-right" />
+        </button>
+      }
+    </div>
+    @if (!wide()) {
+      <div class="body">
+        <ng-container [ngTemplateOutlet]="saveState" />
+        <ng-container [ngTemplateOutlet]="saved" />
+        @if (!views().length) {
+          <ng-container [ngTemplateOutlet]="empty" />
+        }
+        @if (!spaces().length) {
+          <div class="no-spaces">
+            <mat-icon svgIcon="hortinis:bed" />
+            <span>
+              {{ language.text('seasonNoSpaces') }}
+              <button matButton type="button" (click)="addSpace()">
+                <mat-icon svgIcon="hortinis:plus" />
+                {{ language.text('addSpace') }}
+              </button>
+            </span>
+          </div>
+        }
+        @if (views().length) {
+          <hortinis-season-list
+            [rows]="views()"
+            (openRow)="open($event)"
+            (removeRow)="remove($event)" />
+        }
+      </div>
+      <div class="foot">
+        <button
+          [matButton]="views().length ? 'outlined' : 'filled'"
+          type="button"
+          class="add-crop"
+          (click)="addCrop()">
+          <mat-icon svgIcon="hortinis:plus" />
+          {{ language.text('addCrop') }}
+        </button>
+        @if (views().length) {
+          <button matButton="filled" type="button" (click)="review()">
+            {{ language.text('seasonReview') }}
+            <mat-icon iconPositionEnd svgIcon="hortinis:chevron-right" />
+          </button>
+        }
+      </div>
+    }
+  }
+
+  @if (!reviewing() && (wide() || editor().length)) {
+    <!-- One place for the editor, so crossing 760 px keeps what is typed. -->
+    <div
+      [class.columns]="wide()"
+      [class.columns--one]="wide() && !editor().length"
+      [class.crop-page]="!wide()">
+      @if (wide()) {
+        <div class="table">
+          <ng-container [ngTemplateOutlet]="saveState" />
+          @if (!views().length) {
+            <ng-container [ngTemplateOutlet]="empty" />
+          }
+          <hortinis-season-table
+            [rows]="views()"
+            [selectedId]="selected()?.id ?? null"
+            [catalog]="catalog()"
+            (selectRow)="select($event)"
+            (editRow)="edit($event.row, $event.field)"
+            (removeRow)="remove($event)"
+            (addCrop)="addNamed($event)" />
+        </div>
+      }
+      @for (row of editor(); track row.id) {
+        <section
+          [class.panel]="wide()"
+          [class.panel--open]="wide() && editing()"
+          [class.crop]="!wide()"
+          aria-labelledby="season-crop-name"
+          tabindex="-1"
+          (keydown.escape)="escape($event)">
+          <div [class.top]="!wide()" [class.panel__head]="wide()">
+            @if (!wide()) {
+              <button
+                matIconButton
+                type="button"
+                [aria-label]="language.text('back')"
+                (click)="closeEditor()">
+                <mat-icon svgIcon="hortinis:back" />
+              </button>
+              <h1 class="top__title" id="season-crop-name" tabindex="-1">{{ selectedName() }}</h1>
+            } @else {
+              <h2 id="season-crop-name">{{ selectedName() }}</h2>
+            }
+            <button
+              matIconButton
+              type="button"
+              [aria-label]="language.text('moreFor', { name: selectedName() })"
+              [matMenuTriggerFor]="cropMenu">
+              <mat-icon svgIcon="hortinis:more" />
+            </button>
+            <mat-menu #cropMenu="matMenu" xPosition="before">
+              <button mat-menu-item type="button" (click)="remove(row)">
+                <mat-icon svgIcon="hortinis:delete" />
+                {{ language.text('removeCrop') }}
+              </button>
+            </mat-menu>
+            @if (wide()) {
+              <button
+                matIconButton
+                type="button"
+                class="panel__close"
+                [aria-label]="language.text('close')"
+                (click)="closeEditor()">
+                <mat-icon svgIcon="hortinis:close" />
+              </button>
+            }
+          </div>
+          <div class="editor">
+            @if (!wide()) {
+              <ng-container [ngTemplateOutlet]="saveState" />
+            }
+            <hortinis-season-crop
+              [row]="row"
+              [spaces]="spaces()"
+              [catalog]="catalog()"
+              [windows]="windows.hasValue() ? windows.value() : undefined"
+              [windowsFailed]="!!windows.error()"
+              [facts]="facts() || undefined"
+              [factsFailed]="!!factsRead.error()"
+              (changeRow)="changeRow($event)"
+              (chooseSpacing)="chooseSpacing()"
+              (addSpace)="addSpace()" />
+          </div>
+          @if (!wide()) {
+            <div class="foot">
+              <button matButton="outlined" type="button" (click)="addCrop()">
+                <mat-icon svgIcon="hortinis:plus" />
+                {{ language.text('addAnotherCrop') }}
+              </button>
+              <button matButton="filled" type="button" (click)="closeEditor()">
+                <mat-icon svgIcon="hortinis:check" />
+                {{ language.text('cropDone') }}
+              </button>
+            </div>
+          }
+        </section>
+      }
+    </div>
+  }
+}

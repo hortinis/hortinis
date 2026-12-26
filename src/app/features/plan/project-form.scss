@@ -58,7 +58,8 @@
 
 .dates {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  // Side by side only where a day and its month fit, so none is cut off on a narrow phone.
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
 }
 

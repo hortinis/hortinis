@@ -1,0 +1,159 @@
+@let f = fields();
+<h2 class="heading" id="season-amount-heading">{{ language.text(heading()) }}</h2>
+@if (plain()) {
+  <mat-form-field class="field" subscriptSizing="dynamic">
+    <mat-label>{{ language.text(sow() ? 'seedsWord' : 'plantsWord') }}</mat-label>
+    <input
+      matInput
+      inputmode="numeric"
+      autocomplete="off"
+      [formField]="f.count"
+      (input)="typedCount()" />
+    @if (keptGoal(); as goal) {
+      <mat-hint>{{ language.text('goalKept', { goal }) }}</mat-hint>
+    }
+    @for (error of f.count().errors(); track $index) {
+      <mat-error>{{ error.message }}</mat-error>
+    }
+  </mat-form-field>
+  @if (total(); as total) {
+    <p class="note">{{ total }}</p>
+  }
+  @if (plainNote(); as note) {
+    <p class="info">
+      <mat-icon
+        [svgIcon]="facts()?.status === 'no-catalog' ? 'hortinis:catalog-off' : 'hortinis:info'" />
+      <span>{{ note }}</span>
+    </p>
+  }
+} @else {
+  <p class="hint">{{ language.text('enterOneAmount') }}</p>
+  <mat-button-toggle-group
+    class="kinds"
+    hideSingleSelectionIndicator
+    [formField]="f.kind"
+    aria-labelledby="season-amount-heading">
+    @for (choice of choices(); track choice.kind) {
+      <mat-button-toggle [value]="choice.kind">
+        @if (choice.chosen) {
+          <mat-icon svgIcon="hortinis:check" />
+        }
+        {{ language.text(choice.label) }}
+      </mat-button-toggle>
+    }
+  </mat-button-toggle-group>
+  @switch (f.kind().value()) {
+    @case ('count') {
+      <mat-form-field class="field" subscriptSizing="dynamic">
+        <mat-label>{{ language.text(sow() ? 'seedsWord' : 'plantsWord') }}</mat-label>
+        <input matInput inputmode="numeric" autocomplete="off" [formField]="f.count" />
+        @for (error of f.count().errors(); track $index) {
+          <mat-error>{{ error.message }}</mat-error>
+        }
+      </mat-form-field>
+    }
+    @case ('area') {
+      <mat-form-field class="field" subscriptSizing="dynamic">
+        <mat-label>{{ language.text('areaField') }}</mat-label>
+        <input
+          matInput
+          inputmode="decimal"
+          autocomplete="off"
+          [formField]="f.area"
+          (input)="f.whole().value.set(false)" />
+        @for (error of f.area().errors(); track $index) {
+          <mat-error>{{ error.message }}</mat-error>
+        }
+      </mat-form-field>
+    }
+    @default {
+      <mat-form-field class="field" subscriptSizing="dynamic">
+        <mat-label>{{ language.text('harvestField') }}</mat-label>
+        <input matInput inputmode="decimal" autocomplete="off" [formField]="f.harvest" />
+        @for (error of f.harvest().errors(); track $index) {
+          <mat-error>{{ error.message }}</mat-error>
+        }
+      </mat-form-field>
+    }
+  }
+  @if (total(); as total) {
+    <p class="note">{{ total }}</p>
+  }
+  @if (f.kind().value() === 'area' && space(); as space) {
+    @if (f.whole().value()) {
+      <p class="whole">
+        <mat-icon svgIcon="hortinis:check" />
+        {{ language.text('allOfSpace', { space: space.name }) }}
+      </p>
+    } @else if (area(); as area) {
+      <button matButton="outlined" type="button" class="fill" (click)="fill()">
+        <mat-icon svgIcon="hortinis:bed" />
+        {{ language.text('fillSpace', { space: space.name, area }) }}
+      </button>
+    }
+  }
+
+  @if (basis(); as basis) {
+    <div class="spacing">
+      <span class="spacing__text">
+        <span class="spacing__title" id="season-spacing-title">
+          {{ language.text('spacingWord') }}
+        </span>
+        &ngsp;
+        <span class="spacing__value">{{ spacing() }}</span>
+        @if (spacingNote(); as note) {
+          &ngsp;
+          <span class="spacing__value">{{ language.text(note) }}</span>
+        }
+      </span>
+      <button
+        matButton="outlined"
+        type="button"
+        id="season-spacing-button"
+        aria-labelledby="season-spacing-button season-spacing-title"
+        (click)="chooseSpacing.emit()">
+        <mat-icon svgIcon="hortinis:ruler" />
+        {{ language.text(basis.spacing ? 'change' : 'choose') }}
+      </button>
+    </div>
+  } @else {
+    <p class="hint" aria-live="polite">{{ language.text('readingGuidance') }}</p>
+  }
+
+  @if (lines().length) {
+    <div class="results">
+      <div aria-live="polite">
+        @for (line of lines(); track line.kind) {
+          <div class="line" [class.line--entered]="line.state === 'entered'">
+            <span class="line__label">{{ language.text(line.label) }}</span>
+            &ngsp;
+            <span class="line__value" [class.line__value--missing]="line.state === 'missing'">
+              {{ line.text }}
+            </span>
+            &ngsp;
+            <span class="line__kind">
+              @if (line.state === 'entered') {
+                <mat-icon svgIcon="hortinis:edit" />
+                {{ language.text('youEntered') }}
+              } @else if (line.state === 'estimated') {
+                {{ language.text('estimateWord') }}
+              }
+            </span>
+            @for (note of line.notes; track note) {
+              &ngsp;
+              <span class="line__note">{{ note }}</span>
+            }
+          </div>
+        }
+      </div>
+      @if (goal() && basis(); as evidence) {
+        <hortinis-project-estimate
+          class="how"
+          [goal]="goal()!"
+          [evidence]="evidence"
+          [sow]="sow()"
+          [cropName]="cropName()" />
+      }
+    </div>
+  }
+}

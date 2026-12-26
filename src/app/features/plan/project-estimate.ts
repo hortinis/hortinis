@@ -1,31 +1,23 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { AppLanguage } from '../../localization/app-language';
 import { type MessageKey } from '../../localization/messages.en';
+import { type CatalogYield, type EstimateBasis, type ProjectGoal } from '../crop-project';
+import { type Estimate, type SeasonEstimate } from '../season-draft';
+import { CatalogOrigin } from '../season/catalog-origin';
+import { estimateSeason } from '../season/season-estimate.rule';
 import {
-  type CatalogSpacing,
-  type CatalogYield,
-  type DefaultSpacing,
-  type EstimateBasis,
-  type ProjectGoal,
-  type SpacingDistance,
-  type ValueRange,
-} from '../crop-project';
-import { displayName } from '../planting/crop-search.rule';
-import { type Estimate } from '../season-draft';
-import { estimateSeason, plantsPerSquareMetre } from '../season/season-estimate.rule';
-import { contextText, joinedText, type Shown, shownText } from '../suggestion/catalog-text';
-import { goalText } from './project-text';
-
-const settingKeys: Readonly<Record<string, MessageKey>> = {
-  outdoor: 'contextOutdoor',
-  indoor: 'contextIndoor',
-  greenhouse: 'settingGreenhouse',
-  'heated-greenhouse': 'contextHeatedGreenhouse',
-  'unheated-cover': 'settingUnheatedCover',
-  unspecified: 'settingUnspecified',
-};
+  contextNotes,
+  densityText,
+  estimateText,
+  type Note,
+  rangeText,
+  spacingNotes,
+  spacingText,
+} from '../season/season-text';
+import { joinedText, shownText } from '../suggestion/catalog-text';
+import { countText, goalText } from './project-text';
 
 const timeBasisKeys: Readonly<Record<string, MessageKey>> = {
   'crop-cycle': 'yieldPerCropCycle',
@@ -39,21 +31,16 @@ interface Calculation {
   result: string;
 }
 
-/** A note with its label, such as "Growing context:". */
-interface Note {
-  label?: MessageKey;
-  value: Shown;
-}
-
 let nextId = 0;
 
 /**
- * "How this is estimated" of a project planned by harvest or area, collapsed: the arithmetic,
- * then the saved yield and spacing with their growing context, scope, source, review status and
- * release, or why a figure is missing (ADR-0025). It reads the saved copy only.
+ * "How this is estimated" of a project planned by harvest or area, or of a crop of the season
+ * draft, collapsed: the arithmetic, then the yield and spacing used with their growing context,
+ * scope, source, review status and release, or why a figure is missing (ADR-0025). It reads the
+ * evidence given only: a project's saved copy, or the active catalog's for a draft.
  */
 @Component({
-  imports: [MatIcon, NgTemplateOutlet],
+  imports: [CatalogOrigin, MatIcon, NgTemplateOutlet],
   selector: 'hortinis-project-estimate',
   styleUrl: './project-estimate.scss',
   templateUrl: './project-estimate.html',
@@ -61,7 +48,8 @@ let nextId = 0;
 export class ProjectEstimate {
   protected readonly language = inject(AppLanguage);
 
-  readonly goal = input.required<ProjectGoal>();
+  /** What the gardener entered: a number of seeds or plants only in a season draft. */
+  readonly goal = input.required<ProjectGoal | { kind: 'count'; amount: number }>();
   readonly evidence = input.required<EstimateBasis>();
   /** The project sows, so its plants are not the seeds to sow. */
   readonly sow = input(false);
@@ -85,33 +73,35 @@ export class ProjectEstimate {
     const goal = this.goal();
     const evidence = this.evidence();
     const { count, area, harvest } = estimateSeason(goal, evidence);
-    const areaText =
-      area.kind === 'entered' ? goalText(goal, this.language) : this.estimate(area, 1, ' m²');
-    const yieldText = this.yieldUsed() && `${this.range(this.yieldUsed()!, 2)} kg/m²`;
+    const entered =
+      goal.kind === 'count'
+        ? countText(this.sow() ? 'sown' : 'planted', goal.amount, this.language)
+        : goalText(goal, this.language);
+    const areaText = area.kind === 'entered' ? entered : this.estimate('area', area);
+    const yieldText = this.yieldUsed() && `${rangeText(this.yieldUsed()!, 2, this.language)} kg/m²`;
+    const perArea =
+      evidence.spacing &&
+      this.language.text('plantsPerArea', { value: densityText(evidence.spacing, this.language) });
     const steps: Calculation[] = [];
-    if (goal.kind === 'harvest' && areaText && yieldText) {
+    if (area.kind === 'estimated') {
       steps.push({
         label: 'estimateArea',
-        text: `${goalText(goal, this.language)} ÷ ${yieldText}`,
+        text: `${entered} ÷ ${goal.kind === 'count' ? perArea : yieldText}`,
         result: areaText,
       });
     }
-    const plants = this.estimate(count, 0);
-    if (plants && evidence.spacing) {
-      const density = plantsPerSquareMetre(evidence.spacing);
-      const densityText = this.range(density, density.minimum < 10 ? 1 : 0);
+    if (count.kind === 'estimated') {
       steps.push({
         label: 'estimatePlants',
-        text: `${areaText} × ${this.language.text('plantsPerArea', { value: densityText })}`,
-        result: plants,
+        text: `${areaText} × ${perArea}`,
+        result: this.estimate('count', count),
       });
     }
-    const kilograms = goal.kind === 'area' && this.estimate(harvest, 1, ' kg');
-    if (kilograms) {
+    if (harvest.kind === 'estimated') {
       steps.push({
         label: 'estimateHarvest',
         text: `${areaText} × ${yieldText}`,
-        result: kilograms,
+        result: this.estimate('harvest', harvest),
       });
     }
     return steps;
@@ -133,14 +123,18 @@ export class ProjectEstimate {
       reasons.push(this.language.text(key[used.reason], { crop }));
     }
     if (!spacing) {
-      reasons.push(this.language.text('spacingNotChosen'));
+      reasons.push(
+        this.language.text(
+          this.goal().kind === 'count' ? 'spacingNotChosenArea' : 'spacingNotChosen',
+        ),
+      );
     }
     return reasons;
   });
 
   protected readonly yieldValue = computed(() => {
     const used = this.yieldUsed();
-    return used && this.language.text('yieldPerArea', { value: this.range(used, 2) });
+    return used && this.language.text('yieldPerArea', { value: rangeText(used, 2, this.language) });
   });
 
   protected readonly yieldNotes = computed<Note[]>(() => {
@@ -150,54 +144,30 @@ export class ProjectEstimate {
 
   protected readonly spacingValue = computed(() => {
     const spacing = this.evidence().spacing;
-    if (!spacing) {
-      return undefined;
-    }
-    if (spacing.source === 'own') {
-      return this.language.text('spacingRows', {
-        inRow: this.language.number(spacing.withinRow),
-        between: this.language.number(spacing.betweenRows),
-      });
-    }
-    const { withinRow, betweenRows } = spacing.spacing;
-    const layout = spacing.source === 'catalog' ? spacing.spacing.layout : undefined;
-    const inRow = this.distance(withinRow);
-    const between = this.distance(betweenRows);
-    return layout === 'block' && inRow === between
-      ? this.language.text('spacingBlock', { inRow })
-      : this.language.text('spacingRows', { inRow, between });
+    return spacing && spacingText(spacing, this.language);
   });
 
   protected readonly spacingNotes = computed<Note[]>(() => {
     const spacing = this.evidence().spacing;
-    switch (spacing?.source) {
-      case 'catalog':
-        return this.notesOfSpacing(spacing.spacing);
-      case 'default': {
-        const key =
-          spacing.spacing.method === 'sown' ? 'defaultSpacingSown' : 'defaultSpacingPlanted';
-        return [
-          { value: { text: this.language.text(key) } },
-          ...this.contextNotes(spacing.spacing, []),
-        ];
-      }
-      default:
-        return [];
-    }
+    return spacing ? spacingNotes(spacing, this.language) : [];
   });
 
-  protected scope({ scope }: CatalogYield | CatalogSpacing | DefaultSpacing): string {
-    return this.language.text(
-      scope === 'variety' ? 'scopeVariety' : scope === 'crop' ? 'scopeCrop' : 'scopeBroaderCrop',
-    );
-  }
-
-  protected subject({
-    subjectNames,
-    subjectId,
-  }: CatalogYield | CatalogSpacing | DefaultSpacing): Shown {
-    return displayName(subjectNames, this.language.language()) ?? { text: subjectId };
-  }
+  /**
+   * The note under a result that uses a yield. Only a catalog spacing from another source than
+   * the yield's comes from other growing conditions.
+   */
+  protected readonly caution = computed<MessageKey | undefined>(() => {
+    const used = this.yieldUsed();
+    const spacing = this.spacing();
+    if (!used) {
+      return undefined;
+    }
+    const sourceOf = ({ source }: { source?: CatalogYield['source'] }) =>
+      source?.url ?? source?.label;
+    return spacing && (!sourceOf(used) || sourceOf(used) !== sourceOf(spacing))
+      ? 'estimateMixed'
+      : 'estimateYieldOnly';
+  });
 
   private notesOfYield(used: CatalogYield): Note[] {
     const notes: Note[] = [];
@@ -222,66 +192,10 @@ export class ProjectEstimate {
     if (used.places.length) {
       notes.push({ value: joinedText(used.places, this.language, ', ') });
     }
-    return [...notes, ...this.contextNotes(used, used.notes)];
+    return [...notes, ...contextNotes(used, used.notes, this.language)];
   }
 
-  private notesOfSpacing(spacing: CatalogSpacing): Note[] {
-    const notes: Note[] = [];
-    const add = (label: MessageKey | undefined, texts: CatalogSpacing['conditions']) => {
-      if (texts.length) {
-        notes.push({ ...(label ? { label } : {}), value: joinedText(texts, this.language) });
-      }
-    };
-    if (spacing.setting) {
-      const key = settingKeys[spacing.setting];
-      notes.push({ value: { text: key ? this.language.text(key) : spacing.setting } });
-    }
-    add('appliesToLabel', spacing.applicability);
-    add('whenLabel', spacing.conditions);
-    add(undefined, spacing.guidance ? [spacing.guidance] : []);
-    add('settingLabel', spacing.sourceSetting ? [spacing.sourceSetting] : []);
-    add('qualificationLabel', spacing.qualifications);
-    const reference = spacing.withinRow.reference ?? spacing.betweenRows.reference;
-    add(undefined, reference ? [reference] : []);
-    return [...notes, ...this.contextNotes(spacing, [])];
-  }
-
-  private contextNotes(
-    { context }: CatalogYield | CatalogSpacing | DefaultSpacing,
-    written: CatalogYield['notes'],
-  ): Note[] {
-    const known = contextText(context, this.language);
-    return [
-      ...(known ? [{ label: 'growingContextLabel', value: { text: known } } as const] : []),
-      // The catalog's notes name their own subject, such as "Growing system: …".
-      ...written.map((note) => ({ value: shownText(note, this.language) })),
-    ];
-  }
-
-  private distance(distance: SpacingDistance): string {
-    const text = this.range(distance, 1);
-    return distance.approximate ? this.language.text('amountAbout', { amount: text }) : text;
-  }
-
-  private estimate(estimate: Estimate, digits: number, unit = ''): string {
-    return estimate.kind === 'estimated' ? `${this.range(estimate, digits)}${unit}` : '';
-  }
-
-  /**
-   * "1.3–2", or one figure when both ends round to the same; small areas keep two decimals. A
-   * value that would round to 0 keeps its first digit instead: "0.3–1".
-   */
-  private range({ minimum, maximum }: ValueRange, digits: number): string {
-    const number = (value: number) => {
-      const decimals = digits && value < 0.1 ? 2 : digits;
-      return new Intl.NumberFormat(
-        this.language.language(),
-        value > 0 && Number(value.toFixed(decimals)) === 0
-          ? { maximumSignificantDigits: 1 }
-          : { maximumFractionDigits: decimals },
-      ).format(value);
-    };
-    const [from, to] = [number(minimum), number(maximum)];
-    return from === to ? from : `${from}⁠–⁠${to}`;
+  private estimate(kind: keyof SeasonEstimate, estimate: Estimate): string {
+    return estimate.kind === 'estimated' ? estimateText(kind, estimate, this.language) : '';
   }
 }

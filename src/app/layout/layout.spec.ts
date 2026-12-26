@@ -65,6 +65,7 @@ describe('Layout', () => {
               { path: 'tasks/:gardenId', component: Page },
               { path: 'plan', component: Page },
               { path: 'plan/:gardenId', component: Page },
+              { path: 'plan/:gardenId/season', component: Page },
               { path: 'history', component: Page },
               { path: 'history/:gardenId', component: Page },
               { path: 'gardens', component: Page },
@@ -253,5 +254,26 @@ describe('Layout', () => {
 
     expect(sidenav().classList).not.toContain('mat-drawer-opened');
     expect(document.activeElement).toBe(menuButton());
+  });
+
+  it('gives the season draft the whole screen, then comes back with Plan current', async () => {
+    await harness.navigateByUrl('/plan/g1/season');
+    await stable();
+    expect(query('.bar')).toBeNull();
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+
+    wide.set(true);
+    await stable();
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+
+    await harness.navigateByUrl('/plan/g1');
+    await stable();
+    expect(sidenav().classList).toContain('mat-drawer-opened');
+    expect(queryAll('[aria-current="page"]').map(text)).toEqual(['Plan']);
+
+    wide.set(false);
+    await stable();
+    expect(query('.bar')).not.toBeNull();
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
   });
 });

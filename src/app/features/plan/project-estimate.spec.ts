@@ -35,6 +35,7 @@ const used: CatalogYield = {
 
 const spacing: CatalogSpacing = {
   ...origin,
+  source: { label: 'example.com', url: 'https://example.com/spacing' },
   factId: 'spacing',
   id: 'spacing/0/0',
   scope: 'broader-crop',
@@ -59,7 +60,10 @@ describe('ProjectEstimate', () => {
   const text = (element: Element | null | undefined) =>
     element?.textContent?.replace(/⁠/g, '').replace(/\s+/g, ' ').trim() ?? '';
 
-  async function render(goal: ProjectGoal, evidence: EstimateBasis): Promise<HTMLElement> {
+  async function render(
+    goal: ProjectGoal | { kind: 'count'; amount: number },
+    evidence: EstimateBasis,
+  ): Promise<HTMLElement> {
     const fixture = TestBed.createComponent(ProjectEstimate);
     fixture.componentRef.setInput('goal', goal);
     fixture.componentRef.setInput('evidence', evidence);
@@ -223,5 +227,41 @@ describe('ProjectEstimate', () => {
       expected,
       'No spacing was chosen, so the number of plants is not estimated.',
     ]);
+  });
+
+  it('explains an area from seeds, counting each as a plant', async () => {
+    const root = await render({ kind: 'count', amount: 60 }, full);
+
+    expect(steps(root)).toEqual([
+      'Area: 60 seeds ÷ 44–133 plants/m² = 0.4–1.4 m²',
+      'Harvest: 0.4–1.4 m² × 5–8 kg/m² = 2.3–10.8 kg',
+    ]);
+    expect(text(root.querySelector('.body'))).toContain(
+      'This counts every seed as one full-grown plant.',
+    );
+
+    const none = await render({ kind: 'count', amount: 60 }, { yield: full.yield });
+    expect(missing(none)).toEqual(['No spacing was chosen, so the area is not estimated.']);
+  });
+
+  it('names two sources only when the yield and a catalog spacing have different ones', async () => {
+    const note = async (evidence: EstimateBasis) =>
+      text((await render({ kind: 'harvest', kilograms: 10 }, evidence)).querySelector('.mixed'));
+    const other = 'The yield comes from its own growing conditions.';
+
+    await expect(note(full)).resolves.toContain('come from different sources');
+    await expect(
+      note({ ...full, spacing: { source: 'own', withinRow: 5, betweenRows: 20 } }),
+    ).resolves.toContain(other);
+    await expect(
+      note({
+        ...full,
+        spacing: { source: 'catalog', spacing: { ...spacing, source: origin.source } },
+      }),
+    ).resolves.toContain(other);
+    await expect(note({ yield: full.yield })).resolves.toContain(other);
+    await expect(note({ ...full, yield: { kind: 'missing', reason: 'no-yield' } })).resolves.toBe(
+      '',
+    );
   });
 });

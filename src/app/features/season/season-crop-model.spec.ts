@@ -1,0 +1,89 @@
+import { type LocalDate } from '../../utils/local-date.rule';
+import { generateUuidV7 } from '../../utils/uuid-v7';
+import { type SeasonRow } from '../season-draft';
+import { type Space } from '../space';
+import {
+  modelRow,
+  parsePositive,
+  rowModel,
+  sameRow,
+  type SeasonCropModel,
+} from './season-crop-model';
+
+const day = (value: string) => value as LocalDate;
+const bed: Space = {
+  id: generateUuidV7(),
+  gardenId: generateUuidV7(),
+  name: 'Bed',
+  rectangle: { x: 0, y: 0, width: 6, length: 1.2 },
+};
+const full: SeasonRow = {
+  id: generateUuidV7(),
+  crop: { source: 'catalog', subjectId: 'carrot', release: '1', names: { en: 'Carrot' } },
+  variety: { source: 'own', name: 'Touchon' },
+  spaceId: bed.id,
+  start: 'sown',
+  dates: { start: day('2027-03-15'), end: day('2027-03-28') },
+  repeat: { count: 4, weeksApart: 3 },
+  entry: { kind: 'harvest', kilograms: 2.5 },
+  spacing: { source: 'own', withinRow: 5, betweenRows: 20 },
+};
+
+describe('season crop model', () => {
+  const save = (change: Partial<SeasonCropModel>, row = full, spaces = [bed]) =>
+    modelRow({ ...rowModel(row, spaces, 'en'), ...change }, row, spaces, 'en');
+
+  it.each<Partial<SeasonRow>>([
+    {},
+    { entry: { kind: 'count', amount: 1200 } },
+    { entry: { kind: 'area', squareMetres: 1.23456 } },
+    { entry: { kind: 'whole-space' }, repeat: undefined, dates: 'no-date' },
+  ])('gives back the row it was filled in from: %o', (fields) => {
+    const row = JSON.parse(JSON.stringify({ ...full, ...fields })) as SeasonRow;
+    for (const language of ['en', 'fr'] as const) {
+      expect(modelRow(rowModel(row, [bed], language), row, [bed], language)).toEqual(row);
+    }
+  });
+
+  it('keeps the saved value of a field with an error and saves the others', () => {
+    expect(save({ harvest: 'lots', start: 'planted' })).toEqual({ ...full, start: 'planted' });
+    expect(save({ windowEnd: day('2027-03-01'), start: 'planted' }).dates).toEqual(full.dates);
+    expect(save({ names: { cropText: ' ', crop: null, varietyText: '', variety: null } })).toEqual(
+      full,
+    );
+  });
+
+  it('needs both dates, and dates to repeat', () => {
+    expect(save({ windowEnd: null })).not.toHaveProperty('dates');
+    expect(save({ windowEnd: null })).not.toHaveProperty('repeat');
+    expect(save({ noDate: true })).toMatchObject({ dates: 'no-date' });
+    expect(save({ noDate: true })).not.toHaveProperty('repeat');
+  });
+
+  it('drops a space the garden no longer has and an emptied amount', () => {
+    expect(save({}, full, [])).not.toHaveProperty('spaceId');
+    expect(save({ harvest: '' })).not.toHaveProperty('entry');
+    // Each kind keeps its own text, so the harvest is not an area.
+    expect(save({ kind: 'area' })).not.toHaveProperty('entry');
+    expect(save({ kind: 'area', area: '2,5' }).entry).toEqual({ kind: 'area', squareMetres: 2.5 });
+  });
+
+  it('trims the gardener’s own names', () => {
+    const names = { cropText: ' Bean ', crop: null, varietyText: ' ', variety: null };
+    expect(save({ names })).toMatchObject({ crop: { source: 'own', name: 'Bean' } });
+    expect(save({ names })).not.toHaveProperty('variety');
+  });
+
+  it('reads numbers above 0 and compares rows by value', () => {
+    expect(['', '0', '0.0', '1,5', 'x'].map(parsePositive)).toEqual([
+      null,
+      undefined,
+      undefined,
+      1.5,
+      undefined,
+    ]);
+    const { id, crop, ...rest } = full;
+    expect(sameRow(full, { ...rest, crop, id })).toBe(true);
+    expect(sameRow(full, { ...full, start: 'planted' })).toBe(false);
+  });
+});

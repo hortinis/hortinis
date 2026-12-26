@@ -1,0 +1,199 @@
+import { type SchemaPathTree, validate } from '@angular/forms/signals';
+import { type AppLanguage, type Language } from '../../localization/app-language';
+import { type LocalDate } from '../../utils/local-date.rule';
+import { type HortinisUuid } from '../../utils/uuid-v7';
+import { parseMetres } from '../plan/metres.rule';
+import { type PlantName } from '../planting';
+import { plantNameText } from '../planting/crop-search.rule';
+import { parseAmount } from '../planting/planting-form/amount.rule';
+import { type CropNames } from '../planting/planting-form/crop-fields';
+import { type SeasonEntry, type SeasonRow } from '../season-draft';
+import { type Space } from '../space';
+import { spaceArea } from './season-draft.rule';
+
+/** The value the gardener enters; each keeps its own text while the crop is open. */
+export type EntryKind = 'count' | 'area' | 'harvest';
+
+/** What a crop of the season draft edits. */
+export interface SeasonCropModel {
+  names: CropNames;
+  spaceId: string;
+  start: 'sown' | 'planted';
+  windowStart: LocalDate | null;
+  windowEnd: LocalDate | null;
+  noDate: boolean;
+  repeat: boolean;
+  repeatCount: number;
+  weeksApart: number;
+  kind: EntryKind;
+  count: string;
+  area: string;
+  harvest: string;
+  /** The area is the whole space, whatever its size. */
+  whole: boolean;
+}
+
+/**
+ * A number above 0 as typed, with a decimal point or comma: `null` when empty, `undefined` when
+ * it is not one.
+ */
+export function parsePositive(text: string): number | null | undefined {
+  const value = parseMetres(text);
+  return value === 0 ? undefined : value;
+}
+
+export function rowModel(
+  row: SeasonRow,
+  spaces: readonly Space[],
+  language: Language,
+): SeasonCropModel {
+  const { crop, variety, entry, dates, repeat } = row;
+  const window = dates === 'no-date' ? undefined : dates;
+  const space = spaces.find(({ id }) => id === row.spaceId);
+  const squareMetres =
+    entry?.kind === 'area'
+      ? entry.squareMetres
+      : entry?.kind === 'whole-space'
+        ? spaceArea(space)
+        : undefined;
+  return {
+    names: {
+      cropText: plantNameText(crop, language).text,
+      crop: crop.source === 'catalog' ? crop : null,
+      varietyText: variety ? plantNameText(variety, language).text : '',
+      variety: variety?.source === 'catalog' ? variety : null,
+    },
+    spaceId: space?.id ?? '',
+    start: row.start,
+    windowStart: window?.start ?? null,
+    windowEnd: window?.end ?? null,
+    noDate: dates === 'no-date',
+    repeat: !!repeat,
+    repeatCount: repeat?.count ?? 2,
+    weeksApart: repeat?.weeksApart ?? 2,
+    kind: entry?.kind === 'whole-space' ? 'area' : (entry?.kind ?? 'count'),
+    count: entry?.kind === 'count' ? String(entry.amount) : '',
+    area: squareMetres === undefined ? '' : decimalText(squareMetres, language),
+    harvest: entry?.kind === 'harvest' ? decimalText(entry.kilograms, language) : '',
+    whole: entry?.kind === 'whole-space',
+  };
+}
+
+/** A number as typed, with every decimal it has, so showing it never changes it. */
+function decimalText(value: number, language: Language): string {
+  return new Intl.NumberFormat(language, {
+    maximumFractionDigits: 20,
+    useGrouping: false,
+  }).format(value);
+}
+
+/**
+ * The row to save for a form. A field with an error keeps what `saved` has, so the others are
+ * saved all the same, and a space the garden no longer has is dropped.
+ */
+export function modelRow(
+  model: SeasonCropModel,
+  saved: SeasonRow,
+  spaces: readonly Space[],
+  language: Language,
+): SeasonRow {
+  const { names, windowStart: start, windowEnd: end } = model;
+  const blank = !names.crop && !names.cropText.trim();
+  const crop: PlantName = blank ? saved.crop : (names.crop ?? own(names.cropText));
+  const variety = blank
+    ? saved.variety
+    : (names.variety ?? (names.varietyText.trim() ? own(names.varietyText) : undefined));
+  const dates = model.noDate
+    ? 'no-date'
+    : start && end
+      ? end < start
+        ? saved.dates
+        : { start, end }
+      : undefined;
+  const entry = modelEntry(model, saved, language);
+  return {
+    id: saved.id,
+    crop,
+    ...(variety ? { variety } : {}),
+    ...(spaces.some(({ id }) => id === model.spaceId)
+      ? { spaceId: model.spaceId as HortinisUuid }
+      : {}),
+    start: model.start,
+    ...(dates ? { dates } : {}),
+    ...(model.repeat && dates && dates !== 'no-date'
+      ? { repeat: { count: model.repeatCount, weeksApart: model.weeksApart } }
+      : {}),
+    ...(entry ? { entry } : {}),
+    ...(saved.spacing ? { spacing: saved.spacing } : {}),
+  };
+}
+
+const own = (name: string): PlantName => ({ source: 'own', name: name.trim() });
+
+function modelEntry(
+  { kind, count, area, harvest, whole }: SeasonCropModel,
+  saved: SeasonRow,
+  language: Language,
+): SeasonEntry | undefined {
+  if (kind === 'area' && whole) {
+    return { kind: 'whole-space' };
+  }
+  const value =
+    kind === 'count'
+      ? parseAmount(count, language)
+      : parsePositive(kind === 'area' ? area : harvest);
+  if (value === undefined) {
+    return saved.entry;
+  }
+  if (value === null) {
+    return undefined;
+  }
+  switch (kind) {
+    case 'count':
+      return { kind, amount: value };
+    case 'area':
+      return { kind, squareMetres: value };
+    default:
+      return { kind, kilograms: value };
+  }
+}
+
+/** Whether two rows hold the same values, whatever the order of their keys. */
+export function sameRow(a: SeasonRow, b: SeasonRow): boolean {
+  return ordered(a) === ordered(b);
+}
+
+const ordered = (row: SeasonRow) =>
+  JSON.stringify(row, (_key, value: unknown) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+      : value,
+  );
+
+/** Nothing is required but the crop; what is entered must be valid to be saved. */
+export function seasonCropSchema(
+  crop: SchemaPathTree<SeasonCropModel>,
+  language: AppLanguage,
+): void {
+  validate(crop.names.cropText, ({ value }) =>
+    value().trim() ? undefined : { kind: 'crop-blank', message: language.text('cropRequired') },
+  );
+  validate(crop.windowEnd, ({ value, valueOf }) => {
+    const [start, end] = [valueOf(crop.windowStart), value()];
+    return start && end && end < start && !valueOf(crop.noDate)
+      ? { kind: 'window-reversed', message: language.text('windowReversed') }
+      : undefined;
+  });
+  validate(crop.count, ({ value }) =>
+    parseAmount(value(), language.language()) === undefined
+      ? { kind: 'amount-invalid', message: language.text('amountInvalid') }
+      : undefined,
+  );
+  for (const field of [crop.area, crop.harvest]) {
+    validate(field, ({ value }) =>
+      parsePositive(value()) === undefined
+        ? { kind: 'amount-invalid', message: language.text('decimalInvalid') }
+        : undefined,
+    );
+  }
+}

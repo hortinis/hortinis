@@ -1,0 +1,143 @@
+<table>
+  <colgroup>
+    <col style="width: 20%" />
+    <col style="width: 15%" />
+    <col style="width: 17%" />
+    <col style="width: 13%" />
+    <col style="width: 13%" />
+    <col style="width: 15%" />
+    <col style="width: 7%" />
+  </colgroup>
+  <thead>
+    <tr>
+      <th scope="col">{{ language.text('crop') }}</th>
+      <th scope="col">{{ language.text('space') }}</th>
+      <th scope="col">{{ language.text('datesColumn') }}</th>
+      <th scope="col">{{ language.text('countColumn') }}</th>
+      <th scope="col">{{ language.text('areaWord') }}</th>
+      <th scope="col">{{ language.text('harvestWord') }}</th>
+      <td></td>
+    </tr>
+  </thead>
+  <tbody #body>
+    @for (item of items(); track item.row.id; let index = $index) {
+      @let selected = item.row.id === selectedId();
+      <!-- The crop's button gives the keyboard what a click on a cell does. -->
+      <tr [attr.data-row]="item.row.id" [class.selected]="selected">
+        <th scope="row" (click)="editRow.emit({ row: item.row, field: 'crop' })">
+          <button
+            type="button"
+            class="name"
+            [tabIndex]="item.row.id === tabStop() ? 0 : -1"
+            [attr.aria-current]="selected ? 'true' : null"
+            [attr.aria-label]="item.name"
+            (keydown.arrowdown)="move($event, index, 1)"
+            (keydown.arrowup)="move($event, index, -1)"
+            (click)="$event.stopPropagation(); editRow.emit({ row: item.row })">
+            {{ item.crop }}
+          </button>
+          <span class="sub">{{ item.variety }}</span>
+        </th>
+        <td (click)="editRow.emit({ row: item.row, field: 'space' })">
+          @if (item.space) {
+            {{ item.space }}
+            <span class="sub">{{ item.spaceSub }}</span>
+          } @else {
+            <span class="missing">
+              <mat-icon svgIcon="hortinis:error" />
+              {{ language.text('missingValue') }}
+            </span>
+          }
+        </td>
+        <td (click)="editRow.emit({ row: item.row, field: 'dates' })">
+          @if (item.dates) {
+            {{ item.dates }}
+          } @else {
+            <span class="missing">
+              <mat-icon svgIcon="hortinis:error" />
+              {{ language.text('missingValue') }}
+            </span>
+          }
+          <span class="sub">{{ item.datesSub }}</span>
+        </td>
+        @for (value of item.values; track value.kind) {
+          <td (click)="editRow.emit({ row: item.row, field: 'amount' })">
+            <span class="cdk-visually-hidden">{{ value.label }}</span>
+            <span aria-hidden="true" [class]="value.state">
+              {{ value.state === 'estimated' ? '≈ ' : '' }}{{ value.text }}
+            </span>
+            @if (value.sub) {
+              <span class="sub">{{ value.sub }}</span>
+            }
+          </td>
+        }
+        <td class="action">
+          <button
+            matIconButton
+            type="button"
+            [aria-label]="language.text('moreFor', { name: item.name })"
+            [matMenuTriggerFor]="menu">
+            <mat-icon svgIcon="hortinis:more" />
+          </button>
+          <mat-menu #menu="matMenu" xPosition="before">
+            <button mat-menu-item type="button" (click)="removeRow.emit(item.row)">
+              <mat-icon svgIcon="hortinis:delete" />
+              {{ language.text('removeCrop') }}
+            </button>
+          </mat-menu>
+        </td>
+      </tr>
+    }
+    <tr>
+      <td colspan="7">
+        <div class="add">
+          <mat-icon svgIcon="hortinis:plus" />
+          <input
+            id="season-add"
+            type="text"
+            autocomplete="off"
+            [attr.aria-label]="language.text('typeCrop')"
+            [placeholder]="language.text('typeCrop')"
+            [formField]="typed"
+            [matAutocomplete]="panel"
+            (keydown.enter)="enter($event)" />
+        </div>
+        <mat-autocomplete
+          #panel="matAutocomplete"
+          hideSingleSelectionIndicator
+          [displayWith]="optionText"
+          (optionSelected)="chosen($event)">
+          @for (option of options(); track option.id) {
+            <mat-option [value]="option.name">
+              <span [attr.lang]="option.shown?.language">{{ option.shown?.text }}</span>
+            </mat-option>
+          }
+        </mat-autocomplete>
+      </td>
+    </tr>
+  </tbody>
+</table>
+@if (items().length) {
+  <div class="legend">
+    <span>
+      <span class="entered">10&nbsp;kg</span>
+      {{ language.text('youEntered') }}
+    </span>
+    <span class="estimated">
+      ≈ {{ language.number(1.3) }}–2&nbsp;m² {{ language.text('estimateWord') }}
+    </span>
+    <span class="legend__keys">
+      <kbd>↑</kbd>
+      <kbd>↓</kbd>
+      {{ language.text('keyRows') }}
+    </span>
+    <span>
+      <kbd>{{ language.text('keyEnterName') }}</kbd>
+      {{ language.text('keyEditCrop') }}
+    </span>
+    <span>
+      <kbd>{{ language.text('keyEscapeName') }}</kbd>
+      {{ language.text('keyBackToList') }}
+    </span>
+  </div>
+}

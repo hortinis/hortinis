@@ -1,0 +1,152 @@
+// Looks shared by the season draft screens (work/designs/garden-walk-m7).
+$wide: '(min-width: 760px)';
+$estimate: light-dark(#eef1f4, #2b3640);
+$on-estimate: light-dark(#37485a, #c5d5e4);
+$planned: light-dark(#f6e8cc, #4f412a);
+$on-planned: light-dark(#573d0f, #f4dfba);
+$growing: light-dark(#dcebd6, #2f4a33);
+$on-growing: light-dark(#76966f, #8fb287);
+
+@mixin alert {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mat-sys-error) 12%, var(--hortinis-card));
+  font: 400 0.9375rem/1.375rem system-ui;
+
+  > mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-error);
+  }
+}
+
+// The bar at the top and the actions at the bottom of a season screen.
+@mixin bars {
+  .top {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    padding: 12px 4px 4px;
+
+    @media #{$wide} {
+      gap: 12px;
+      padding: 16px 32px 12px;
+    }
+
+    &__title {
+      flex: 1;
+      min-width: 0;
+    }
+
+    h1 {
+      margin: 0;
+      font: 400 1.375rem/1.75rem system-ui;
+      overflow-wrap: anywhere;
+
+      @media #{$wide} {
+        font-size: 1.75rem;
+        line-height: 2.25rem;
+      }
+    }
+
+    &__crumb {
+      margin: 0;
+      color: var(--mat-sys-on-surface-variant);
+      font: 400 0.8125rem/1.125rem system-ui;
+    }
+  }
+
+  .foot {
+    position: sticky;
+    z-index: 2;
+    bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: auto;
+    padding: 12px 16px calc(env(safe-area-inset-bottom) + 12px);
+    border-top: 1px solid var(--mat-sys-outline-variant);
+    background: var(--hortinis-background);
+
+    @media #{$wide} {
+      padding: 12px 32px 20px;
+    }
+
+    > button {
+      flex: 1 1 110px;
+      height: auto;
+      min-height: 52px;
+      border-radius: 26px;
+
+      @media #{$wide} {
+        flex: 0 0 auto;
+        min-height: 48px;
+      }
+    }
+  }
+}
+
+// What the gardener entered in bold, with its main estimate.
+@mixin summary {
+  .summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    margin-top: 3px;
+    font: 400 0.8125rem/1.125rem system-ui;
+
+    b {
+      font-weight: 600;
+    }
+
+    &__estimate {
+      color: $on-estimate;
+    }
+  }
+}
+
+@mixin table {
+  table {
+    width: 100%;
+    overflow: hidden;
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-collapse: separate;
+    border-radius: 16px;
+    background: var(--hortinis-card);
+    border-spacing: 0;
+    font: 400 0.875rem/1.25rem system-ui;
+    table-layout: fixed;
+  }
+
+  th,
+  td {
+    padding: 10px;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    overflow-wrap: anywhere;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  tbody:last-child > tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  thead th,
+  thead td {
+    background: var(--hortinis-navigation);
+    color: var(--mat-sys-on-surface-variant);
+    font: 500 0.75rem/1rem system-ui;
+  }
+
+  .sub {
+    display: block;
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.8125rem/1.125rem system-ui;
+  }
+}
