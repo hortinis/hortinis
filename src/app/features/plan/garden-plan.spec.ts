@@ -232,14 +232,17 @@ describe('GardenPlan', () => {
         name: string,
         width: number,
         length: number,
-        projects: number,
+        projects: number | ProjectMarker['state'][],
         detail = false,
+        growing = 0,
       ): Promise<void> {
+        const states =
+          typeof projects === 'number'
+            ? Array.from({ length: projects }, () => 'planned' as const)
+            : projects;
         await render({
-          spaces: [space(1, name, { rectangle: { x: 0.5, y: 0.5, width, length } })],
-          markers: Array.from({ length: projects }, (_, index) =>
-            marker(`Crop ${index}`, 'space-1'),
-          ),
+          spaces: [space(1, name, { rectangle: { x: 0.5, y: 0.5, width, length }, growing })],
+          markers: states.map((state, index) => marker(`Crop ${index}`, 'space-1', { state })),
           detail,
         });
       }
@@ -318,11 +321,39 @@ describe('GardenPlan', () => {
         expect(text(shape('space-1').querySelector('.name'))).toBe('North bed');
         expect(corners()).toHaveLength(0);
         expect(circles()).toHaveLength(1);
-        expect(text(more())).toBe('+5');
+        // It stands for every project, so it does not say "more".
+        expect(text(more())).toBe('5');
+        expect(more()!.getAttribute('aria-label')).toBe('5 planned');
 
         await renderBed('North bed', 3.6, 1.2, 1);
 
         expect(corners()).toHaveLength(1);
+        expect(more()).toBeNull();
+      });
+
+      it('gives the count the most urgent state among the projects it stands for', async () => {
+        const classes = () => Array.from(more()!.querySelector('circle')!.classList);
+
+        await renderBed('North bed', 3.6, 1.2, ['planned', 'waiting', 'overdue']);
+        expect(classes()).toEqual(['marker', 'marker--overdue']);
+
+        await renderBed('North bed', 3.6, 1.2, ['planned', 'waiting']);
+        expect(classes()).toEqual(['marker', 'marker--waiting']);
+
+        // An overdue project with its own marker does not mark the rest.
+        await renderBed('North bed', 6, 1.2, ['planned', 'overdue', 'planned', 'planned']);
+        expect(corners()[1]!.classList).toContain('marker--overdue');
+        expect(text(more())).toBe('+2');
+        expect(classes()).toEqual(['marker']);
+      });
+
+      it('uses the badge row when more markers fit there than at the bottom', async () => {
+        TestBed.inject(AppLanguage).select('fr');
+        await renderBed('Bed 1', 4.1, 1.9, 2, true, 3);
+
+        expect(text(shape('space-1').querySelector('.detail'))).toBe('3 en culture');
+        expect(covered()).toEqual([]);
+        expect(corners()).toHaveLength(2);
         expect(more()).toBeNull();
       });
 

@@ -47,10 +47,12 @@ interface MarkerShape {
   r: number;
 }
 
-/** The "+3" marker standing for a space's corner markers that do not fit. */
+/** The "+3" marker standing for a space's corner markers that do not fit, or "3" for all. */
 interface MoreShape {
   spaceId: string;
-  count: number;
+  text: string;
+  /** The most urgent state among the projects it stands for. */
+  state: ProjectMarker['state'];
   label: string;
   x: number;
   y: number;
@@ -206,8 +208,8 @@ export class GardenPlan {
         continue;
       }
       // Markers run right to left from the bottom corner and stop before the space's left edge
-      // and the badge or text on their row; a "+n" marker stands for the rest. A row with no
-      // room moves up beside the badge, or keeps one circle in the corner.
+      // and the badge or text on their row; a "+n" marker stands for the rest. The row moves
+      // up beside the badge when more fit there. With no room, one circle stays in the corner.
       const step = 2 * r + 4;
       const taken = [
         { top: badge.y - badge.r, bottom: badge.y + badge.r, right: badge.x + badge.r },
@@ -222,21 +224,29 @@ export class GardenPlan {
       const room = (row: number) => {
         const beside = taken.filter(({ top, bottom }) => row + r > top && row - r < bottom);
         const left = Math.max(x, ...beside.map(({ right }) => right));
-        return Math.floor((x + width - 4 - left) / step);
+        return Math.max(0, Math.floor((x + width - 4 - left) / step));
       };
       const bottomRow = y + height - r - 4;
-      const row = [bottomRow, badge.y].find((row) => room(row) > 0) ?? bottomRow;
+      const row =
+        room(bottomRow) < markers.length && room(badge.y) > room(bottomRow) ? badge.y : bottomRow;
       const fits = Math.max(1, room(row));
       const shown = markers.length > fits ? fits - 1 : markers.length;
       const at = (index: number) => ({ x: x + width - r - 4 - index * step, y: row, r });
       markers.slice(0, shown).forEach((marker, index) => corner.push({ marker, ...at(index) }));
-      const rest = markers.length - shown;
+      const hidden = markers.slice(shown);
+      const rest = hidden.length;
       if (rest > 0) {
         more.push({
           spaceId,
-          count: rest,
+          text: shown ? `+${rest}` : `${rest}`,
+          state:
+            (['overdue', 'waiting'] as const).find((state) =>
+              hidden.some((marker) => marker.state === state),
+            ) ?? 'planned',
           label: this.language.text(
-            this.language.plural(rest, 'moreProjectsOne', 'moreProjectsOther'),
+            shown
+              ? this.language.plural(rest, 'moreProjectsOne', 'moreProjectsOther')
+              : this.language.plural(rest, 'plannedCountOne', 'plannedCountOther'),
             { count: this.language.number(rest) },
           ),
           ...at(shown),
