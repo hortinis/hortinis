@@ -223,6 +223,149 @@ describe('GardenPlan', () => {
         '4 autres projets de culture',
       );
     });
+
+    describe('beside the badge, name and state line', () => {
+      const number = (element: Element, name: string) => Number(element.getAttribute(name));
+
+      /** Draws one space of a 12 × 8 m garden, 26.3 px per metre, with crop projects. */
+      async function renderBed(
+        name: string,
+        width: number,
+        length: number,
+        projects: number | ProjectMarker['state'][],
+        detail = false,
+        growing = 0,
+      ): Promise<void> {
+        const states =
+          typeof projects === 'number'
+            ? Array.from({ length: projects }, () => 'planned' as const)
+            : projects;
+        await render({
+          spaces: [space(1, name, { rectangle: { x: 0.5, y: 0.5, width, length }, growing })],
+          markers: states.map((state, index) => marker(`Crop ${index}`, 'space-1', { state })),
+          detail,
+        });
+      }
+
+      const corners = () => Array.from(root().querySelectorAll('circle.marker--corner'));
+      const more = () => root().querySelector('g.marker-more');
+      const circles = () => [...corners(), ...root().querySelectorAll('g.marker-more circle')];
+
+      /** The texts and badge a corner circle covers, at 6.72 px a character. */
+      function covered(): string[] {
+        const bed = shape('space-1');
+        const badge = bed.querySelector('.badge')!;
+        const boxes = [
+          {
+            what: 'badge',
+            left: number(badge, 'cx') - number(badge, 'r'),
+            right: number(badge, 'cx') + number(badge, 'r'),
+            top: number(badge, 'cy') - number(badge, 'r'),
+            bottom: number(badge, 'cy') + number(badge, 'r'),
+          },
+          ...Array.from(bed.querySelectorAll('.name, .detail'), (element) => ({
+            what: text(element),
+            left: number(element, 'x'),
+            right: number(element, 'x') + text(element).length * 6.72,
+            top: number(element, 'y') - 9,
+            bottom: number(element, 'y') + 3,
+          })),
+        ];
+        return boxes
+          .filter(({ left, right, top, bottom }) =>
+            circles().some((circle) => {
+              const [x, y, r] = [number(circle, 'cx'), number(circle, 'cy'), number(circle, 'r')];
+              return x + r > left && x - r < right && y + r > top && y - r < bottom;
+            }),
+          )
+          .map(({ what }) => what);
+      }
+
+      it('keeps a low, wide space’s name clear and counts the rest', async () => {
+        await renderBed('North bed', 6, 1.2, 5);
+
+        expect(text(shape('space-1').querySelector('.name'))).toBe('North bed');
+        expect(covered()).toEqual([]);
+        expect(corners()).toHaveLength(2);
+        expect(text(more())).toBe('+3');
+      });
+
+      it('shows every marker below the text of a tall space', async () => {
+        await renderBed('West bed', 4, 3, 5);
+
+        expect(covered()).toEqual([]);
+        expect(corners()).toHaveLength(5);
+        expect(more()).toBeNull();
+        // They stay in the bottom corner, 4 px from its edges.
+        const box = shape('space-1').querySelector('.shape')!;
+        expect(number(corners()[0]!, 'cy')).toBeCloseTo(
+          number(box, 'y') + number(box, 'height') - 12,
+        );
+        expect(number(corners()[0]!, 'cx')).toBeCloseTo(
+          number(box, 'x') + number(box, 'width') - 12,
+        );
+      });
+
+      it('moves up beside the badge when a name on the second line fills the bottom', async () => {
+        await renderBed('North bed', 3, 1.8, 5);
+
+        expect(text(shape('space-1').querySelector('.name'))).toBe('North bed');
+        expect(covered()).toEqual([]);
+        expect(corners()).toHaveLength(1);
+        expect(text(more())).toBe('+4');
+      });
+
+      it('keeps a single circle in the corner of a space with no free room', async () => {
+        await renderBed('North bed', 3.6, 1.2, 5);
+
+        expect(text(shape('space-1').querySelector('.name'))).toBe('North bed');
+        expect(corners()).toHaveLength(0);
+        expect(circles()).toHaveLength(1);
+        // It stands for every project, so it does not say "more".
+        expect(text(more())).toBe('5');
+        expect(more()!.getAttribute('aria-label')).toBe('5 planned');
+
+        await renderBed('North bed', 3.6, 1.2, 1);
+
+        expect(corners()).toHaveLength(1);
+        expect(more()).toBeNull();
+      });
+
+      it('gives the count the most urgent state among the projects it stands for', async () => {
+        const classes = () => Array.from(more()!.querySelector('circle')!.classList);
+
+        await renderBed('North bed', 3.6, 1.2, ['planned', 'waiting', 'overdue']);
+        expect(classes()).toEqual(['marker', 'marker--overdue']);
+
+        await renderBed('North bed', 3.6, 1.2, ['planned', 'waiting']);
+        expect(classes()).toEqual(['marker', 'marker--waiting']);
+
+        // An overdue project with its own marker does not mark the rest.
+        await renderBed('North bed', 6, 1.2, ['planned', 'overdue', 'planned', 'planned']);
+        expect(corners()[1]!.classList).toContain('marker--overdue');
+        expect(text(more())).toBe('+2');
+        expect(classes()).toEqual(['marker']);
+      });
+
+      it('uses the badge row when more markers fit there than at the bottom', async () => {
+        TestBed.inject(AppLanguage).select('fr');
+        await renderBed('Bed 1', 4.1, 1.9, 2, true, 3);
+
+        expect(text(shape('space-1').querySelector('.detail'))).toBe('3 en culture');
+        expect(covered()).toEqual([]);
+        expect(corners()).toHaveLength(2);
+        expect(more()).toBeNull();
+      });
+
+      it('keeps the state line clear too', async () => {
+        await renderBed('North bed', 4, 1.8, 5, true);
+
+        expect(text(shape('space-1').querySelector('.detail'))).toBe('Empty');
+        expect(covered()).toEqual([]);
+        expect(corners()).toHaveLength(2);
+        expect(text(more())).toBe('+3');
+      });
+    });
   });
 
   describe('picking a point', () => {

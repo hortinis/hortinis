@@ -101,7 +101,13 @@
     }
     @for (shape of markerShapes().more; track shape.spaceId) {
       <g class="marker-more" role="img" [attr.aria-label]="shape.label">
-        <circle class="marker" [attr.cx]="shape.x" [attr.cy]="shape.y" [attr.r]="shape.r" />
+        <circle
+          class="marker"
+          [class.marker--waiting]="shape.state === 'waiting'"
+          [class.marker--overdue]="shape.state === 'overdue'"
+          [attr.cx]="shape.x"
+          [attr.cy]="shape.y"
+          [attr.r]="shape.r" />
         <text
           class="marker-more__text"
           aria-hidden="true"
@@ -110,7 +116,7 @@
           [attr.x]="shape.x"
           [attr.y]="shape.y"
           [attr.font-size]="shape.r">
-          +{{ shape.count }}
+          {{ shape.text }}
         </text>
       </g>
     }

@@ -47,10 +47,12 @@ interface MarkerShape {
   r: number;
 }
 
-/** The "+3" marker standing for a space's corner markers that do not fit. */
+/** The "+3" marker standing for a space's corner markers that do not fit, or "3" for all. */
 interface MoreShape {
   spaceId: string;
-  count: number;
+  text: string;
+  /** The most urgent state among the projects it stands for. */
+  state: ProjectMarker['state'];
   label: string;
   x: number;
   y: number;
@@ -93,10 +95,10 @@ export interface SpaceShape {
   height: number;
   /** The number badge's radius and centre. */
   badge: { r: number; x: number; y: number };
-  /** Where the name goes, or `undefined` when it does not fit. */
-  name?: { x: number; y: number };
-  /** Where "2 growing" goes, when asked for and it fits. */
-  detail?: { x: number; y: number };
+  /** Where the name goes and its estimated width, or `undefined` when it does not fit. */
+  name?: { x: number; y: number; width: number };
+  /** Where "2 growing" goes and its estimated width, when asked for and it fits. */
+  detail?: { x: number; y: number; width: number };
   /** The enlarged touch target of a tiny space. */
   target?: { x: number; y: number; width: number; height: number };
   label: string;
@@ -182,16 +184,13 @@ export class GardenPlan {
 
   /** Markers at a point, which open their project, and corner markers, which are a picture. */
   protected readonly markerShapes = computed(() => {
-    const rectangles = new Map(
-      this.spaces().flatMap(({ id, rectangle }) => (rectangle ? [[id, rectangle] as const] : [])),
-    );
-    const s = this.scale();
+    const shapes = new Map(this.shapes().map((shape) => [shape.space.id, shape]));
     const pointed: MarkerShape[] = [];
     const corner: MarkerShape[] = [];
     const more: MoreShape[] = [];
     const inCorner = new Map<HortinisUuid, ProjectMarker[]>();
     for (const marker of this.markers()) {
-      const rectangle = rectangles.get(marker.spaceId);
+      const rectangle = shapes.get(marker.spaceId)?.space.rectangle;
       if (!rectangle) {
         continue;
       }
@@ -203,31 +202,51 @@ export class GardenPlan {
       }
     }
     for (const [spaceId, markers] of inCorner) {
-      const rectangle = rectangles.get(spaceId)!;
-      const width = rectangle.width * s;
-      const height = rectangle.length * s;
+      const { x, y, width, height, badge, name, detail } = shapes.get(spaceId)!;
       const r = Math.min(8, height / 2 - 2);
       if (width < minimumTarget || r < 4) {
         continue;
       }
-      // Markers run right to left from the corner and stop before the space's left edge; a
-      // "+n" marker stands for the rest.
+      // Markers run right to left from the bottom corner and stop before the space's left edge
+      // and the badge or text on their row; a "+n" marker stands for the rest. The row moves
+      // up beside the badge when more fit there. With no room, one circle stays in the corner.
       const step = 2 * r + 4;
-      const fits = Math.max(1, Math.floor((width - 4) / step));
+      const taken = [
+        { top: badge.y - badge.r, bottom: badge.y + badge.r, right: badge.x + badge.r },
+        ...[name, detail]
+          .filter((text) => text !== undefined)
+          .map((text) => ({
+            top: text.y - fontSize,
+            bottom: text.y + fontSize / 4,
+            right: text.x + text.width,
+          })),
+      ];
+      const room = (row: number) => {
+        const beside = taken.filter(({ top, bottom }) => row + r > top && row - r < bottom);
+        const left = Math.max(x, ...beside.map(({ right }) => right));
+        return Math.max(0, Math.floor((x + width - 4 - left) / step));
+      };
+      const bottomRow = y + height - r - 4;
+      const row =
+        room(bottomRow) < markers.length && room(badge.y) > room(bottomRow) ? badge.y : bottomRow;
+      const fits = Math.max(1, room(row));
       const shown = markers.length > fits ? fits - 1 : markers.length;
-      const at = (index: number) => ({
-        x: this.x(rectangle.x) + width - r - 4 - index * step,
-        y: this.y(rectangle.y) + height - r - 4,
-        r,
-      });
+      const at = (index: number) => ({ x: x + width - r - 4 - index * step, y: row, r });
       markers.slice(0, shown).forEach((marker, index) => corner.push({ marker, ...at(index) }));
-      const rest = markers.length - shown;
+      const hidden = markers.slice(shown);
+      const rest = hidden.length;
       if (rest > 0) {
         more.push({
           spaceId,
-          count: rest,
+          text: shown ? `+${rest}` : `${rest}`,
+          state:
+            (['overdue', 'waiting'] as const).find((state) =>
+              hidden.some((marker) => marker.state === state),
+            ) ?? 'planned',
           label: this.language.text(
-            this.language.plural(rest, 'moreProjectsOne', 'moreProjectsOther'),
+            shown
+              ? this.language.plural(rest, 'moreProjectsOne', 'moreProjectsOther')
+              : this.language.plural(rest, 'plannedCountOne', 'plannedCountOther'),
             { count: this.language.number(rest) },
           ),
           ...at(shown),
@@ -300,9 +319,9 @@ export class GardenPlan {
     let name: SpaceShape['name'];
     let below = 0;
     if (width - (2 * r + 12) >= nameWidth && height >= 2 * r + 6) {
-      name = { x: badge.x + r + 5, y: badge.y + fontSize * 0.36 };
+      name = { x: badge.x + r + 5, y: badge.y + fontSize * 0.36, width: nameWidth };
     } else if (width - 10 >= nameWidth && height >= 2 * r + fontSize + 12) {
-      name = { x: x + 6, y: badge.y + r + fontSize + 2 };
+      name = { x: x + 6, y: badge.y + r + fontSize + 2, width: nameWidth };
       below = fontSize + 2;
     }
     const state = space.growing
@@ -314,11 +333,10 @@ export class GardenPlan {
           { count: this.language.number(space.planned) },
         )}`
       : state;
+    const detailWidth = state.length * characterWidth * 0.95;
     const detail =
-      this.detail() &&
-      height >= 2 * r + fontSize + 16 + below &&
-      width - 12 >= state.length * characterWidth * 0.95
-        ? { x: x + 6, y: badge.y + r + fontSize + 6 + below }
+      this.detail() && height >= 2 * r + fontSize + 16 + below && width - 12 >= detailWidth
+        ? { x: x + 6, y: badge.y + r + fontSize + 6 + below, width: detailWidth }
         : undefined;
     const target =
       width < minimumTarget || height < minimumTarget
