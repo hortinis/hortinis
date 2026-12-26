@@ -17,4 +17,5 @@
 ## Consequences
 
 The application can reload its cached shell offline. Browser storage can still be
-evicted. Backend synchronization is outside the current application scope.
+evicted. Synchronization between devices is planned in
+[ADR-0026](0026-device-synchronization.md); IndexedDB stays each device's working copy.

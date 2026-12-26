@@ -15,6 +15,8 @@ Retained decisions:
 - [UUIDv7 library](decisions/0022-uuid-v7-library.md)
 - [Offline localization](decisions/0023-offline-localization.md)
 - [Angular application conventions](decisions/0024-angular-application-conventions.md)
+- [Recommendation evidence](decisions/0025-recommendation-evidence.md)
+- [Synchronization between devices](decisions/0026-device-synchronization.md), planned
 
 Backend, synchronization, and broader implementation plans were removed when the
-repository was reduced to the web application.
+repository was reduced to the web application. ADR-0026 replaces the synchronization plans.

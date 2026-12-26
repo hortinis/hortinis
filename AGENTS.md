@@ -2,9 +2,12 @@
 
 ## Scope
 
-Keep this repository focused on the Hortinis Angular web application. Backend
-services and frontend/backend synchronization are outside the current scope.
-Do not restore them without an explicit request.
+Keep this repository focused on the Hortinis Angular web application. The one planned
+service is the small sync store of
+[ADR-0026](docs/architecture/decisions/0026-device-synchronization.md), which keeps an
+encrypted file and has no garden logic. Build it only when the owner starts its milestone.
+Any other backend service is outside the current scope: do not add one without an explicit
+request.
 
 ## Repository language
 
