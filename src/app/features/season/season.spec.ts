@@ -1098,13 +1098,18 @@ describe('Season', () => {
         expect(text(query('#season-crop-name'))).toBe('Chamber crop');
       });
 
-      it('creates once the crops entered are added, and keeps them in the draft', async () => {
+      /** Taps Create in the review while a crop entered waits for the catalog. */
+      async function createEarly(): Promise<void> {
         await openEarly(false, ready('Radish'));
         await enter('Season crop');
         button('Review and create')!.click();
         await pause();
         query('.create')!.click();
         await pause();
+      }
+
+      it('creates once the crops entered are added, and keeps them in the draft', async () => {
+        await createEarly();
         expect(await projects()).toHaveLength(0);
 
         finish();
@@ -1112,6 +1117,26 @@ describe('Season', () => {
         expect(await projects()).toHaveLength(1);
         expect(await names()).toEqual(['season_crop']);
         expect(snack()).toContain('1 crop stays in the draft.');
+      });
+
+      it('says nothing was created when the page is left before', async () => {
+        await createEarly();
+        fixture.destroy();
+        await until(async () => (await names()).length === 2);
+        expect(await names()).toEqual(['Radish', 'Season crop']);
+        expect(await projects()).toHaveLength(0);
+        expect(snack()).toContain('Could not create the crop projects.');
+        finish();
+      });
+
+      it('leaves the review when another tab empties the draft before', async () => {
+        await createEarly();
+        await service().discard(gardenId);
+        await pause();
+        finish();
+        await until(() => url() === `/plan/${gardenId}`);
+        expect(await projects()).toHaveLength(0);
+        expect(snack()).toContain(TestBed.inject(AppLanguage).text('cropsGoneElsewhere'));
       });
 
       it('takes an own name when the catalog cannot be read', async () => {

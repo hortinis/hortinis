@@ -170,7 +170,7 @@ export class Season {
   protected readonly problem = signal<MessageKey | null>(null);
   /** Kept for a retry, so it never creates a project twice. */
   private creation: SeasonCreation | null = null;
-  /** The crops of a creation refused because the draft changed in another tab. */
+  /** The crops of a creation refused because the draft changed or lost them in another tab. */
   private readonly refused = signal<readonly HortinisUuid[] | null>(null);
   /** Set while the page itself takes a crop out or leaves, which is no news from another tab. */
   private readonly removing = signal(false);
@@ -544,7 +544,8 @@ export class Season {
   /** Creates the ready crops once, whatever the taps and retries, then shows the Plan page. */
   protected async create(): Promise<void> {
     const gardenId = this.gardenId();
-    if (!gardenId || this.creating()) {
+    const confirmed = this.readyRows();
+    if (!gardenId || this.creating() || !confirmed.length) {
       return;
     }
     this.creating.set(true);
@@ -553,9 +554,22 @@ export class Season {
     // A crop left out would start a new draft once the ready ones are created.
     await this.entering;
     const saved = await this.saving.settled();
-    const ready = this.views().flatMap(({ row, needs }) => (needs.length ? [] : [row]));
-    if (!saved || !ready.length) {
-      this.notCreated(saved ? null : 'seasonSaveFailed');
+    if (!saved) {
+      this.notCreated('seasonSaveFailed');
+      return;
+    }
+    if (this.destroyed) {
+      // The draft is no longer read. One the gardener discarded meanwhile needs no message.
+      this.notCreated((await this.discarded) ? null : 'createProjectsFailed');
+      return;
+    }
+    const ready = this.readyRows();
+    if (!ready.length) {
+      // When they are gone, the review says so and closes.
+      if (this.view() === 'review') {
+        this.refused.set(confirmed.map(({ id }) => id));
+      }
+      this.notCreated(null);
       return;
     }
     const kept = this.creation;
@@ -580,6 +594,10 @@ export class Season {
     }
     this.followUp.created(gardenId, creation, left);
     await this.leave();
+  }
+
+  private readyRows(): SeasonRow[] {
+    return this.views().flatMap(({ row, needs }) => (needs.length ? [] : [row]));
   }
 
   private notCreated(problem: MessageKey | null): void {
