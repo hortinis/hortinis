@@ -1294,6 +1294,41 @@ describe('Plan', () => {
       },
     );
 
+    it('follows a garden switch, and a late Undo brings back the first garden’s draft', async () => {
+      await addSpaces('East bed');
+      const season = TestBed.inject(SeasonService);
+      const [radish] = await draft('Radish', 'Leek');
+      const row: SeasonRow = { ...radish!, spaceId: ids.get('East bed'), dates: 'no-date' };
+      await season.changeRow(gardenId, row);
+      const creation = season.prepare([row]);
+      await season.create(gardenId, creation);
+      TestBed.inject(SeasonFollowUp).created(gardenId, creation, 1);
+      const other = await TestBed.inject(GardenService).createGarden({ name: 'Allotment' });
+      await render();
+      await until(() => text(entry()).includes('1 crop '));
+
+      fixture.componentRef.setInput('gardenId', other.id);
+      await until(() => text(entry()).startsWith('Draft a season'));
+      expect(text(entry())).toMatch(/^Draft a season/);
+
+      vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue(`/plan/${other.id}`);
+      document.querySelector<HTMLElement>('mat-snack-bar-container button')!.click();
+      const rows = async () =>
+        ((await database.table('seasonDraft').get(gardenId)) as { rows: SeasonRow[] }).rows;
+      await until(async () => (await rows()).length === 2);
+      await stable();
+      expect((await rows()).map(({ crop }) => crop)).toEqual([
+        { source: 'own', name: 'Radish' },
+        { source: 'own', name: 'Leek' },
+      ]);
+      expect(await database.table('cropProject').count()).toBe(0);
+      expect(await database.table('seasonDraft').count()).toBe(1);
+      // The garden shown keeps its own entry, and focus stays where it was.
+      expect(text(entry())).toMatch(/^Draft a season/);
+      expect(TestBed.inject(SeasonFollowUp).focus()).toBeNull();
+      expect(document.activeElement).not.toBe(entry());
+    });
+
     it('says why an Undo is refused and changes nothing', async () => {
       await addSpaces('East bed');
       const season = TestBed.inject(SeasonService);

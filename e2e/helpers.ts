@@ -192,3 +192,85 @@ export async function importDirectory(
     .getByLabel('Catalog preview files')
     .setInputFiles([...paths.map((path) => resolve(directory, path)), ...extraFiles]);
 }
+
+export async function openPlan(page: Page): Promise<void> {
+  await (await navigation(page)).getByRole('link', { name: 'Plan', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Plan' })).toBeFocused();
+}
+
+/**
+ * Chooses a day in the month a date field's calendar opens at, or in the next one, with the
+ * mouse or, with `touch`, with a finger.
+ */
+export async function chooseDay(
+  page: Page,
+  field: Locator,
+  dayOfMonth: number,
+  { nextMonth = false, touch = false } = {},
+): Promise<void> {
+  const press = (target: Locator) => (touch ? target.tap() : target.click());
+  await press(field);
+  const calendar = page.locator('mat-calendar');
+  if (nextMonth) {
+    await press(calendar.getByRole('button', { name: 'Next month' }));
+  }
+  await press(
+    calendar
+      .locator('.mat-calendar-body-cell')
+      .filter({ hasText: new RegExp(`^\\s*${dayOfMonth}\\s*$`) }),
+  );
+  await expect(calendar).toBeHidden();
+}
+
+/** Presses Tab, or Shift + Tab, until the locator has focus, as a keyboard user would. */
+export async function tabTo(page: Page, target: Locator, key = 'Tab'): Promise<void> {
+  for (let press = 0; press < 40; press++) {
+    if (await target.evaluate((element) => element === document.activeElement)) {
+      return;
+    }
+    await page.keyboard.press(key);
+  }
+  await expect(target).toBeFocused();
+}
+
+/** Chooses the language in the phone drawer or the desktop sidebar. */
+export async function selectLanguage(page: Page, name: 'English' | 'Français'): Promise<void> {
+  await (await navigation(page)).getByRole('radio', { name }).click();
+  if (await page.getByRole('button', { name: 'Menu' }).isVisible()) {
+    await page.keyboard.press('Escape');
+  }
+}
+
+/**
+ * Checks that no text under `root` is cut: hidden by its own box, or past the edge of the
+ * screen. Icons and text only for screen readers are left out.
+ */
+export async function expectNoClippedText(root: Locator): Promise<void> {
+  const clipped = await root.evaluate((element) =>
+    [element, ...element.querySelectorAll<HTMLElement>('*')]
+      .filter(
+        (item) =>
+          item.checkVisibility() &&
+          !item.closest('.cdk-visually-hidden, mat-icon, svg') &&
+          [...item.childNodes].some(
+            (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+          ),
+      )
+      .filter((item) => {
+        const hides = getComputedStyle(item).overflowX !== 'visible';
+        const lines = [...item.childNodes]
+          .filter((node) => node.nodeType === Node.TEXT_NODE)
+          .flatMap((node) => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return [...range.getClientRects()];
+          });
+        return (
+          (hides && item.scrollWidth > item.clientWidth + 1) ||
+          lines.some(({ left, right }) => left < -0.5 || right > window.innerWidth + 0.5)
+        );
+      })
+      .map((item) => item.textContent?.trim()),
+  );
+  expect(clipped, 'no clipped text').toEqual([]);
+}

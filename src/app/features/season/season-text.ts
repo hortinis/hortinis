@@ -9,7 +9,9 @@ import {
   type ValueRange,
 } from '../crop-project';
 import { countText, goalText } from '../plan/project-text';
-import { type PlantingStart } from '../planting';
+import { type PlantingStart, type PlantName } from '../planting';
+import { type CropCatalogState } from '../planting/crop-catalog';
+import { normalizeName, searchNames } from '../planting/crop-search.rule';
 import {
   type SeasonEstimate,
   type SeasonFacts,
@@ -222,6 +224,23 @@ export function mainEstimate(
             : estimateText('area', estimate, language),
       })
     : undefined;
+}
+
+/** The catalog crop of that exact name, in either language, or else the gardener's own. */
+export function typedCrop(
+  text: string,
+  catalog: CropCatalogState | undefined,
+  language: AppLanguage,
+): PlantName {
+  const wanted = normalizeName(text);
+  const crop =
+    catalog?.status === 'installed' &&
+    searchNames(catalog.crops, text, language.language()).find(({ names }) =>
+      [names.en, names.fr].some((known) => known && normalizeName(known) === wanted),
+    );
+  return crop
+    ? { source: 'catalog', subjectId: crop.subjectId, release: catalog.release, names: crop.names }
+    : { source: 'own', name: text };
 }
 
 /** "4 sowings, 3 weeks apart". */

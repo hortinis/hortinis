@@ -90,14 +90,18 @@ export class SeasonCrop {
   protected readonly repeatCounts = from(2, 12);
   protected readonly weeks = from(1, 12);
 
-  /** Follows the row, and keeps what is typed while the row says the same. */
+  /**
+   * Follows the row, and keeps what is typed while the row says the same. Every save gives each
+   * row a new copy: an unchanged one must not undo a choice not saved yet.
+   */
   protected readonly model = linkedSignal<SeasonRow, SeasonCropModel>({
     source: this.row,
     computation: (row, previous) =>
       untracked(() => {
         const [spaces, language] = [this.spaces(), this.language.language()];
         return previous?.source.id === row.id &&
-          sameRow(modelRow(previous.value, row, spaces, language), row)
+          (sameRow(previous.source, row) ||
+            sameRow(modelRow(previous.value, row, spaces, language), row))
           ? previous.value
           : rowModel(row, spaces, language);
       }),

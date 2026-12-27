@@ -24,12 +24,7 @@ import { Today } from '../../utils/today';
 import { goalText, windowText } from '../plan/project-text';
 import { type PlantName } from '../planting';
 import { type CropCatalogState } from '../planting/crop-catalog';
-import {
-  displayName,
-  normalizeName,
-  plantNameText,
-  searchNames,
-} from '../planting/crop-search.rule';
+import { displayName, plantNameText, searchNames } from '../planting/crop-search.rule';
 import { plantingText } from '../planting/planting-form/planting-model';
 import { type Estimate, type SeasonRow } from '../season-draft';
 import { type EntryKind } from './season-crop-model';
@@ -82,14 +77,22 @@ export class SeasonTable {
   /** Without a field, the first one missing. */
   readonly editRow = output<{ row: SeasonRow; field?: SeasonField }>();
   readonly removeRow = output<SeasonRow>();
+  /** A catalog crop chosen from the list. */
   readonly addCrop = output<PlantName>();
+  /** A name typed in full, from the catalog or the gardener's own. */
+  readonly enterCrop = output<string>();
 
-  protected readonly typed = form(signal(''));
+  /** The text typed, or for a moment the crop chosen: Material writes it before it says so. */
+  protected readonly typed = form(signal<string | PlantName>(''));
+  private readonly query = computed(() => {
+    const typed = this.typed().value();
+    return typeof typed === 'string' ? typed.trim() : '';
+  });
   protected readonly options = computed(() => {
     const catalog = this.catalog();
-    const query = this.typed().value();
+    const query = this.query();
     const language = this.language.language();
-    return catalog?.status === 'installed' && query.trim()
+    return catalog?.status === 'installed' && query
       ? searchNames(catalog.crops, query, language)
           .slice(0, optionLimit)
           .map((crop) => {
@@ -152,22 +155,20 @@ export class SeasonTable {
   }
 
   protected chosen(event: MatAutocompleteSelectedEvent): void {
-    this.add(event.option.value as PlantName);
+    this.clear();
+    this.addCrop.emit(event.option.value as PlantName);
   }
 
-  /** Enter: the catalog crop of that exact name, or else the gardener's own. */
+  /** Enter: hands over the text as typed. The page finds its crop, once the catalog is read. */
   protected enter(event: Event): void {
     if (event.defaultPrevented || this.trigger().activeOption) {
       return;
     }
     event.preventDefault();
-    const text = this.typed().value().trim();
+    const text = this.query();
     if (text) {
-      const wanted = normalizeName(text);
-      const exact = this.options().find(({ name }) =>
-        [name.names.en, name.names.fr].some((known) => known && normalizeName(known) === wanted),
-      );
-      this.add(exact?.name ?? { source: 'own', name: text });
+      this.clear();
+      this.enterCrop.emit(text);
     }
   }
 
@@ -176,10 +177,9 @@ export class SeasonTable {
       ? (name ?? '')
       : plantNameText(name, this.language.language()).text;
 
-  private add(name: PlantName): void {
+  private clear(): void {
     this.trigger().closePanel();
     this.typed().value.set('');
-    this.addCrop.emit(name);
   }
 
   private values({ row, space, estimate }: SeasonRowView): ValueCell[] {
