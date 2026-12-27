@@ -339,6 +339,15 @@ Tomato, and reads their guides in English and French. It checks the descriptions
 variety, crop and broader-crop groups, the tomato's default spacing, the potato's recommended crop rotation and its fertiliser
 amount in grams only, the French-only rating's tag, and that no °F appears.
 
+The same variable also runs the season estimates test in
+[the garden season suite](../../e2e/garden-season.spec.ts). It drafts a season and wants 10 kg of
+each crop with the catalog's default spacing. Sown Cultivated carrot needs 2.5–3.3 m² and 167–222
+plants, planted Tomato 1–2 m² and 2–4 plants, and planted Lettuce 2.9–11.1 m² and 32–123 plants.
+A sown Tomato has no default spacing, so it gives an area and asks for a spacing. Golden garden
+purslane needs 4.2 m², from the yield of its broader crop, Garden purslane. Each explanation says
+that the source does not state how the yield was weighed. Cultivated edible root radish lists its
+other spacings beside the default.
+
 `HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR` runs the Garden walk forecast test in
 [the garden forecast suite](../../e2e/garden-forecast.spec.ts), which evaluates
 `frost_sensitivity`. It imports the release, adds Courgette, Leek and Tomate

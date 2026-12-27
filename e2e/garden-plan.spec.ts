@@ -2,12 +2,15 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { resolve } from 'node:path';
 import {
   addSpace,
+  chooseDay,
   createGarden,
   importDirectory,
   importFixture,
   navigation,
+  openPlan,
   phone,
   spaceName,
+  tabTo,
   waitForOfflineShell,
 } from './helpers';
 
@@ -42,11 +45,6 @@ async function addPlanting(page: Page, crop: string): Promise<void> {
 
 function shortcut(page: Page, name: string): Locator {
   return page.getByRole('navigation', { name: 'Shortcuts' }).getByRole('link', { name });
-}
-
-async function openPlan(page: Page): Promise<void> {
-  await (await navigation(page)).getByRole('link', { name: 'Plan', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Plan' })).toBeFocused();
 }
 
 async function openTasks(page: Page): Promise<void> {
@@ -125,30 +123,6 @@ async function touchDrag(
 async function centre(locator: Locator): Promise<{ x: number; y: number }> {
   const box = (await locator.boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-/**
- * Chooses a day in the month a date field's calendar opens at, or in the next one, with the
- * mouse or, with `touch`, with a finger.
- */
-async function chooseDay(
-  page: Page,
-  field: Locator,
-  dayOfMonth: number,
-  { nextMonth = false, touch = false } = {},
-): Promise<void> {
-  const press = (target: Locator) => (touch ? target.tap() : target.click());
-  await press(field);
-  const calendar = page.locator('mat-calendar');
-  if (nextMonth) {
-    await press(calendar.getByRole('button', { name: 'Next month' }));
-  }
-  await press(
-    calendar
-      .locator('.mat-calendar-body-cell')
-      .filter({ hasText: new RegExp(`^\\s*${dayOfMonth}\\s*$`) }),
-  );
-  await expect(calendar).toBeHidden();
 }
 
 test.use({ hasTouch: true });
@@ -376,17 +350,6 @@ test('draws spaces, plans a crop that waits, then records it into the walk offli
   await expect(spaceName(page)).toHaveText('Bed 1');
   await expect(page.locator('.planting')).toHaveText([/^Log work Plan crop Sown 27 May\s*$/]);
 });
-
-/** Presses Tab, or Shift + Tab, until the locator has focus, as a keyboard user would. */
-async function tabTo(page: Page, target: Locator, key = 'Tab'): Promise<void> {
-  for (let press = 0; press < 40; press++) {
-    if (await target.evaluate((element) => element === document.activeElement)) {
-      return;
-    }
-    await page.keyboard.press(key);
-  }
-  await expect(target).toBeFocused();
-}
 
 /**
  * Opens a focused date field's calendar with Enter, moves forward with the right arrow to the

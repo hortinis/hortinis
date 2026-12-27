@@ -110,6 +110,7 @@ export class Season {
   protected readonly catalog = computed(() =>
     this.catalogResource.hasValue() ? this.catalogResource.value() : undefined,
   );
+  protected readonly catalogFailed = computed(() => !!this.catalogResource.error());
   private readonly rows = computed(() => this.saving.rows() ?? []);
   protected readonly factsRead = this.evidence.seasonFacts(() => this.saving.rows());
   protected readonly views = computed(() =>

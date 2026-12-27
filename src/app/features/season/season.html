@@ -163,6 +163,7 @@
             [rows]="views()"
             [selectedId]="selected()?.id ?? null"
             [catalog]="catalog()"
+            [catalogFailed]="catalogFailed()"
             (selectRow)="select($event)"
             (editRow)="edit($event.row, $event.field)"
             (removeRow)="remove($event)"

@@ -5,16 +5,20 @@ import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
 import { provideRouter } from '@angular/router';
+import { type FixtureOptions, previewFixture } from '../../../../test/catalog-preview-fixture';
 import { AppLanguage } from '../../localization/app-language';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { CLOCK, fixedClock } from '../../utils/clock';
 import { Device } from '../../utils/device';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
+import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
 import { type CropProjectInput, type ProjectView } from '../crop-project';
 import { GardenService } from '../garden/garden-service';
 import { GuideDialogs } from '../guide/guide-dialogs';
 import { PlantingService } from '../planting/planting-service';
+import { type SeasonRow } from '../season-draft';
+import { SeasonService } from '../season/season-service';
 import { SpaceService } from '../space/space-service';
 import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
 import { CropProjectService } from './crop-project-service';
@@ -346,6 +350,66 @@ describe('ProjectDialogs', () => {
       );
       // The screen's own list of windows offers no dates to use.
       expect(button('Use these dates')).toBeUndefined();
+    });
+
+    it('still explains its estimate in both languages once another catalog replaced its own', async () => {
+      const install = (options: FixtureOptions) =>
+        TestBed.inject(CatalogPreviewService).import(
+          [...previewFixture(options)].map(([name, bytes]) => ({
+            name,
+            size: bytes.length,
+            arrayBuffer: () => Promise.resolve(Uint8Array.from(bytes).buffer),
+          })),
+          new AbortController().signal,
+        );
+      await install({ gardenSeason: true });
+      const season = TestBed.inject(SeasonService);
+      const row: SeasonRow = {
+        id: generateUuidV7(),
+        crop: {
+          source: 'catalog',
+          subjectId: 'season_crop',
+          release: '1.0.0',
+          names: { en: 'Season crop', fr: 'Culture de saison' },
+        },
+        start: 'sown',
+        spaceId: north,
+        dates: 'no-date',
+        entry: { kind: 'harvest', kilograms: 10 },
+      };
+      expect(await season.addRow(gardenId, row)).toEqual({ ok: true });
+      const creation = season.prepare([row]);
+      expect(await season.create(gardenId, creation)).toEqual({ ok: true });
+
+      // The new release has neither the crop nor its yield and spacings.
+      await install({ version: '2.0.0' });
+      await openScreen(creation.rows[0]!.projectIds[0]!);
+      button('How this is estimated')!.click();
+      await stable();
+      const how = () => text(top().querySelector('hortinis-project-estimate')).replace(/⁠/g, '');
+      for (const part of [
+        'Area: 10 kg ÷ 5–8 kg/m² = 1.3–2 m²',
+        'Root, total fresh weight before grading',
+        'Growing system: In-ground market garden',
+        'The catalog’s default spacing when sown',
+        'Crop · Season crop',
+        'Curator accepted Catalog 1.0.0',
+      ]) {
+        expect(how()).toContain(part);
+      }
+      expect(how()).not.toContain('2.0.0');
+
+      TestBed.inject(AppLanguage).select('fr');
+      await stable();
+      for (const part of [
+        '10 kg ÷ 5–8 kg/m² = 1,3–2 m²',
+        'Racine, poids frais total avant tri',
+        'Système de culture : maraîchage en pleine terre',
+        'Culture de saison',
+        '1.0.0',
+      ]) {
+        expect(how()).toContain(part);
+      }
     });
 
     it('deletes a project not done at once', async () => {

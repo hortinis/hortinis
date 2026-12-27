@@ -8,6 +8,7 @@ import {
   importFixture,
   navigation,
   phone,
+  selectLanguage,
   waitForOfflineShell,
 } from './helpers';
 
@@ -104,13 +105,6 @@ async function closeGuide(guide: Locator): Promise<void> {
     .first()
     .click();
   await expect(guide).toBeHidden();
-}
-
-async function selectLanguage(page: Page, name: 'English' | 'Français'): Promise<void> {
-  await (await navigation(page)).getByRole('radio', { name }).click();
-  if (await page.getByRole('button', { name: 'Menu' }).isVisible()) {
-    await page.keyboard.press('Escape');
-  }
 }
 
 for (const [screen, viewport] of [

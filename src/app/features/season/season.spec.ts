@@ -9,6 +9,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter, Router } from '@angular/router';
 import { previewFixture } from '../../../../test/catalog-preview-fixture';
 import { AppLanguage } from '../../localization/app-language';
+import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { CLOCK, fixedClock } from '../../utils/clock';
 import { Device } from '../../utils/device';
@@ -293,6 +294,39 @@ describe('Season', () => {
       );
     });
 
+    it('follows a language switch in the list and the review of an existing draft', async () => {
+      await install();
+      await render(
+        ready('season_crop', {
+          entry: { kind: 'harvest', kilograms: 2.5 },
+          repeat: { count: 2, weeksApart: 3 },
+        }),
+        row('Bean'),
+      );
+      await until(() => all('.summary__estimate').length === 1);
+      expect(all('.row .text').map(text)[0]).toBe(
+        'Season crop Sow · 15–28 March · East bed 2 sowings, 3 weeks apart 2.5 kg wanted about 0.3–0.5 m²',
+      );
+      const before = await draft();
+
+      TestBed.inject(AppLanguage).select('fr');
+      await stable();
+      expect(all('.row .text').map(text)[0]).toBe(
+        'Culture de saison Semer · 15–28 mars · East bed 2 semis, à 3 semaines d’intervalle Objectif : 2,5 kg environ 0,3–0,5 m²',
+      );
+      await click(button('Vérifier'));
+      expect(text(query('.project__text'))).toMatch(
+        /^Culture de saison Semer · 15–28 mars · East bed Semis 1 sur 2 /,
+      );
+
+      TestBed.inject(AppLanguage).select('en');
+      await stable();
+      expect(text(query('.project__text'))).toMatch(
+        /^Season crop Sow · 15–28 March · East bed Sowing 1 of 2 /,
+      );
+      expect(await draft()).toEqual(before);
+    });
+
     it('opens a crop and returns to its row with Done and with the phone’s Back', async () => {
       const { live, back } = stubBack();
       await render(ready('Radish'), row('Leek'));
@@ -478,6 +512,27 @@ describe('Season', () => {
       await toggle('Seeds');
       expect(amount().value).toBe('60');
       expect(await saved()).not.toHaveProperty('spacing');
+    });
+
+    it('takes a number of plants as plants, without the note on seeds', async () => {
+      await install();
+      await open(ready('season_crop', { start: 'planted', entry: { kind: 'count', amount: 32 } }));
+      await until(() => lines().length === 3);
+
+      expect(lines()).toEqual([
+        'Plants 32 You entered',
+        'Area About 2 m² Estimate East bed is 14 m²',
+        expect.stringMatching(/^Harvest About 10–16 kg Estimate Yield from /),
+      ]);
+      await click(button('How this is estimated'));
+      const how = text(query('hortinis-project-estimate'));
+      expect(how).toContain('Area: 32 plants ÷ 16 plants/m² = 2 m²');
+      expect(how).not.toMatch(/seed/);
+
+      // An area gives plants too, with no note on seeds to sow.
+      await toggle('Area');
+      await type(amount(), '2');
+      expect(lines()[0]).toBe('Plants About 32 Estimate');
     });
 
     it('refuses a bad number, hides its results and saves the rest', async () => {
@@ -835,6 +890,68 @@ describe('Season', () => {
       expect((await saved())?.crop).toMatchObject({ subjectId: 'season_crop' });
       await press(line(), 'Enter');
       expect(rows()).toHaveLength(2);
+    });
+
+    /** Opens an empty draft and enters a crop while the read of the catalog is held back. */
+    async function enterEarly(name: string, fails = false) {
+      await install();
+      const persistence = TestBed.inject(CatalogPersistence);
+      const browse = persistence.browse.bind(persistence);
+      let finish: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (finish = resolve));
+      vi.spyOn(persistence, 'browse').mockImplementation(async () => {
+        await held;
+        if (fails) throw new Error('unreadable');
+        return browse();
+      });
+      fixture = TestBed.createComponent(Season);
+      fixture.componentRef.setInput('gardenId', gardenId);
+      // The page is not stable while the catalog is read, so these wait without `stable`.
+      const line = () => query<HTMLInputElement>('#season-add')!;
+      await vi.waitFor(() => expect(line()).not.toBeNull());
+      const change = async (value: string) => {
+        line().value = value;
+        line().dispatchEvent(new Event('input'));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      };
+      line().focus();
+      await change(name);
+      line().dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          keyCode: 13,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(line().value).toBe(name);
+      expect(rows()).toHaveLength(0);
+      return { line, change, finish };
+    }
+
+    it.each([
+      ['takes the catalog crop once it has loaded', false, 'Season crop'],
+      ['takes an own name when it cannot be read', true, 'Season crop own name'],
+    ])('keeps a crop entered while the catalog loads, then %s', async (_, fails, expected) => {
+      const { line, finish } = await enterEarly('Season crop', fails);
+      finish();
+      await until(() => rows().length === 1);
+      expect(text(query('th', rows()[0]))).toBe(expected);
+      expect(line().value).toBe('');
+      expectActive(line());
+      await until(async () => (await draft())?.rows.length === 1);
+      expect((await saved())?.crop.source).toBe(fails ? 'own' : 'catalog');
+    });
+
+    it('adds nothing when the text changed before the catalog loaded', async () => {
+      const { line, change, finish } = await enterEarly('Season crop');
+      await change('Twin');
+      finish();
+      await stable();
+      expect(line().value).toBe('Twin');
+      expect(rows()).toHaveLength(0);
+      expect(await draft()).toBeUndefined();
     });
 
     it('moves between crops, edits with Enter or a click and returns with Escape', async () => {
