@@ -163,11 +163,19 @@ export class SeasonCrop {
   constructor() {
     // Saves each valid change through the page (IndexedDB is outside Angular, ADR-0024).
     effect(() => {
-      const next = modelRow(this.model(), this.row(), this.spaces(), this.language.language());
+      const next = this.pending(this.row());
       if (!sameRow(next, this.row())) {
         untracked(() => this.changeRow.emit(next));
       }
     });
+  }
+
+  /**
+   * The row to save for what the form holds now, over `saved`. The page also reads it before the
+   * crop leaves the screen, when the form may not have rendered its last change.
+   */
+  pending(saved: SeasonRow): SeasonRow {
+    return modelRow(this.model(), saved, this.spaces(), this.language.language());
   }
 
   /**

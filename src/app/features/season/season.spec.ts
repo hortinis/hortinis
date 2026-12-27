@@ -564,18 +564,34 @@ describe('Season', () => {
       ['Add another', () => button('Add another')!.click()],
       ['Back: Plan', () => button('Back: Plan')!.click()],
       ['another row', () => query('.name', all('tr[data-row]')[1])!.click()],
-    ])('saves a choice made just before %s', async (exit, leave) => {
+    ])('saves an amount typed and a choice made just before %s', async (exit, leave) => {
       wide.set(exit === 'Back: Plan' || exit === 'another row');
       await render(row('Bean', { spaceId: bed }), row('Leek'));
       if (!wide()) {
         await click(query('.open'));
       }
-      // Both clicks come before the page renders.
+      // All of it comes before the page renders.
+      amount().value = '12';
+      amount().dispatchEvent(new Event('input', { bubbles: true }));
       all('mat-button-toggle button')
         .find((element) => text(element) === 'Plant')!
         .click();
       leave();
       await until(async () => (await saved())?.start === 'planted');
+      expect((await saved())?.entry).toEqual({ kind: 'count', amount: 12 });
+    });
+
+    it('keeps the last of two quick changes, each just before another row', async () => {
+      wide.set(true);
+      await render(ready('Bean', { entry: { kind: 'count', amount: 1 } }), row('Leek'));
+      // The first is saved, but not shown yet, when the second goes back to the earlier value.
+      for (const value of ['12', '1']) {
+        amount().value = value;
+        amount().dispatchEvent(new Event('input', { bubbles: true }));
+        query('.name', all('tr[data-row]')[1])!.click();
+      }
+      await stable();
+      expect((await saved())?.entry).toEqual({ kind: 'count', amount: 1 });
     });
 
     it('keeps a choice made just as another crop’s save is read back', async () => {
@@ -1058,6 +1074,132 @@ describe('Season', () => {
         expect(text(query('#season-crop-name'))).toBe('Season crop');
       });
 
+      it('adds them once the catalog is read, before a later one, while facts load', async () => {
+        let release: () => void = () => undefined;
+        const facts = new Promise<void>((resolve) => (release = resolve));
+        const persistence = TestBed.inject(CatalogPersistence);
+        const withSubject = persistence.withSubject.bind(persistence);
+        vi.spyOn(persistence, 'withSubject').mockImplementation(async (...read) => {
+          await facts;
+          return withSubject(...read);
+        });
+        await openEarly(false, ready('season_crop'));
+        await enter('Twin crop');
+        finish();
+        const { catalog } = fixture.componentInstance as unknown as { catalog: () => unknown };
+        await vi.waitFor(() => expect(catalog()).toBeDefined());
+        await enter('Chamber crop');
+
+        await vi.waitFor(() => expect(rows()).toHaveLength(3));
+        expect(text(query('#season-crop-name'))).toBe('Chamber crop');
+        release();
+        await until(async () => (await names()).length === 3);
+        expect(await names()).toEqual(['season_crop', 'twin_crop', 'chamber_crop']);
+        expect(text(query('#season-crop-name'))).toBe('Chamber crop');
+      });
+
+      /** Taps Create in the review while a crop entered waits for the catalog. */
+      async function createEarly(...others: SeasonRow[]): Promise<void> {
+        await openEarly(false, ready('Radish'), ...others);
+        await enter('Season crop');
+        button('Review and create')!.click();
+        await pause();
+        query('.create')!.click();
+        await pause();
+      }
+
+      it('creates once the crops entered are added, and keeps them in the draft', async () => {
+        await createEarly();
+        expect(await projects()).toHaveLength(0);
+
+        finish();
+        await until(() => url() === `/plan/${gardenId}`);
+        expect(await projects()).toHaveLength(1);
+        expect(await names()).toEqual(['season_crop']);
+        expect(snack()).toContain('1 crop stays in the draft.');
+      });
+
+      it('creates nothing when the gardener goes back before, and stays there', async () => {
+        const leek = row('Leek');
+        await createEarly(leek);
+        button('Back: Season draft')!.click();
+        await pause();
+        await service().changeRow(gardenId, { ...leek, spaceId: bed, dates });
+        finish();
+        await until(async () => (await names()).length === 3);
+        expect(await projects()).toHaveLength(0);
+        expect(text(query('h1'))).toBe('Season draft');
+        expect(url()).toBe('/');
+        expect(button('Review and create')!.disabled).toBe(false);
+      });
+
+      it('creates once when Create is tapped again after going back', async () => {
+        await createEarly();
+        const written = vi.spyOn(service(), 'create');
+        button('Back: Season draft')!.click();
+        await pause();
+        button('Review and create')!.click();
+        await pause();
+        expect(text(query('.create'))).toBe('Create 1 crop project');
+        query('.create')!.click();
+        await pause();
+        finish();
+        await until(() => url() === `/plan/${gardenId}`);
+        expect(written).toHaveBeenCalledTimes(1);
+        expect(await projects()).toHaveLength(1);
+        expect(await names()).toEqual(['season_crop']);
+      });
+
+      it.each<[string, (bean: SeasonRow) => Promise<unknown>]>([
+        ['changed', (bean) => service().changeRow(gardenId, { ...bean, start: 'planted' })],
+        [
+          'made incomplete',
+          ({ id, crop, start }) => service().changeRow(gardenId, { id, crop, start }),
+        ],
+        ['removed', ({ id }) => service().removeRow(gardenId, id)],
+      ])('creates nothing when a crop to create is %s elsewhere before', async (_, change) => {
+        const bean = ready('Bean');
+        await createEarly(bean);
+        await change(bean);
+        await pause();
+        finish();
+        await until(() => !!query('.foot [role="alert"]'));
+        expect(text(query('.foot [role="alert"]'))).toContain('The draft changed in another tab.');
+        expect(await projects()).toHaveLength(0);
+        expect(text(query('h1'))).toBe('Review');
+      });
+
+      it('says so when every crop to create is made incomplete elsewhere before', async () => {
+        await createEarly();
+        const { id, crop, start } = (await saved())!;
+        await service().changeRow(gardenId, { id, crop, start });
+        await pause();
+        finish();
+        await until(() => !!query('.foot [role="alert"]'));
+        expect(text(query('.foot [role="alert"]'))).toContain('The draft changed in another tab.');
+        expect(await projects()).toHaveLength(0);
+      });
+
+      it('says nothing was created when the page is left before', async () => {
+        await createEarly();
+        fixture.destroy();
+        await until(async () => (await names()).length === 2);
+        expect(await names()).toEqual(['Radish', 'Season crop']);
+        expect(await projects()).toHaveLength(0);
+        expect(snack()).toContain('Could not create the crop projects.');
+        finish();
+      });
+
+      it('leaves the review when another tab empties the draft before', async () => {
+        await createEarly();
+        await service().discard(gardenId);
+        await pause();
+        finish();
+        await until(() => url() === `/plan/${gardenId}`);
+        expect(await projects()).toHaveLength(0);
+        expect(snack()).toContain(TestBed.inject(AppLanguage).text('cropsGoneElsewhere'));
+      });
+
       it('takes an own name when the catalog cannot be read', async () => {
         await openEarly(true);
         await enter('Season crop');
@@ -1404,6 +1546,21 @@ describe('Season', () => {
       await until(() => url() === `/plan/${gardenId}`);
       expect(snack()).toContain('These crops were already created or removed in another tab.');
       expect(await projects()).toHaveLength(2);
+    });
+
+    it('stays with a crop being finished when the refused ones leave the draft', async () => {
+      const radish = ready('Radish');
+      await render(radish, row('Leek'));
+      await click(button('Review'));
+      vi.spyOn(service(), 'create').mockResolvedValueOnce({ ok: false, failure: 'draft-changed' });
+      await click(create());
+      await until(() => !!query('.foot [role="alert"]'));
+      await click(button('Finish: Leek'));
+      await service().removeRow(gardenId, radish.id);
+      await stable();
+      expect(text(query('h1'))).toBe('Leek');
+      expect(url()).toBe('/');
+      expect(snack()).not.toContain('already created or removed');
     });
 
     it('reviews in French', async () => {

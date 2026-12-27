@@ -1,5 +1,12 @@
 import { type CatalogNames } from '../planting';
-import { displayName, normalizeName, plantNameText, searchNames } from './crop-search.rule';
+import { type CropCatalogState } from './crop-catalog';
+import {
+  displayName,
+  normalizeName,
+  plantNameText,
+  searchNames,
+  typedCrop,
+} from './crop-search.rule';
 
 const crop = (en?: string, fr?: string) => {
   const names: CatalogNames = {};
@@ -95,6 +102,40 @@ describe('crop search', () => {
         'fr',
       ),
     ).toEqual({ text: 'Broccoli', language: 'en' });
+  });
+
+  describe('a crop name typed in full', () => {
+    const names = { en: 'Broad bean', fr: 'Fève' };
+    const catalog: CropCatalogState = {
+      status: 'installed',
+      release: '1.0.0',
+      crops: [
+        { subjectId: 'broad_bean', names, varieties: [] },
+        { subjectId: 'bean', names: { en: 'Bean' }, varieties: [] },
+      ],
+    };
+    const broadBean = { source: 'catalog', subjectId: 'broad_bean', release: '1.0.0', names };
+
+    it.each([
+      ['Broad bean', 'en'],
+      ['broad BEAN', 'fr'],
+      ['feve', 'en'],
+      ['Fève', 'fr'],
+    ])('takes the catalog crop for %j (app language %s)', (text, language) => {
+      expect(typedCrop(text, catalog, language as 'en' | 'fr')).toEqual(broadBean);
+    });
+
+    it('prefers the exact name to a longer one', () => {
+      expect(typedCrop('bean', catalog, 'en')).toMatchObject({ subjectId: 'bean' });
+    });
+
+    it.each<[string, CropCatalogState | undefined]>([
+      ['Broad', catalog],
+      ['Broad bean', { status: 'none' }],
+      ['Broad bean', undefined],
+    ])('keeps %j as an own name without that crop in the catalog', (name, crops) => {
+      expect(typedCrop(name, crops, 'en')).toEqual({ source: 'own', name });
+    });
   });
 
   it('ignores case, accents and ligatures', () => {

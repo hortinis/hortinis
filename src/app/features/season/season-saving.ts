@@ -36,8 +36,11 @@ export class SeasonSaving {
     source: () => this.gardenId(),
     computation: () => new Set(),
   });
-  /** Rows this page added, which the live read may not show yet. */
-  private readonly added = new Set<string>();
+  /**
+   * Rows known to be in the draft. The live read may not show one just added yet, and shows none
+   * once the page is left.
+   */
+  private readonly known = new Set<string>();
   private running: Promise<void> | undefined;
 
   private readonly saveFailed = signal(false);
@@ -85,6 +88,9 @@ export class SeasonSaving {
   save(row: SeasonRow): void {
     const gardenId = this.gardenId();
     if (gardenId) {
+      if (!this.removed().has(row.id) && this.stored()?.some(({ id }) => id === row.id)) {
+        this.known.add(row.id);
+      }
       this.put({ gardenId, id: row.id, row });
       void this.run();
     }
@@ -151,9 +157,7 @@ export class SeasonSaving {
   private async write(): Promise<void> {
     for (let [item] = this.waiting(); item; [item] = this.waiting()) {
       const { gardenId, id, row } = item;
-      const add =
-        !this.added.has(id) &&
-        (this.removed().has(id) || !this.stored()?.some((other) => other.id === id));
+      const add = !this.known.has(id);
       try {
         const result = !row
           ? await this.service.removeRow(gardenId, id)
@@ -163,7 +167,7 @@ export class SeasonSaving {
         if (!result.ok) {
           if (result.failure === 'row-unavailable') {
             // Another tab removed or created it: it leaves this page too.
-            this.added.delete(id);
+            this.known.delete(id);
             const latest = this.unsaved().get(id);
             if (latest) {
               this.drop(latest);
@@ -178,13 +182,13 @@ export class SeasonSaving {
         return;
       }
       if (!row) {
-        this.added.delete(id);
+        this.known.delete(id);
         this.removed.update((removed) => new Set(removed).add(id));
         this.drop(item);
         continue;
       }
       if (add) {
-        this.added.add(id);
+        this.known.add(id);
         this.removed.update((removed) => new Set([...removed].filter((other) => other !== id)));
       }
       // A newer change of the row waits for its own turn.

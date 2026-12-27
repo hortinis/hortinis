@@ -1,5 +1,6 @@
 import { type CatalogNames, type PlantName } from '../planting';
 import { type Language } from '../../localization/app-language';
+import { type CropCatalogState } from './crop-catalog';
 
 /** A name to show and the language it is in, which differs from the app's on fallback. */
 export interface DisplayName {
@@ -75,6 +76,23 @@ export function searchNames<T extends { names: CatalogNames }>(
   return ranked
     .sort((a, b) => a.rank - b.rank || collator.compare(a.text, b.text))
     .map(({ item }) => item);
+}
+
+/** The catalog crop of that exact name, in either language, or else the gardener's own. */
+export function typedCrop(
+  text: string,
+  catalog: CropCatalogState | undefined,
+  language: Language,
+): PlantName {
+  const wanted = normalizeName(text);
+  const crop =
+    catalog?.status === 'installed' &&
+    searchNames(catalog.crops, text, language).find(({ names }) =>
+      [names.en, names.fr].some((known) => known && normalizeName(known) === wanted),
+    );
+  return crop
+    ? { source: 'catalog', subjectId: crop.subjectId, release: catalog.release, names: crop.names }
+    : { source: 'own', name: text };
 }
 
 /** 0 for a match at the start of a word, 1 for one inside a word, `undefined` for none. */
