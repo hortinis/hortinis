@@ -564,18 +564,34 @@ describe('Season', () => {
       ['Add another', () => button('Add another')!.click()],
       ['Back: Plan', () => button('Back: Plan')!.click()],
       ['another row', () => query('.name', all('tr[data-row]')[1])!.click()],
-    ])('saves a choice made just before %s', async (exit, leave) => {
+    ])('saves an amount typed and a choice made just before %s', async (exit, leave) => {
       wide.set(exit === 'Back: Plan' || exit === 'another row');
       await render(row('Bean', { spaceId: bed }), row('Leek'));
       if (!wide()) {
         await click(query('.open'));
       }
-      // Both clicks come before the page renders.
+      // All of it comes before the page renders.
+      amount().value = '12';
+      amount().dispatchEvent(new Event('input', { bubbles: true }));
       all('mat-button-toggle button')
         .find((element) => text(element) === 'Plant')!
         .click();
       leave();
       await until(async () => (await saved())?.start === 'planted');
+      expect((await saved())?.entry).toEqual({ kind: 'count', amount: 12 });
+    });
+
+    it('keeps the last of two quick changes, each just before another row', async () => {
+      wide.set(true);
+      await render(ready('Bean', { entry: { kind: 'count', amount: 1 } }), row('Leek'));
+      // The first is saved, but not shown yet, when the second goes back to the earlier value.
+      for (const value of ['12', '1']) {
+        amount().value = value;
+        amount().dispatchEvent(new Event('input', { bubbles: true }));
+        query('.name', all('tr[data-row]')[1])!.click();
+      }
+      await stable();
+      expect((await saved())?.entry).toEqual({ kind: 'count', amount: 1 });
     });
 
     it('keeps a choice made just as another crop’s save is read back', async () => {
@@ -1056,6 +1072,46 @@ describe('Season', () => {
         expect(line().value).toBe('Radish');
         expectActive(line());
         expect(text(query('#season-crop-name'))).toBe('Season crop');
+      });
+
+      it('adds them once the catalog is read, before a later one, while facts load', async () => {
+        let release: () => void = () => undefined;
+        const facts = new Promise<void>((resolve) => (release = resolve));
+        const persistence = TestBed.inject(CatalogPersistence);
+        const withSubject = persistence.withSubject.bind(persistence);
+        vi.spyOn(persistence, 'withSubject').mockImplementation(async (...read) => {
+          await facts;
+          return withSubject(...read);
+        });
+        await openEarly(false, ready('season_crop'));
+        await enter('Twin crop');
+        finish();
+        const { catalog } = fixture.componentInstance as unknown as { catalog: () => unknown };
+        await vi.waitFor(() => expect(catalog()).toBeDefined());
+        await enter('Chamber crop');
+
+        await vi.waitFor(() => expect(rows()).toHaveLength(3));
+        expect(text(query('#season-crop-name'))).toBe('Chamber crop');
+        release();
+        await until(async () => (await names()).length === 3);
+        expect(await names()).toEqual(['season_crop', 'twin_crop', 'chamber_crop']);
+        expect(text(query('#season-crop-name'))).toBe('Chamber crop');
+      });
+
+      it('creates once the crops entered are added, and keeps them in the draft', async () => {
+        await openEarly(false, ready('Radish'));
+        await enter('Season crop');
+        button('Review and create')!.click();
+        await pause();
+        query('.create')!.click();
+        await pause();
+        expect(await projects()).toHaveLength(0);
+
+        finish();
+        await until(() => url() === `/plan/${gardenId}`);
+        expect(await projects()).toHaveLength(1);
+        expect(await names()).toEqual(['season_crop']);
+        expect(snack()).toContain('1 crop stays in the draft.');
       });
 
       it('takes an own name when the catalog cannot be read', async () => {

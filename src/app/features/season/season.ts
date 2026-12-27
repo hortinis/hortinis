@@ -3,7 +3,6 @@ import { Location, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   afterRenderEffect,
-  ApplicationRef,
   Component,
   computed,
   DestroyRef,
@@ -14,6 +13,7 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog, type MatDialogRef } from '@angular/material/dialog';
@@ -29,7 +29,7 @@ import { CurrentGarden } from '../garden/current-garden';
 import { closeOnBack } from '../guide/close-watcher';
 import { type PlantName } from '../planting';
 import { CropCatalog } from '../planting/crop-catalog';
-import { plantNameText } from '../planting/crop-search.rule';
+import { plantNameText, typedCrop } from '../planting/crop-search.rule';
 import { plantingText } from '../planting/planting-form/planting-model';
 import { sheetDialogConfig } from '../planting/planting-form/sheet-dialog';
 import { type SeasonCreation, type SeasonRow } from '../season-draft';
@@ -47,9 +47,17 @@ import { SeasonSaving } from './season-saving';
 import { SeasonService } from './season-service';
 import { type SeasonSpacingData, type SpacingChoice } from './season-spacing';
 import { type SeasonField, SeasonTable } from './season-table';
-import { mainEstimate, rowView, typedCrop } from './season-text';
+import { mainEstimate, rowView } from './season-text';
 
 type SeasonState = 'loading' | 'error' | 'ready';
+
+/** A crop name typed in full while the catalog loads. */
+interface EnteredName {
+  id: HortinisUuid;
+  text: string;
+  /** Called once it is in the draft, or dropped with it. */
+  done: () => void;
+}
 
 /** Where each part of the editor takes focus. */
 const fieldSelectors: Record<SeasonField, string> = {
@@ -94,7 +102,6 @@ export class Season {
   private readonly location = inject(Location);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
-  private readonly application = inject(ApplicationRef);
   private readonly dialog = inject(MatDialog);
   private readonly announcer = inject(LiveAnnouncer);
 
@@ -116,6 +123,10 @@ export class Season {
   private readonly catalogSettled = computed(
     () => !!this.catalog() || !!this.catalogResource.error(),
   );
+  /** The names entered while the catalog loads, in order. */
+  private readonly entered = signal<readonly EnteredName[]>([]);
+  /** Ends once the names entered are added. */
+  private entering = Promise.resolve();
   /** Whether the draft was discarded, once the latest discard ends. */
   private discarded = Promise.resolve(false);
   private readonly rows = computed(() => this.saving.rows() ?? []);
@@ -128,6 +139,7 @@ export class Season {
   private readonly selectedId = signal<HortinisUuid | null>(null);
   /** Whether a crop is being edited: full screen on a phone, over the table when narrow. */
   protected readonly editing = signal(false);
+  private readonly openCrop = viewChild(SeasonCrop);
   /** A crop being added, in the draft from its first name on. */
   private readonly newRow = signal<SeasonRow | null>(null);
   /** The crop the editor shows. A larger screen always shows one. */
@@ -163,7 +175,7 @@ export class Season {
   /** Set while the page itself takes a crop out or leaves, which is no news from another tab. */
   private readonly removing = signal(false);
   private readonly correctionFailed = signal(false);
-  private entered = false;
+  private focused = false;
   private leaving = false;
   /**
    * Whether the gardener was last in a crop's fields or typing the next crop. Kept while focus
@@ -191,11 +203,20 @@ export class Season {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      void this.addEntered();
+    });
+    // Saves the names entered once the catalog is read (IndexedDB is outside Angular, ADR-0024).
+    effect(() => {
+      if (this.entered().length && this.catalogSettled()) {
+        untracked(() => void this.addEntered());
+      }
+    });
     // The page moves focus itself when it opens.
     afterRenderEffect(() => {
-      if (this.state() === 'ready' && !this.entered) {
-        this.entered = true;
+      if (this.state() === 'ready' && !this.focused) {
+        this.focused = true;
         untracked(() =>
           this.focus(...(this.wide() && !this.rows().length ? ['#season-add'] : []), 'h1'),
         );
@@ -273,11 +294,22 @@ export class Season {
   }
 
   /**
-   * Saves what was just entered in the open crop: its form does so when the page renders, which
-   * must come before the crop leaves the screen.
+   * Saves what was just entered in the open crop, which its form does only when the page renders:
+   * the crop may have left the screen by then. It is compared with the row as last changed, which
+   * the form may not show yet.
    */
   protected saveOpenCrop(): void {
-    this.application.tick();
+    const crop = this.openCrop();
+    const id = crop?.row().id;
+    const added = this.newRow();
+    const row = this.rows().find((other) => other.id === id) ?? (added?.id === id ? added : null);
+    if (!crop || !row) {
+      return;
+    }
+    const pending = crop.pending(row);
+    if (!sameRow(pending, row)) {
+      this.changeRow(pending);
+    }
   }
 
   /** Phone: a new crop on its own screen. It joins the draft once it has a name. */
@@ -311,17 +343,31 @@ export class Season {
    * Adds the crop of a name typed in full. One entered while the catalog loads is added once it
    * is read, in the order entered; if the page is left first, it is added as an own name.
    */
-  protected async enterNamed(text: string): Promise<void> {
-    const id = generateUuidV7();
-    const late = !this.catalogSettled();
-    if (late) {
-      // A resource that loads keeps the application from being stable.
-      await this.application.whenStable();
-      if (await this.discarded) {
-        return;
-      }
+  protected enterNamed(text: string): void {
+    if (this.catalogSettled() && !this.entered().length) {
+      this.addNamed(this.typedCrop(text));
+      return;
     }
-    this.addNamed(typedCrop(text, this.catalog(), this.language), id, late);
+    this.entering = new Promise((done) =>
+      this.entered.update((names) => [...names, { id: generateUuidV7(), text, done }]),
+    );
+  }
+
+  /** Adds the names entered while the catalog loaded, unless the draft was discarded. */
+  private async addEntered(): Promise<void> {
+    const discarded = await this.discarded;
+    const names = this.entered();
+    this.entered.set([]);
+    for (const { id, text, done } of names) {
+      if (!discarded) {
+        this.addNamed(this.typedCrop(text), id, true);
+      }
+      done();
+    }
+  }
+
+  private typedCrop(text: string): PlantName {
+    return typedCrop(text, this.catalog(), this.language.language());
   }
 
   protected select(row: SeasonRow): void {
@@ -504,6 +550,8 @@ export class Season {
     this.creating.set(true);
     this.problem.set(null);
     this.refused.set(null);
+    // A crop left out would start a new draft once the ready ones are created.
+    await this.entering;
     const saved = await this.saving.settled();
     const ready = this.views().flatMap(({ row, needs }) => (needs.length ? [] : [row]));
     if (!saved || !ready.length) {

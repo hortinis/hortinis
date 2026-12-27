@@ -1,5 +1,10 @@
 import 'fake-indexeddb/auto';
-import { ApplicationRef } from '@angular/core';
+import {
+  ApplicationRef,
+  createEnvironmentInjector,
+  EnvironmentInjector,
+  runInInjectionContext,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { GardenPersistence } from '../../persistence/features/garden-persistence';
 import { SeasonDraftPersistence } from '../../persistence/features/season-draft-persistence';
@@ -94,6 +99,23 @@ describe('SeasonSaving', () => {
     await expect(saving.retry()).resolves.toBe(true);
     const draft = await TestBed.inject(SeasonDraftPersistence).get(gardenId);
     expect(draft?.rows[0]?.start).toBe('planted');
+  });
+
+  it('saves the last changes of a reopened draft when its page is left', async () => {
+    const [first, second] = [row('Radish'), row('Leek')];
+    await service.addRow(gardenId, first);
+    await service.addRow(gardenId, second);
+    const page = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
+    const reopened = runInInjectionContext(page, () => new SeasonSaving(() => gardenId));
+    await stable();
+
+    // The others wait while the first is written.
+    reopened.save({ ...first, start: 'planted' });
+    reopened.save({ ...first, crop: { source: 'own', name: 'Turnip' } });
+    reopened.save({ ...second, crop: { source: 'own', name: 'Onion' } });
+    page.destroy();
+    await expect(reopened.settled()).resolves.toBe(true);
+    await expect(stored()).resolves.toEqual(['Turnip', 'Onion']);
   });
 
   it('hides a removed row and puts it back', async () => {
