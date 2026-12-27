@@ -167,6 +167,8 @@ export class Season {
   });
 
   protected readonly creating = signal(false);
+  /** The creation waiting for the crops entered, which going back from the review cancels. */
+  private waiting: object | null = null;
   protected readonly problem = signal<MessageKey | null>(null);
   /** Kept for a retry, so it never creates a project twice. */
   private creation: SeasonCreation | null = null;
@@ -394,6 +396,8 @@ export class Season {
 
   /** Finish: the first thing missing. A phone's Done then returns to the review. */
   protected finish(row: SeasonRow): void {
+    // Crops refused before that leave the draft now must not take the gardener from this one.
+    this.refused.set(null);
     if (this.wide()) {
       this.closeReview();
     }
@@ -535,13 +539,17 @@ export class Season {
   }
 
   protected closeReview(): void {
+    if (this.waiting) {
+      this.waiting = null;
+      this.creating.set(false);
+    }
     this.problem.set(null);
     this.refused.set(null);
     this.view.set('list');
     this.focusLater('h1');
   }
 
-  /** Creates the ready crops once, whatever the taps and retries, then shows the Plan page. */
+  /** Creates the crops confirmed once, whatever the taps and retries, then shows the Plan page. */
   protected async create(): Promise<void> {
     const gardenId = this.gardenId();
     const confirmed = this.readyRows();
@@ -552,7 +560,12 @@ export class Season {
     this.problem.set(null);
     this.refused.set(null);
     // A crop left out would start a new draft once the ready ones are created.
+    const waiting = (this.waiting = {});
     await this.entering;
+    if (this.waiting !== waiting) {
+      return;
+    }
+    this.waiting = null;
     const saved = await this.saving.settled();
     if (!saved) {
       this.notCreated('seasonSaveFailed');
@@ -564,28 +577,22 @@ export class Season {
       return;
     }
     const ready = this.readyRows();
-    if (!ready.length) {
-      // When they are gone, the review says so and closes.
-      if (this.view() === 'review') {
-        this.refused.set(confirmed.map(({ id }) => id));
-      }
-      this.notCreated(null);
+    if (!confirmed.every((row) => ready.some((other) => sameRow(other, row)))) {
+      this.refuse(confirmed);
       return;
     }
     const kept = this.creation;
     const creation =
-      kept?.rows.length === ready.length &&
-      kept.rows.every(({ row }, index) => sameRow(row, ready[index]!))
+      kept?.rows.length === confirmed.length &&
+      kept.rows.every(({ row }, index) => sameRow(row, confirmed[index]!))
         ? kept
-        : this.service.prepare(ready);
+        : this.service.prepare(confirmed);
     this.creation = creation;
-    const left = this.rows().length - ready.length;
+    const left = this.rows().length - confirmed.length;
     try {
       const result = await this.service.create(gardenId, creation);
       if (!result.ok) {
-        this.creation = null;
-        this.refused.set(ready.map(({ id }) => id));
-        this.notCreated('draftChangedElsewhere');
+        this.refuse(confirmed);
         return;
       }
     } catch {
@@ -598,6 +605,13 @@ export class Season {
 
   private readyRows(): SeasonRow[] {
     return this.views().flatMap(({ row, needs }) => (needs.length ? [] : [row]));
+  }
+
+  /** The draft changed in another tab. When the crops are gone, the review says so and closes. */
+  private refuse(rows: readonly SeasonRow[]): void {
+    this.creation = null;
+    this.refused.set(rows.map(({ id }) => id));
+    this.notCreated('draftChangedElsewhere');
   }
 
   private notCreated(problem: MessageKey | null): void {
