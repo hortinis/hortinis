@@ -22,6 +22,7 @@ import { type SeasonDraft, type SeasonRow } from '../season-draft';
 import { SpaceService } from '../space/space-service';
 import { Season } from './season';
 import { SeasonFollowUp } from './season-follow-up';
+import { type SeasonSaving } from './season-saving';
 import { SeasonService } from './season-service';
 
 const day = (value: string) => value as LocalDate;
@@ -535,6 +536,60 @@ describe('Season', () => {
       expect(lines()[0]).toBe('Plants About 32 Estimate');
     });
 
+    it.each(['Done', 'Add another'])('saves an amount typed just before %s', async (exit) => {
+      await open(ready('Bean', { start: 'planted' }));
+      // Both events come before the page renders, as when a phone falls behind.
+      amount().value = '12';
+      amount().dispatchEvent(new Event('input', { bubbles: true }));
+      button(exit)!.click();
+      await stable();
+      await until(async () => !!(await saved())?.entry);
+      expect((await saved())?.entry).toEqual({ kind: 'count', amount: 12 });
+    });
+
+    it('keeps the last of two quick changes to what was saved', async () => {
+      await open(ready('Bean', { start: 'planted', entry: { kind: 'count', amount: 1 } }));
+      // Both events come before the page renders: the second goes back to the saved value.
+      for (const value of ['12', '1']) {
+        amount().value = value;
+        amount().dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      await stable();
+      expect(amount().value).toBe('1');
+      expect((await saved())?.entry).toEqual({ kind: 'count', amount: 1 });
+    });
+
+    it.each<[string, () => void]>([
+      ['Done', () => button('Done')!.click()],
+      ['Add another', () => button('Add another')!.click()],
+      ['Back: Plan', () => button('Back: Plan')!.click()],
+      ['another row', () => query('.name', all('tr[data-row]')[1])!.click()],
+    ])('saves a choice made just before %s', async (exit, leave) => {
+      wide.set(exit === 'Back: Plan' || exit === 'another row');
+      await render(row('Bean', { spaceId: bed }), row('Leek'));
+      if (!wide()) {
+        await click(query('.open'));
+      }
+      // Both clicks come before the page renders.
+      all('mat-button-toggle button')
+        .find((element) => text(element) === 'Plant')!
+        .click();
+      leave();
+      await until(async () => (await saved())?.start === 'planted');
+    });
+
+    it('keeps a choice made just as another crop’s save is read back', async () => {
+      await render(row('Bean'), row('Leek'));
+      await click(all('.open')[1]);
+      all('mat-button-toggle button')
+        .find((element) => text(element) === 'Plant')!
+        .click();
+      // The live read gives new copies of every row, this one unchanged.
+      const read = (fixture.componentInstance as unknown as { saving: SeasonSaving }).saving.draft;
+      read.set(structuredClone(read.value()));
+      await until(async () => (await saved(1))?.start === 'planted');
+    });
+
     it('refuses a bad number, hides its results and saves the rest', async () => {
       await install();
       await open(ready('season_crop', { entry: { kind: 'count', amount: 60 } }));
@@ -892,66 +947,200 @@ describe('Season', () => {
       expect(rows()).toHaveLength(2);
     });
 
-    /** Opens an empty draft and enters a crop while the read of the catalog is held back. */
-    async function enterEarly(name: string, fails = false) {
+    it('adds and shows a suggestion once, chosen with the mouse or the keyboard', async () => {
       await install();
-      const persistence = TestBed.inject(CatalogPersistence);
-      const browse = persistence.browse.bind(persistence);
-      let finish: () => void = () => undefined;
-      const held = new Promise<void>((resolve) => (finish = resolve));
-      vi.spyOn(persistence, 'browse').mockImplementation(async () => {
-        await held;
-        if (fails) throw new Error('unreadable');
-        return browse();
-      });
-      fixture = TestBed.createComponent(Season);
-      fixture.componentRef.setInput('gardenId', gardenId);
-      // The page is not stable while the catalog is read, so these wait without `stable`.
+      await render(ready('Radish'));
       const line = () => query<HTMLInputElement>('#season-add')!;
-      await vi.waitFor(() => expect(line()).not.toBeNull());
-      const change = async (value: string) => {
-        line().value = value;
-        line().dispatchEvent(new Event('input'));
-        await new Promise((resolve) => setTimeout(resolve, 20));
+      const option = () =>
+        Array.from(document.querySelectorAll<HTMLElement>('mat-option')).find(
+          (element) => text(element) === 'Season crop',
+        );
+      const suggest = async () => {
+        line().focus();
+        await until(async () => {
+          await type(line(), 'Season cro');
+          return !!option();
+        });
       };
-      line().focus();
-      await change(name);
-      line().dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Enter',
-          keyCode: 13,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(line().value).toBe(name);
-      expect(rows()).toHaveLength(0);
-      return { line, change, finish };
-    }
-
-    it.each([
-      ['takes the catalog crop once it has loaded', false, 'Season crop'],
-      ['takes an own name when it cannot be read', true, 'Season crop own name'],
-    ])('keeps a crop entered while the catalog loads, then %s', async (_, fails, expected) => {
-      const { line, finish } = await enterEarly('Season crop', fails);
-      finish();
-      await until(() => rows().length === 1);
-      expect(text(query('th', rows()[0]))).toBe(expected);
+      await click(name(0));
+      await suggest();
+      // Pressing an option can take focus from the line first.
+      line().blur();
+      await click(option());
+      await until(() => rows().length === 2);
+      expect(text(query('#season-crop-name'))).toBe('Season crop');
       expect(line().value).toBe('');
       expectActive(line());
-      await until(async () => (await draft())?.rows.length === 1);
-      expect((await saved())?.crop.source).toBe(fails ? 'own' : 'catalog');
+
+      await click(name(0));
+      await suggest();
+      await press(line(), 'ArrowDown');
+      await press(line(), 'Enter');
+      await until(() => rows().length === 3);
+      expect(line().value).toBe('');
+      expectActive(line());
+      await until(async () => (await draft())?.rows.length === 3);
+      expect((await draft())!.rows.slice(1).map(({ crop }) => crop)).toEqual([
+        expect.objectContaining({ subjectId: 'season_crop' }),
+        expect.objectContaining({ subjectId: 'season_crop' }),
+      ]);
     });
 
-    it('adds nothing when the text changed before the catalog loaded', async () => {
-      const { line, change, finish } = await enterEarly('Season crop');
-      await change('Twin');
-      finish();
-      await stable();
-      expect(line().value).toBe('Twin');
-      expect(rows()).toHaveLength(0);
-      expect(await draft()).toBeUndefined();
+    describe('while the catalog loads', () => {
+      const line = () => query<HTMLInputElement>('#season-add')!;
+      let finish: () => void;
+      /** The page is not stable while the catalog is read: wait without `stable` until then. */
+      const pause = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+      /** Opens the draft and holds the read of the catalog until `finish` is called. */
+      async function openEarly(fails: boolean, ...items: SeasonRow[]): Promise<void> {
+        await install();
+        for (const item of items) {
+          await service().addRow(gardenId, item);
+        }
+        const persistence = TestBed.inject(CatalogPersistence);
+        const browse = persistence.browse.bind(persistence);
+        const held = new Promise<void>((resolve) => (finish = resolve));
+        vi.spyOn(persistence, 'browse').mockImplementation(async () => {
+          await held;
+          if (fails) throw new Error('unreadable');
+          return browse();
+        });
+        fixture = TestBed.createComponent(Season);
+        fixture.componentRef.setInput('gardenId', gardenId);
+        await vi.waitFor(() => expect(rows()).toHaveLength(items.length));
+        await vi.waitFor(() => expect(line()).not.toBeNull());
+      }
+
+      async function change(value: string): Promise<void> {
+        line().value = value;
+        line().dispatchEvent(new Event('input'));
+        await pause();
+      }
+
+      async function enter(name: string): Promise<void> {
+        line().focus();
+        await change(name);
+        line().dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            keyCode: 13,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        await pause();
+        expect(line().value).toBe('');
+      }
+
+      const names = async () =>
+        ((await draft())?.rows ?? []).map(({ crop }) =>
+          crop.source === 'own' ? crop.name : crop.subjectId,
+        );
+
+      it('adds each crop entered, in order, and only those', async () => {
+        await openEarly(false);
+        await enter('Radish');
+        await enter('Season crop');
+        // Typed on, without Enter.
+        await change('Radish');
+        expect(rows()).toHaveLength(0);
+
+        finish();
+        await until(async () => (await names()).length === 2);
+        expect(await names()).toEqual(['Radish', 'season_crop']);
+        expect(rows().map((element) => text(query('th', element)))).toEqual([
+          'Radish own name',
+          'Season crop',
+        ]);
+        expect(line().value).toBe('Radish');
+        expectActive(line());
+        expect(text(query('#season-crop-name'))).toBe('Season crop');
+      });
+
+      it('takes an own name when the catalog cannot be read', async () => {
+        await openEarly(true);
+        await enter('Season crop');
+        finish();
+        await until(async () => (await names()).length === 1);
+        expect(await names()).toEqual(['Season crop']);
+      });
+
+      it('leaves the crop being edited, its focus and what is typed alone', async () => {
+        await openEarly(false, ready('Radish'));
+        await enter('Season crop');
+        amount().focus();
+        amount().value = '6.5';
+        amount().dispatchEvent(new Event('input'));
+        await pause();
+
+        finish();
+        await until(async () => (await names()).length === 2);
+        expect(text(query('#season-crop-name'))).toBe('Radish');
+        expectActive(amount());
+        expect(amount().value).toBe('6.5');
+      });
+
+      it.each([
+        ['the review is open', () => button('Review and create')!.click()],
+        ['the screen is narrower', () => wide.set(false)],
+      ])('adds the crop also when %s by then', async (_, change) => {
+        await openEarly(false, ready('Radish'));
+        await enter('Season crop');
+        change();
+        await pause();
+        expect(line()).toBeNull();
+        const heading = text(query('h1'));
+
+        finish();
+        await until(async () => (await names()).length === 2);
+        expect(await names()).toEqual(['Radish', 'season_crop']);
+        expect(text(query('h1'))).toBe(heading);
+      });
+
+      it('keeps the name when the page is left first', async () => {
+        await openEarly(false);
+        await enter('Season crop');
+        fixture.destroy();
+        await until(async () => (await names()).length === 1);
+        expect(await names()).toEqual(['Season crop']);
+        finish();
+      });
+
+      it.each(['before', 'after'])(
+        'still adds the crop when the discard fails %s the catalog is read',
+        async (when) => {
+          await openEarly(false, ready('Radish'));
+          await enter('Season crop');
+          let fail: () => void = () => undefined;
+          vi.spyOn(service(), 'discard').mockReturnValueOnce(
+            new Promise((_, reject) => (fail = () => reject(new Error('full')))),
+          );
+          button('Discard draft')!.click();
+          await vi.waitFor(() => expect(button('Discard draft', dialog()!)).toBeDefined());
+          button('Discard draft', dialog()!)!.click();
+          await vi.waitFor(() => expect(service().discard).toHaveBeenCalled());
+          for (const step of when === 'before' ? [fail, finish] : [finish, fail]) {
+            step();
+            await pause();
+          }
+          await until(async () => (await names()).length === 2);
+          expect(await names()).toEqual(['Radish', 'season_crop']);
+          expect(snack()).toContain('Could not discard the draft.');
+        },
+      );
+
+      it('adds nothing to a draft discarded meanwhile', async () => {
+        await openEarly(false, ready('Radish'));
+        await enter('Season crop');
+        button('Discard draft')!.click();
+        await vi.waitFor(() => expect(button('Discard draft', dialog()!)).toBeDefined());
+        button('Discard draft', dialog()!)!.click();
+        await vi.waitFor(async () => expect(await draft()).toBeUndefined());
+        finish();
+        await stable();
+        expect(await draft()).toBeUndefined();
+      });
     });
 
     it('moves between crops, edits with Enter or a click and returns with Escape', async () => {

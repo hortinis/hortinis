@@ -436,6 +436,38 @@ test('drafts and creates a season by keyboard on a desktop', async ({ page }) =>
   await expect(resume).toBeFocused();
 });
 
+test('adds a suggested crop with the mouse and with the keyboard on a desktop', async ({
+  page,
+}) => {
+  await page.setViewportSize(desktop);
+  await importFixture(page, { gardenSeason: true });
+  await startGarden(page);
+  await page.getByRole('button', { name: /^Draft a season/ }).click();
+  const line = page.locator('#season-add');
+  const rows = page.locator('tr[data-row]');
+  const heading = page.locator('#season-crop-name');
+  await expect(line).toBeFocused();
+  await line.fill('Purple bean');
+  await line.press('Enter');
+  await expect(heading).toHaveText('Purple bean');
+
+  await line.pressSequentially('Season');
+  await page.getByRole('option', { name: 'Season crop', exact: true }).click();
+  await expect(rows.locator('.name')).toHaveText(['Purple bean', 'Season crop']);
+  await expect(heading).toHaveText('Season crop');
+  await expect(line).toHaveValue('');
+  await expect(line).toBeFocused();
+
+  await page.keyboard.type('Twin');
+  await expect(page.getByRole('option', { name: 'Twin crop' })).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(rows.locator('.name')).toHaveText(['Purple bean', 'Season crop', 'Twin crop']);
+  await expect(heading).toHaveText('Twin crop');
+  await expect(line).toHaveValue('');
+  await expect(line).toBeFocused();
+});
+
 test('fits the list, the amount and the review in French at 320 px', async ({ page }) => {
   test.setTimeout(180_000);
   await page.clock.setFixedTime(new Date(2027, 0, 19, 10));
@@ -512,10 +544,14 @@ test('estimates from the yields and default spacings of 2026.12.22-internal-r12'
   const how = page.locator('hortinis-project-estimate');
   const name = page.locator('#season-crop-name');
 
+  let wanted = 0;
   /** Adds a crop and wants 10 kg of it; its count, area and harvest cells are then expected. */
   const want = async (crop: string, start: 'Sow' | 'Plant', values: string[]) => {
     await line.fill(crop);
     await line.press('Enter');
+    // The same crop can come twice, so its name alone does not say that the new row is shown.
+    await expect(page.locator('tr[data-row]')).toHaveCount(++wanted);
+    await expect(page.locator('tr[data-row]').last()).toHaveClass(/selected/);
     await expect(name).toHaveText(crop);
     await page.getByRole('radio', { name: start, exact: true }).click();
     await enter(page, 'Harvest', 'Harvest wanted (kg)', '10');

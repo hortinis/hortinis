@@ -68,7 +68,7 @@
         matIconButton
         type="button"
         [aria-label]="language.text('backTo', { page: language.text('plan') })"
-        (click)="leave()">
+        (click)="saveOpenCrop(); leave()">
         <mat-icon svgIcon="hortinis:back" />
       </button>
       <div class="top__title">
@@ -163,11 +163,11 @@
             [rows]="views()"
             [selectedId]="selected()?.id ?? null"
             [catalog]="catalog()"
-            [catalogFailed]="catalogFailed()"
             (selectRow)="select($event)"
             (editRow)="edit($event.row, $event.field)"
             (removeRow)="remove($event)"
-            (addCrop)="addNamed($event)" />
+            (addCrop)="addNamed($event)"
+            (enterCrop)="enterNamed($event)" />
         </div>
       }
       @for (row of editor(); track row.id) {

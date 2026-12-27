@@ -3,6 +3,7 @@ import { Location, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   afterRenderEffect,
+  ApplicationRef,
   Component,
   computed,
   DestroyRef,
@@ -46,7 +47,7 @@ import { SeasonSaving } from './season-saving';
 import { SeasonService } from './season-service';
 import { type SeasonSpacingData, type SpacingChoice } from './season-spacing';
 import { type SeasonField, SeasonTable } from './season-table';
-import { mainEstimate, rowView } from './season-text';
+import { mainEstimate, rowView, typedCrop } from './season-text';
 
 type SeasonState = 'loading' | 'error' | 'ready';
 
@@ -93,6 +94,7 @@ export class Season {
   private readonly location = inject(Location);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
+  private readonly application = inject(ApplicationRef);
   private readonly dialog = inject(MatDialog);
   private readonly announcer = inject(LiveAnnouncer);
 
@@ -110,7 +112,12 @@ export class Season {
   protected readonly catalog = computed(() =>
     this.catalogResource.hasValue() ? this.catalogResource.value() : undefined,
   );
-  protected readonly catalogFailed = computed(() => !!this.catalogResource.error());
+  /** Whether the catalog is read, or cannot be: a typed name can then be told apart. */
+  private readonly catalogSettled = computed(
+    () => !!this.catalog() || !!this.catalogResource.error(),
+  );
+  /** Whether the draft was discarded, once the latest discard ends. */
+  private discarded = Promise.resolve(false);
   private readonly rows = computed(() => this.saving.rows() ?? []);
   protected readonly factsRead = this.evidence.seasonFacts(() => this.saving.rows());
   protected readonly views = computed(() =>
@@ -265,8 +272,17 @@ export class Season {
     }
   }
 
+  /**
+   * Saves what was just entered in the open crop: its form does so when the page renders, which
+   * must come before the crop leaves the screen.
+   */
+  protected saveOpenCrop(): void {
+    this.application.tick();
+  }
+
   /** Phone: a new crop on its own screen. It joins the draft once it has a name. */
   protected addCrop(): void {
+    this.saveOpenCrop();
     const row: SeasonRow = {
       id: generateUuidV7(),
       crop: { source: 'own', name: '' },
@@ -279,20 +295,43 @@ export class Season {
   }
 
   /** Desktop: adds a crop from the table's last line, where focus stays for the next one. */
-  protected addNamed(crop: PlantName): void {
-    const row: SeasonRow = { id: generateUuidV7(), crop, start: 'sown' };
+  protected addNamed(crop: PlantName, id = generateUuidV7(), late = false): void {
+    const row: SeasonRow = { id, crop, start: 'sown' };
+    this.saveOpenCrop();
     this.saving.save(row);
-    this.selectedId.set(row.id);
+    // One added late, once the catalog is read, leaves a gardener who has moved on in place.
+    if (!late || document.activeElement === this.host.querySelector('#season-add')) {
+      this.selectedId.set(id);
+    }
     const name = plantNameText(crop, this.language.language()).text;
     void this.announcer.announce(this.language.text('cropAdded', { crop: name }), 'polite');
   }
 
+  /**
+   * Adds the crop of a name typed in full. One entered while the catalog loads is added once it
+   * is read, in the order entered; if the page is left first, it is added as an own name.
+   */
+  protected async enterNamed(text: string): Promise<void> {
+    const id = generateUuidV7();
+    const late = !this.catalogSettled();
+    if (late) {
+      // A resource that loads keeps the application from being stable.
+      await this.application.whenStable();
+      if (await this.discarded) {
+        return;
+      }
+    }
+    this.addNamed(typedCrop(text, this.catalog(), this.language), id, late);
+  }
+
   protected select(row: SeasonRow): void {
+    this.saveOpenCrop();
     this.selectedId.set(row.id);
   }
 
   /** Edits a crop from a field, or from the first one it still needs. */
   protected edit(row: SeasonRow, field?: SeasonField): void {
+    this.saveOpenCrop();
     this.selectedId.set(row.id);
     this.editing.set(true);
     const need = this.views().find((view) => view.row.id === row.id)?.needs[0];
@@ -317,6 +356,7 @@ export class Season {
 
   /** Done, Back or Escape: to the crop in the list, or to the review it was opened from. */
   protected closeEditor(): void {
+    this.saveOpenCrop();
     const id = this.selected()?.id;
     this.editing.set(false);
     this.newRow.set(null);
@@ -442,6 +482,7 @@ export class Season {
 
   /** Opens the review, with the problem of a creation that failed while it was closed. */
   protected review(): void {
+    this.saveOpenCrop();
     this.editing.set(false);
     this.view.set('review');
     this.focusLater('h1');
@@ -523,20 +564,23 @@ export class Season {
       }
     }
     this.removing.set(true);
-    await this.saving.settled();
-    let discarded: boolean;
-    try {
-      discarded = (await this.service.discard(gardenId)).ok;
-    } catch {
-      discarded = false;
-    }
-    if (!discarded) {
+    this.discarded = this.discardDraft(gardenId);
+    if (!(await this.discarded)) {
       this.removing.set(false);
       this.followUp.show(this.language.text('discardFailed'));
       return;
     }
     this.followUp.discarded();
     await this.leave();
+  }
+
+  private async discardDraft(gardenId: HortinisUuid): Promise<boolean> {
+    await this.saving.settled();
+    try {
+      return (await this.service.discard(gardenId)).ok;
+    } catch {
+      return false;
+    }
   }
 
   /** To the Plan page, once: back in the history when the gardener came from it. */

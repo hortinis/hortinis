@@ -61,6 +61,8 @@ test('a dry check suggests watering, explained, and the task records it once', a
   await addSpace(page, 'East bed');
   await page.getByRole('button', { name: 'Add a planting' }).click();
   const add = page.getByRole('dialog', { name: 'Add a planting' });
+  // The dialog focuses itself once open; typing earlier would lose the crop list.
+  await expect(add).toBeFocused();
   await add.getByLabel('Crop').fill('check growing');
   await page.getByRole('option', { name: new RegExp(crop) }).click();
   await add.getByLabel('Variety (optional)').click();
