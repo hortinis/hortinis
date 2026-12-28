@@ -60,6 +60,25 @@
           <mat-icon svgIcon="hortinis:chevron-right" />
         </button>
       </ng-template>
+      <ng-template #frostLine>
+        <div class="frost">
+          <mat-icon svgIcon="hortinis:snowflake" />
+          <span class="frost__text">
+            {{ lastFrostText() }}
+            @if (lastFrost()?.kind === 'date') {
+              &ngsp;
+              <span class="frost__sub">{{ language.text('lastFrostAverage') }}</span>
+            }
+          </span>
+          <button
+            matButton
+            type="button"
+            [attr.aria-label]="lastFrostAction()"
+            (click)="openLastFrost()">
+            {{ language.text(lastFrost() ? 'change' : 'setFrost') }}
+          </button>
+        </div>
+      </ng-template>
       @if (!wide && season) {
         <ng-container [ngTemplateOutlet]="seasonEntry" />
       }
@@ -292,6 +311,7 @@
                     </button>
                   </form>
                 </div>
+                <ng-container [ngTemplateOutlet]="frostLine" />
               } @else {
                 <div class="plan-top">
                   <span class="plan-top__size">
@@ -328,6 +348,9 @@
                 @if (list.length && !anyDrawn()) {
                   <p class="plan-note">{{ language.text('noDrawnText') }}</p>
                 }
+                @if (!wide) {
+                  <ng-container [ngTemplateOutlet]="frostLine" />
+                }
                 @if (anyDrawn() && undrawn().length) {
                   <p class="undrawn-bar">
                     <mat-icon svgIcon="hortinis:info" />
@@ -339,6 +362,9 @@
                 }
                 @if (wide && anyDrawn()) {
                   <p class="plan-note">{{ language.text('clickSpace') }}</p>
+                }
+                @if (wide) {
+                  <ng-container [ngTemplateOutlet]="frostLine" />
                 }
               }
             </section>
@@ -383,16 +409,28 @@
                 </button>
               </section>
             } @else {
-              <h2 class="section-title">
-                {{ language.text('spaces') }}
-                <span class="count">{{ list.length }}</span>
-              </h2>
+              <div class="spaces-head">
+                <h2 class="section-title">
+                  {{ language.text('spaces') }}
+                  <span class="count">{{ list.length }}</span>
+                </h2>
+                <button
+                  matButton
+                  class="sun-all"
+                  type="button"
+                  [attr.aria-label]="language.text('sunAll')"
+                  (click)="openSun()">
+                  <mat-icon svgIcon="hortinis:sun" />
+                  {{ language.text(wide ? 'sunAll' : 'sun') }}
+                </button>
+              </div>
               @if (wide) {
                 <table class="card spaces-table">
                   <thead>
                     <tr>
                       <th scope="col">{{ language.text('space') }}</th>
                       <th scope="col">{{ language.text('sizeColumn') }}</th>
+                      <th scope="col">{{ language.text('sun') }}</th>
                       <th scope="col">{{ language.text('growingAndPlanned') }}</th>
                       <td></td>
                     </tr>
@@ -412,6 +450,7 @@
                           </button>
                         </th>
                         <td>{{ spaceSize(space) }}</td>
+                        <td>{{ sunText(space) }}</td>
                         <td>{{ growingAndPlanned(space) }}</td>
                         <td class="action">
                           @if (gardenSize) {
@@ -439,7 +478,7 @@
                         <span class="row__text">
                           <span class="row__name">{{ space.name }}</span>
                           &ngsp;
-                          <span class="row__sub">{{ spaceSize(space) }}</span>
+                          <span class="row__sub">{{ sizeAndSun(space) }}</span>
                           &ngsp;
                           <span class="row__sub">{{ growingAndPlanned(space) }}</span>
                         </span>
@@ -523,6 +562,8 @@
                   [size]="gardenSize"
                   [plantings]="selectedPlantings()"
                   [projects]="selectedProjects()"
+                  [sunFailures]="sunSaving.failures()[space.id] ?? 0"
+                  (sunChange)="saveSun(space, $event)"
                   (place)="place(space)"
                   (openWalk)="openWalk(space)"
                   (planCrop)="planCrop(space.id)"

@@ -18,6 +18,16 @@
   font-size: 0.9375rem;
 }
 
+.sun {
+  margin-bottom: 12px;
+
+  &--wide {
+    margin-bottom: 20px;
+    padding-top: 8px;
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+}
+
 .growing h3,
 .planned h3 {
   display: flex;

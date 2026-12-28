@@ -27,6 +27,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AppLanguage } from '../../localization/app-language';
+import { dateLocale } from '../../utils/day-text.rule';
 import { Device, phoneDialogTop } from '../../utils/device';
 import { keepFocusInfo } from '../../utils/routing';
 import { Today } from '../../utils/today';
@@ -41,7 +42,7 @@ import { GuideDialogs } from '../guide/guide-dialogs';
 import { type Planting } from '../planting';
 import { PlantingDialogs } from '../planting/planting-dialogs';
 import { PlantingService } from '../planting/planting-service';
-import { type Rectangle, type Space } from '../space';
+import { type Rectangle, type Space, type SpaceSun } from '../space';
 import { SeasonFollowUp } from '../season/season-follow-up';
 import { SeasonService } from '../season/season-service';
 import { SpaceService } from '../space/space-service';
@@ -50,6 +51,7 @@ import { AddSpace, type AddSpaceData } from '../walk/add-space';
 import { CropProjectService } from './crop-project-service';
 import { drawnSpaces, GardenPlan, type PlanSpace, type ProjectMarker } from './garden-plan';
 import { readSize, type SizeTexts } from './garden-size';
+import { yearlyDayText } from './last-frost.rule';
 import { sizeText } from './metres.rule';
 import { PlanDialogs } from './plan-dialogs';
 import { PlanEditor } from './plan-editor';
@@ -60,14 +62,16 @@ import { ProjectDialogs } from './project-dialogs';
 import { ProjectList } from './project-list';
 import { markerState, projectLabel, recordKey, shortDay, startIcon } from './project-text';
 import { SpaceDetail } from './space-detail';
+import { sunKeys } from './sun-field';
+import { SunSaving } from './sun-saving';
 
 const messageDuration = 6000;
 
 type PlanState = 'loading' | 'error' | 'no-garden' | 'ready';
 
 /**
- * The Plan page (`/plan/:gardenId`): the garden's size, its plan with the drawn spaces, and
- * every space with the way to put it on the plan. On a phone a space opens in a sheet and is
+ * The Plan page (`/plan/:gardenId`): the garden's size and last spring frost, its plan with the
+ * drawn spaces, and every space with its sun and the way to put it on the plan. On a phone a space opens in a sheet and is
  * placed full screen; from 760 px a space opens in the side panel and Edit plan places spaces
  * in the page, with the keyboard too.
  */
@@ -133,6 +137,22 @@ export class Plan {
     () => this.gardens()?.find(({ id }) => id === this.gardenId()) ?? null,
   );
   protected readonly size = computed(() => this.garden()?.size);
+  protected readonly lastFrost = computed(() => this.garden()?.lastFrost);
+  protected readonly lastFrostText = computed(() => {
+    const frost = this.lastFrost();
+    if (frost?.kind !== 'date') {
+      return this.language.text(frost ? 'noSpringFrost' : 'lastFrostNotSet');
+    }
+    const locale = dateLocale(this.language.language());
+    return this.language.text('lastFrostOn', {
+      date: yearlyDayText(frost.month, frost.day, locale),
+    });
+  });
+  /** "Change: Last spring frost", the accessible name of the button. */
+  protected readonly lastFrostAction = computed(() =>
+    this.language.text(this.lastFrost() ? 'changeLastFrost' : 'setLastFrost'),
+  );
+  protected readonly sunSaving = inject(SunSaving);
   private readonly spacesResource = this.spaceService.spaces(() => this.gardenId());
   private readonly plantingsResource = inject(PlantingService).gardenPlantings(() =>
     this.gardenId(),
@@ -193,6 +213,7 @@ export class Plan {
       rectangle: space.rectangle,
       growing: plantings.filter(({ planting }) => planting.spaceId === space.id).length,
       planned: this.openProjects().filter(({ project }) => project.spaceId === space.id).length,
+      sun: space.sun,
     }));
   });
   protected readonly undrawn = computed(() =>
@@ -377,6 +398,7 @@ export class Plan {
   });
 
   constructor() {
+    this.sunSaving.forget();
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     // After placing a new space, Remove from plan or its Undo, focus goes where the live read
     // shows the space. It waits until the space's own change shows, and gives up if the
@@ -451,6 +473,16 @@ export class Plan {
     return space.rectangle
       ? this.sizeText(space.rectangle.width, space.rectangle.length)
       : this.language.text('notOnPlan');
+  }
+
+  protected sunText(space: PlanSpace): string {
+    return this.language.text(space.sun ? sunKeys[space.sun] : 'sunNotKnown');
+  }
+
+  /** "2 × 7 m · Full sun", for a phone row. */
+  protected sizeAndSun(space: PlanSpace): string {
+    const sun = space.sun ? this.sunText(space) : this.language.text('sunNotKnownRow');
+    return `${this.spaceSize(space)} · ${sun}`;
   }
 
   protected growing(space: PlanSpace): string {
@@ -688,6 +720,27 @@ export class Plan {
         size: garden.size,
         spaces: this.spaces() ?? [],
       });
+    }
+  }
+
+  protected async openLastFrost(): Promise<void> {
+    const garden = this.garden();
+    if (garden) {
+      await this.planDialogs.lastFrost({ gardenId: garden.id, lastFrost: garden.lastFrost });
+    }
+  }
+
+  protected async openSun(): Promise<void> {
+    const gardenId = this.gardenId();
+    if (gardenId) {
+      await this.planDialogs.sun(gardenId);
+    }
+  }
+
+  protected async saveSun(space: PlanSpace, sun: SpaceSun | undefined): Promise<void> {
+    const gardenId = this.gardenId();
+    if (gardenId) {
+      await this.sunSaving.save(gardenId, space.id, sun);
     }
   }
 

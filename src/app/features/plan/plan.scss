@@ -136,6 +136,36 @@ h1 {
   }
 }
 
+// The last spring frost, under the plan or the size form.
+.frost {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 52px;
+  margin-top: 10px;
+  padding: 4px 0 0 4px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+
+  > mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    font: 500 0.875rem/1.25rem system-ui;
+  }
+
+  &__sub {
+    display: block;
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.8125rem/1.125rem system-ui;
+  }
+}
+
 .size-empty {
   padding: 20px 12px 12px;
   text-align: center;
@@ -200,6 +230,22 @@ h1 {
   .count {
     color: var(--mat-sys-on-surface-variant);
     font-size: 1rem;
+  }
+}
+
+.spaces-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18px 0 6px;
+
+  .section-title {
+    margin: 0 2px;
+  }
+
+  .sun-all {
+    flex: none;
   }
 }
 
@@ -292,6 +338,7 @@ h1 {
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   min-height: 64px;
@@ -301,9 +348,10 @@ h1 {
     border-top: 1px solid var(--mat-sys-outline-variant);
   }
 
+  // On the narrowest phones the action goes below the text instead of squeezing it.
   &__open {
     display: flex;
-    flex: 1;
+    flex: 1 1 190px;
     gap: 12px;
     align-items: center;
     min-width: 0;
@@ -337,6 +385,7 @@ h1 {
 
   &__action {
     flex: none;
+    margin-left: auto;
   }
 }
 
@@ -375,6 +424,14 @@ h1 {
 
   .action {
     text-align: end;
+
+    // A long label wraps inside its button.
+    button {
+      height: auto;
+      min-height: 40px;
+      padding-block: 4px;
+      border-radius: 20px;
+    }
   }
 }
 

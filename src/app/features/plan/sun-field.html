@@ -1,0 +1,45 @@
+<div class="head">
+  <h3 class="name">
+    @if (heading() === 'space') {
+      {{ space() }}
+    } @else {
+      {{ language.text('sun') }}
+      <small>{{ language.text('sunOptional') }}</small>
+    }
+  </h3>
+  @if (shown()) {
+    <button
+      matButton
+      type="button"
+      [attr.aria-label]="language.text('clearSunOf', { space: space() })"
+      (click)="clear()">
+      {{ language.text('clearSun') }}
+    </button>
+  } @else {
+    <span class="unknown">{{ language.text('sunNotKnown') }}</span>
+  }
+</div>
+<mat-button-toggle-group
+  class="choices"
+  hideSingleSelectionIndicator
+  [attr.aria-label]="language.text('sunOf', { space: space() })"
+  [value]="shown() ?? null"
+  (change)="choose($event.value)">
+  @for (choice of choices; track choice.sun) {
+    <mat-button-toggle [value]="choice.sun">
+      <mat-icon [svgIcon]="choice.icon" />
+      <span class="text">
+        @if (shown() === choice.sun) {
+          <mat-icon class="tick" svgIcon="hortinis:check" />
+        }
+        {{ language.text(choice.key) }}
+      </span>
+    </mat-button-toggle>
+  }
+</mat-button-toggle-group>
+@if (failures()) {
+  <p class="alert" role="alert">
+    <mat-icon svgIcon="hortinis:error" />
+    {{ language.text('sunSaveFailed') }}
+  </p>
+}

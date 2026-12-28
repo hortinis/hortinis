@@ -764,8 +764,9 @@ describe('Tasks', () => {
       await click(opener(leek));
       await until(() => text(dialog()?.querySelector('.head__name')) === 'Leek', 'screen');
       await click(button('Record sowing', dialog()!));
-      await until(() => !!text(all('mat-dialog-container').at(-1)?.querySelector('h2')), 'sheet');
-      await click(button('Record sowing', all('mat-dialog-container').at(-1)!));
+      const sheet = () => all('mat-dialog-container')[1];
+      await until(() => !!sheet() && !!button('Record sowing', sheet()), 'sheet');
+      await click(button('Record sowing', sheet()));
       await until(() => !!dialog()?.querySelector('.recorded'), 'done');
       await click(dialog()!.querySelector<HTMLElement>('.sheet__head button')!);
       await until(
