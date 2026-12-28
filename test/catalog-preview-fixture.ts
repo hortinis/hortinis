@@ -39,6 +39,8 @@ export interface FixtureOptions {
   gardenGuide?: boolean;
   /** Adds the spacings and yields of the season draft: see `gardenSeasonRecords`. */
   gardenSeason?: boolean;
+  /** Adds the crops of automatic planning: see `gardenPlanningRecords`. */
+  gardenPlanning?: boolean;
 }
 
 /**
@@ -967,6 +969,343 @@ function gardenCheckRecords(revised: boolean) {
   };
 }
 
+/**
+ * Records for automatic planning, shaped as in release 2026.12.22-internal-r13. Every crop but
+ * the asparagus and the green manures has a family, a step, a sun need, a default spacing, a
+ * yield and a picking period.
+ *
+ * - Planning tomato: planted, no time from planting, indoor sowing dates. Its growing type has
+ *   nothing of its own, and the cultivar of that type only a time to harvest in months.
+ * - Planning carrot: sown, two calendar windows and one counted from the autumn frost.
+ * - Planning onion: sown and planted by default, with a time from each.
+ * - Planning lettuce: planted, no calendar.
+ * - Planning courgette: planted, a frost window of a single day.
+ * - Planning bean: sown, a short picking period, for repeats.
+ * - Planning asparagus: a perennial.
+ * - Planning rye: a green manure cut in March and April, with an older guidance without a time.
+ * - Planning clover: a green manure with two sowing seasons.
+ */
+function gardenPlanningRecords() {
+  const common = { status: 'active', evidenceReferenceIds: ['planning_evidence'] };
+  type Range = [minimum: number, maximum: number];
+  type Day = [day: number, month: number];
+  const both = (value: string) => ({ en: value, fr: value });
+  const range = ([minimum, maximum]: Range, unit: string) => ({ minimum, maximum, unit });
+
+  let facts = 0;
+  const fact = (
+    subject: string,
+    predicate: string,
+    value: unknown,
+    contextId = 'planning_outdoor',
+    type = 'plant-concept',
+  ) => ({
+    ...common,
+    id: `${subject}_${predicate}_${++facts}`,
+    subject: { type, id: subject },
+    predicate,
+    contextId,
+    reviewId: 'content_review',
+    value,
+  });
+  const time = (role: string, start: string, duration: object) => ({
+    guidance: both(`${role} from ${start}`),
+    operation: 'harvest-timing',
+    part: 'fruit',
+    timing: [
+      { role, start, end: role === 'harvest-period' ? 'end-of-harvest' : 'harvest', duration },
+    ],
+  });
+  /** The groups come from two sources, as in the release. */
+  const rotation = (kind: 'group' | 'step', label: string, sourceId: string) => ({
+    scheme: { field: `Hortinis rotation ${kind}`, sourceId },
+    sourceLabel: both(label),
+    status: 'classified',
+  });
+  const spacing = (subject: string, method: string, withinRow: number, betweenRow: number) =>
+    fact(subject, 'default_spacing', {
+      method,
+      withinRow: { amount: withinRow, unit: 'cm' },
+      betweenRow: { amount: betweenRow, unit: 'cm' },
+    });
+  const crop = (
+    id: string,
+    family: string,
+    step: string,
+    sun: string | string[],
+    [method, withinRow, betweenRow]: [string, number, number],
+    times: Record<string, Range>,
+    picking: Range,
+  ) => [
+    fact(id, 'rotation_classification', rotation('group', family, 'planning_source')),
+    fact(id, 'rotation_classification', rotation('step', step, 'planning_source')),
+    fact(id, 'sun_requirement', sun),
+    spacing(id, method, withinRow, betweenRow),
+    fact(id, 'yield', {
+      minimum: 2,
+      maximum: 5,
+      unit: 'kg/m2',
+      areaBasis: 'planted-area',
+      massBasis: 'not-stated',
+      timeBasis: 'crop-cycle',
+      harvestedPart: both('harvested part'),
+    }),
+    ...Object.entries(times).map(([start, days]) =>
+      fact(id, 'harvest_guidance', time('time-to-harvest', start, range(days, 'd'))),
+    ),
+    fact(id, 'harvest_guidance', time('harvest-period', 'harvest', range(picking, 'wk'))),
+  ];
+  const care = (action: object) => ({
+    evaluation: 'observation-dependent',
+    groups: [
+      {
+        relationship: 'independent',
+        actions: [{ strength: 'recommended', target: both('Cover crop'), ...action }],
+      },
+    ],
+  });
+  const stay = (weeks: Range, stage: string, months: number[] = []) =>
+    care({
+      action: 'terminate',
+      allOfTiming: [
+        { kind: 'after', anchor: { en: 'sowing', fr: 'semis' }, interval: range(weeks, 'wk') },
+        { kind: 'before', anchor: both(stage) },
+        ...(months.length ? [{ kind: 'calendar-months', months }] : []),
+      ],
+    });
+  const wait = (interval: object) =>
+    care({
+      action: 'plant',
+      allOfTiming: [
+        {
+          kind: 'after',
+          anchor: { en: 'incorporation', fr: 'enfouissement' },
+          interval: { ...interval, unit: 'wk' },
+        },
+      ],
+    });
+
+  let rules = 0;
+  const rule = (
+    subject: string,
+    action: string,
+    timing: object,
+    contextId = 'planning_outdoor',
+  ) => ({
+    ...common,
+    id: `${subject}_${action}_${++rules}`,
+    subject: { type: 'plant-concept', id: subject },
+    action,
+    contextId,
+    reviewId: 'content_review',
+    timing,
+  });
+  const calendar = ([startDay, startMonth]: Day, [endDay, endMonth]: Day) => ({
+    type: 'calendar-date-window',
+    start: { day: startDay, month: startMonth },
+    end: { day: endDay, month: endMonth },
+  });
+  const frost = (startOffsetDays: number, endOffsetDays: number, anchor = 'last_spring_frost') => ({
+    type: 'relative-day-window',
+    anchor,
+    startOffsetDays,
+    endOffsetDays,
+  });
+
+  const names: Record<string, [en: string, fr: string]> = {
+    planning_tomato: ['Planning tomato', 'Tomate planifiée'],
+    planning_cherry_tomato: ['Planning cherry tomato', 'Tomate cerise planifiée'],
+    planning_carrot: ['Planning carrot', 'Carotte planifiée'],
+    planning_onion: ['Planning onion', 'Oignon planifié'],
+    planning_lettuce: ['Planning lettuce', 'Laitue planifiée'],
+    planning_courgette: ['Planning courgette', 'Courgette planifiée'],
+    planning_bean: ['Planning bean', 'Haricot planifié'],
+    planning_asparagus: ['Planning asparagus', 'Asperge planifiée'],
+    planning_rye: ['Planning rye', 'Seigle planifié'],
+    planning_clover: ['Planning clover', 'Trèfle planifié'],
+  };
+  const context = (id: string, plantingSeason?: string) => ({
+    id,
+    geographicScope: { type: 'specified', geographicContextIds: ['planning_place'] },
+    growingSystem: 'outdoor',
+    propagation: 'unknown',
+    ...(plantingSeason ? { plantingSeason } : {}),
+  });
+  return {
+    'plant-concept': Object.keys(names).map((id) => ({
+      ...common,
+      id,
+      ...(id === 'planning_cherry_tomato'
+        ? { kind: 'growing-type', parentPlantConceptId: 'planning_tomato' }
+        : { kind: 'generic' }),
+    })),
+    cultivar: [
+      {
+        ...common,
+        id: 'planning_cultivar',
+        plantConceptId: 'planning_cherry_tomato',
+        denomination: 'Planning cultivar',
+      },
+    ],
+    'localized-name': Object.entries(names).flatMap(([id, [en, fr]]) =>
+      Object.entries({ en, fr }).map(([languageTag, value]) => ({
+        evidenceReferenceIds: ['planning_evidence'],
+        id: `name_${id}_${languageTag}`,
+        subject: { type: 'plant-concept', id },
+        languageTag,
+        value,
+        kind: 'common',
+        preferred: true,
+      })),
+    ),
+    'plant-fact': [
+      ...crop(
+        'planning_tomato',
+        'Nightshade family',
+        'Fruits',
+        ['full_sun'],
+        ['planted', 50, 100],
+        { sowing: [120, 120] },
+        [7, 11],
+      ),
+      fact(
+        'planning_cultivar',
+        'harvest_guidance',
+        time('time-to-harvest', 'sowing', range([3, 4], 'mo')),
+        'planning_outdoor',
+        'cultivar',
+      ),
+      ...crop(
+        'planning_carrot',
+        'Carrot family',
+        'Roots',
+        'full_sun',
+        ['sown', 5, 30],
+        { sowing: [84, 112] },
+        [3, 3],
+      ),
+      ...crop(
+        'planning_onion',
+        'Onion family',
+        'Roots',
+        'full_sun',
+        ['sown', 10, 30],
+        { sowing: [180, 200], transplanting: [90, 120], 'planting-sets': [120, 150] },
+        [6, 6],
+      ),
+      spacing('planning_onion', 'planted', 10, 25),
+      ...crop(
+        'planning_lettuce',
+        'Lettuce family',
+        'Leaves',
+        ['full_sun', 'partial_shade'],
+        ['planted', 25, 30],
+        { sowing: [42, 56] },
+        [2, 6],
+      ),
+      ...crop(
+        'planning_courgette',
+        'Squash family',
+        'Fruits',
+        'full_sun',
+        ['planted', 100, 100],
+        { sowing: [50, 70], transplanting: [35, 55] },
+        [6, 12],
+      ),
+      ...crop(
+        'planning_bean',
+        'Pea family',
+        'Beans',
+        'full_sun',
+        ['sown', 10, 40],
+        { sowing: [55, 75] },
+        [2, 3],
+      ),
+      fact('planning_asparagus', 'life_cycle', 'perennial'),
+      fact('planning_asparagus', 'sun_requirement', 'full_sun'),
+      spacing('planning_asparagus', 'planted', 40, 120),
+      fact(
+        'planning_rye',
+        'rotation_classification',
+        rotation('group', 'Grass family', 'planning_other_source'),
+      ),
+      fact('planning_rye', 'care_guidance', care({ action: 'terminate' })),
+      fact('planning_rye', 'care_guidance', stay([26, 30], 'heading', [3, 4])),
+      fact('planning_rye', 'care_guidance', wait({ minimum: 3, maximum: 4 })),
+      fact(
+        'planning_clover',
+        'rotation_classification',
+        rotation('group', 'Pea family', 'planning_other_source'),
+      ),
+      fact(
+        'planning_clover',
+        'rotation_classification',
+        rotation('step', 'Beans', 'planning_other_source'),
+      ),
+      fact(
+        'planning_clover',
+        'care_guidance',
+        stay([30, 35], 'seed formation', [4, 5]),
+        'planning_autumn',
+      ),
+      fact('planning_clover', 'care_guidance', stay([9, 13], 'seed formation'), 'planning_spring'),
+      fact('planning_clover', 'care_guidance', wait({ amount: 3 })),
+    ],
+    'cultivation-rule': [
+      rule('planning_tomato', 'transplant', frost(7, 84)),
+      rule('planning_tomato', 'transplant', calendar([15, 5], [15, 6])),
+      rule('planning_tomato', 'start_indoors', frost(-56, -28)),
+      rule('planning_tomato', 'start_indoors', calendar([1, 3], [15, 4])),
+      rule('planning_carrot', 'direct_sow', frost(-21, 21)),
+      rule('planning_carrot', 'direct_sow', frost(-84, -70, 'first_autumn_frost')),
+      rule('planning_carrot', 'establish_outdoors', calendar([15, 3], [16, 5])),
+      rule('planning_carrot', 'establish_outdoors', calendar([15, 8], [30, 9])),
+      rule('planning_onion', 'transplant', frost(-28, 7)),
+      rule('planning_onion', 'establish_outdoors', calendar([1, 3], [16, 6])),
+      rule('planning_lettuce', 'transplant', frost(-21, 7)),
+      rule('planning_courgette', 'transplant', frost(14, 14)),
+      rule('planning_courgette', 'establish_outdoors', calendar([15, 4], [30, 5])),
+      rule('planning_bean', 'direct_sow', frost(7, 84)),
+      rule('planning_bean', 'establish_outdoors', calendar([15, 4], [16, 6])),
+      rule('planning_rye', 'direct_sow', calendar([1, 9], [15, 11])),
+      rule('planning_clover', 'direct_sow', calendar([1, 8], [30, 9]), 'planning_autumn'),
+      rule('planning_clover', 'direct_sow', calendar([1, 3], [30, 4]), 'planning_spring'),
+    ],
+    'cultivation-context': [
+      context('planning_outdoor'),
+      context('planning_autumn', 'autumn'),
+      context('planning_spring', 'spring'),
+    ],
+    'geographic-context': [
+      { ...common, id: 'planning_place', kind: 'source-location', name: both('Bordeaux, France') },
+    ],
+    'evidence-reference': [
+      {
+        id: 'planning_evidence',
+        locator: 'Table 1',
+        sourceRecordKey: {
+          source: {
+            sourceId: 'planning_source',
+            sourceManifestId: 'source_manifest',
+            sourceReleaseId: 'release',
+          },
+          recordId: 'planning_evidence',
+        },
+        rights: {
+          licenceId: 'licence',
+          decision: 'pending-review',
+          reason: 'Synthetic fixture',
+          reviewId: 'rights_review',
+        },
+      },
+    ],
+    source: [
+      { id: 'planning_source', name: 'Review evidence: https://www.planning.example/crops' },
+      { id: 'planning_other_source', name: 'Review evidence: https://www.planning.example/cover' },
+    ],
+  };
+}
+
 export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer> {
   const { $schema, $id, $defs: schemas } = readCatalogSchemaBundle();
   if (options.schemaDrift) {
@@ -1145,6 +1484,11 @@ export function previewFixture(options: FixtureOptions = {}): Map<string, Buffer
   }
   if (options.gardenSeason) {
     for (const [kind, records] of Object.entries(gardenSeasonRecords())) {
+      (byKind[kind] ??= []).push(...records);
+    }
+  }
+  if (options.gardenPlanning) {
+    for (const [kind, records] of Object.entries(gardenPlanningRecords())) {
       (byKind[kind] ??= []).push(...records);
     }
   }

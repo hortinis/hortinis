@@ -35,6 +35,9 @@ Follow [ADR-0018](docs/architecture/decisions/0018-repository-language.md).
 
 - Ship without telemetry, trackers, third-party analytics, or third-party runtime assets.
 - Never log credentials, tokens, garden content, precise locations, or other user-provided content.
+- The one exception to sending nothing out is the last spring frost lookup of
+  [ADR-0027](docs/architecture/decisions/0027-last-spring-frost-lookup.md): only when the gardener asks,
+  it sends a town name, then that town's rounded position, to Open-Meteo, and keeps neither.
 - Never commit secrets, local data, generated credentials, or environment-specific configuration.
 
 ## Changes and validation

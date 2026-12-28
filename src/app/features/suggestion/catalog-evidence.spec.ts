@@ -556,6 +556,132 @@ describe('CatalogEvidenceService', () => {
     });
   });
 
+  describe('planning facts', () => {
+    const read = async (...crops: [crop: string, variety?: string][]) => {
+      const facts = await service.readPlanningFacts(
+        crops.map(([crop, variety]) => ({
+          crop: catalog(crop),
+          ...(variety ? { variety: catalog(variety) } : {}),
+        })),
+      );
+      return facts.map((item) => (item.status === 'facts' ? item : undefined));
+    };
+
+    it('says when there is no catalog or the crop is the gardener’s own', async () => {
+      await expect(
+        service.readPlanningFacts([
+          { crop: catalog('planning_tomato') },
+          { crop: { source: 'own', name: 'Purple bean' } },
+        ]),
+      ).resolves.toEqual([{ status: 'no-catalog' }, { status: 'own-crop' }]);
+    });
+
+    describe('with the garden planning fixture', () => {
+      beforeEach(async () => {
+        await install(previewFixture({ gardenPlanning: true }));
+      });
+
+      it('reads many crops in order, each once, with the season facts', async () => {
+        const reads = vi.spyOn(TestBed.inject(CatalogPersistence), 'withSubject');
+        const [tomato, carrot, again, gone] = await read(
+          ['planning_tomato'],
+          ['planning_carrot'],
+          ['planning_tomato'],
+          ['gone_crop'],
+        );
+
+        expect(reads.mock.calls.map(([, subjectId]) => subjectId)).toEqual([
+          'planning_tomato',
+          'planning_carrot',
+          'gone_crop',
+        ]);
+        expect(again).toEqual(tomato);
+        expect(gone).toMatchObject({ kind: 'missing', harvest: {} });
+        expect(carrot).toMatchObject({ kind: 'crop', family: { family: 'carrot' } });
+        expect(tomato).toMatchObject({
+          release: '1.0.0',
+          kind: 'crop',
+          defaults: [{ method: 'planted' }],
+          yields: [{ minimum: 2, maximum: 5 }],
+          sun: { accepts: ['full-sun'], source: { label: 'planning.example' } },
+          step: { step: 'fruits' },
+          harvest: { sown: { longestDays: 120 }, picking: { longestDays: 77 } },
+        });
+        expect(tomato?.harvest).not.toHaveProperty('planted');
+        expect(tomato?.windows.planted).toMatchObject({
+          frost: [{ timing: { startOffsetDays: 7, endOffsetDays: 84 } }],
+          calendar: [{ regions: [{ en: 'Bordeaux, France', fr: 'Bordeaux, France' }] }],
+        });
+      });
+
+      it('reads a variety, then its crop, then the broader crop', async () => {
+        const [facts] = await read(['planning_cherry_tomato', 'planning_cultivar']);
+        expect(facts?.harvest.sown).toMatchObject({
+          scope: 'variety',
+          unit: 'mo',
+          longestDays: 124,
+        });
+        expect(facts?.family).toMatchObject({ scope: 'broader-crop', family: 'nightshade' });
+        expect(facts?.windows.indoors.calendar).toHaveLength(1);
+      });
+
+      it('reads the cases planning has to tell apart', async () => {
+        const [onion, lettuce, courgette, carrot, asparagus, rye, clover] = await read(
+          ['planning_onion'],
+          ['planning_lettuce'],
+          ['planning_courgette'],
+          ['planning_carrot'],
+          ['planning_asparagus'],
+          ['planning_rye'],
+          ['planning_clover'],
+        );
+        expect(onion?.defaults.map(({ method }) => method).sort()).toEqual(['planted', 'sown']);
+        expect(onion?.harvest).toMatchObject({
+          sown: { longestDays: 200 },
+          planted: { longestDays: 150 },
+        });
+        expect(onion?.windows.sown.calendar).toEqual(onion?.windows.planted.calendar);
+        expect(lettuce?.windows.planted).toMatchObject({ frost: [{}], calendar: [] });
+        expect(courgette?.windows.planted.frost).toMatchObject([
+          { timing: { startOffsetDays: 14, endOffsetDays: 14 } },
+        ]);
+        expect(carrot?.windows.sown.calendar).toHaveLength(2);
+        expect(carrot?.windows.sown.frost).toHaveLength(1);
+        expect(asparagus?.kind).toBe('lasting');
+        expect(rye).toMatchObject({
+          kind: 'green-manure',
+          family: { family: 'grass' },
+          greenManure: { stays: [{ longestDays: 210, months: [3, 4] }], wait: { longestDays: 28 } },
+        });
+        expect(rye).not.toHaveProperty('step');
+        expect(clover?.greenManure?.stays.map(({ season }) => season).sort()).toEqual([
+          'autumn',
+          'spring',
+        ]);
+        expect(clover?.windows.sown.calendar.map(({ season }) => season).sort()).toEqual([
+          'autumn',
+          'spring',
+        ]);
+      });
+
+      it('reads every crop again when the catalog is replaced during the read', async () => {
+        const persistence = TestBed.inject(CatalogPersistence);
+        const withSubject = persistence.withSubject.bind(persistence);
+        let calls = 0;
+        vi.spyOn(persistence, 'withSubject').mockImplementation(async (...args) => {
+          if (++calls === 2) {
+            await install(previewFixture({ gardenPlanning: true, version: '2.0.0' }));
+          }
+          return withSubject(...args);
+        });
+
+        const facts = await read(['planning_tomato'], ['planning_carrot']);
+
+        expect(facts.map((item) => item?.release)).toEqual(['2.0.0', '2.0.0']);
+      });
+    });
+  });
+
   describe('season facts', () => {
     const facts = async (crop: string, variety?: string) => {
       const read = await service.readSeasonFacts({

@@ -11,6 +11,8 @@ export interface Task {
   gardenId: HortinisUuid;
   title: string;
   due?: LocalDate;
+  /** The last day it is of use, as for sowing seedlings indoors. Never before `due`. */
+  until?: LocalDate;
   target?: TargetDetails;
   /** The suggestion the task was made from; its evidence copy explains the task. */
   suggestionId?: string;

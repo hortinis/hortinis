@@ -4,19 +4,32 @@ import { type CropProjectRecord } from './crop-project-record';
 import { toPlantName } from './planting-record';
 import { type SeasonDraftRecord } from './season-draft-record';
 import { GardenUnavailable, SpaceUnavailable, toSpace } from './space-persistence';
+import { type TaskRecord } from './task-record';
 import { type EstimateBasis } from '../../features/crop-project';
-import { type SeasonCreation, type SeasonDraft, type SeasonRow } from '../../features/season-draft';
-import { projectPlan, projectWindows, rowNeeds } from '../../features/season/season-draft.rule';
+import {
+  type SeasonCreation,
+  type SeasonDraft,
+  type SeasonRow,
+  type SeasonRun,
+} from '../../features/season-draft';
+import {
+  projectPlan,
+  projectWindows,
+  rowNeeds,
+  sameValue,
+  undoneRows,
+  unfilledRows,
+} from '../../features/season/season-draft.rule';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 
 /** The row has left the draft, removed or created in another tab. */
 export class RowUnavailable extends Error {}
 
-/** A row to create has changed or left the draft since the gardener reviewed it. */
+/** The draft changed since its rows were reviewed, or since a run was worked out from them. */
 export class DraftChanged extends Error {}
 
-/** A row to create still needs a space, dates or its space's size. */
+/** A row to create still needs a space, Sow or Plant, dates or its space's size. */
 export class RowNotReady extends Error {}
 
 /** A project to undo is missing or recorded. */
@@ -25,6 +38,8 @@ export class ProjectsChanged extends Error {}
 function toSeasonDraft({ gardenId, rows, changedOn }: SeasonDraftRecord): SeasonDraft {
   return { gardenId, rows, changedOn: changedOn as LocalDate };
 }
+
+const taskIds = ({ rows }: SeasonCreation) => rows.flatMap(({ task }) => task?.id ?? []);
 
 /**
  * The season draft of a garden, which exists only while it has rows. Each write reads and
@@ -39,14 +54,21 @@ export class SeasonDraftPersistence {
     return record ? toSeasonDraft(record) : null;
   }
 
-  /** Adds a row, or puts a removed one back in its place. Adding it again changes nothing. */
-  async addRow(gardenId: HortinisUuid, row: SeasonRow, today: LocalDate): Promise<void> {
+  /**
+   * Adds rows, all or none, or puts removed ones back in their place. Adding one again changes
+   * nothing.
+   */
+  async addRows(
+    gardenId: HortinisUuid,
+    added: readonly SeasonRow[],
+    today: LocalDate,
+  ): Promise<void> {
     await this.writeRows(gardenId, today, async (rows) => {
-      if (rows.some(({ id }) => id === row.id)) {
-        return rows;
+      const missing = added.filter((row) => !rows.some(({ id }) => id === row.id));
+      for (const { spaceId } of missing) {
+        await this.requireSpace(gardenId, spaceId);
       }
-      await this.requireSpace(gardenId, row.spaceId);
-      return [...rows, row];
+      return [...rows, ...missing];
     });
   }
 
@@ -66,6 +88,37 @@ export class SeasonDraftPersistence {
     await this.writeRows(gardenId, today, (rows) => rows.filter(({ id }) => id !== rowId));
   }
 
+  /**
+   * Writes what a run filled in. The draft must still be the one the run was worked out from:
+   * its crops share the spaces, so any change makes the run out of date.
+   */
+  async applyRun(gardenId: HortinisUuid, run: SeasonRun, today: LocalDate): Promise<void> {
+    await this.writeRows(gardenId, today, async (rows) => {
+      if (!sameValue(rows, run.before)) {
+        throw new DraftChanged('Season draft changed.');
+      }
+      for (const { spaceId } of run.after) {
+        await this.requireSpace(gardenId, spaceId);
+      }
+      return run.after;
+    });
+  }
+
+  /** Undoes a run value by value; what changed since stays, and so do rows added since. */
+  async undoRun(gardenId: HortinisUuid, run: SeasonRun, today: LocalDate): Promise<void> {
+    await this.writeRows(gardenId, today, (rows) => undoneRows(rows, run));
+  }
+
+  /** Removes every value Hortinis filled in. `undoRun` takes the result back. */
+  async clearFilled(gardenId: HortinisUuid, today: LocalDate): Promise<SeasonRun> {
+    let run: SeasonRun = { before: [], after: [] };
+    await this.writeRows(gardenId, today, (rows) => {
+      run = { before: rows, after: unfilledRows(rows) };
+      return run.after;
+    });
+    return run;
+  }
+
   /** Deletes the draft with its rows. */
   async discard(gardenId: HortinisUuid): Promise<void> {
     const { garden, seasonDraft } = this.database;
@@ -76,8 +129,8 @@ export class SeasonDraftPersistence {
   }
 
   /**
-   * Turns rows into crop projects, one per sowing, and takes them out of the draft, in one
-   * transaction. Rows must be ready and as the gardener reviewed them. A retry with the same
+   * Turns rows into crop projects, one per sowing, adds their seedlings tasks and takes them out
+   * of the draft, in one transaction. Rows must be ready and as the gardener reviewed them. A retry with the same
    * project IDs succeeds without a second write. `evidence` holds, by row ID, what each goal
    * was estimated with.
    */
@@ -87,8 +140,9 @@ export class SeasonDraftPersistence {
     evidence: ReadonlyMap<HortinisUuid, EstimateBasis>,
     today: LocalDate,
   ): Promise<void> {
-    const { garden, space, seasonDraft, cropProject } = this.database;
-    await this.database.transaction('rw', garden, space, seasonDraft, cropProject, async () => {
+    const { garden, space, seasonDraft, cropProject, task } = this.database;
+    const tables = [garden, space, seasonDraft, cropProject, task];
+    await this.database.transaction('rw', tables, async () => {
       await this.requireGarden(gardenId);
       const ids = creation.rows.flatMap(({ projectIds }) => projectIds);
       const existing = await cropProject.bulkGet(ids);
@@ -102,7 +156,7 @@ export class SeasonDraftPersistence {
         if (!stored || JSON.stringify(stored) !== JSON.stringify(row)) {
           throw new DraftChanged('Season draft changed.');
         }
-        if (!row.spaceId || rowNeeds(row, spaces).length) {
+        if (!row.spaceId || !row.start || rowNeeds(row, spaces).length) {
           throw new RowNotReady('Season row not ready.');
         }
         const base: Omit<CropProjectRecord, 'id'> = {
@@ -133,6 +187,7 @@ export class SeasonDraftPersistence {
         });
       });
       await cropProject.bulkAdd(projects);
+      await this.addTasks(gardenId, creation);
       const created = new Set(creation.rows.map(({ row }) => row.id));
       await this.putRows(
         gardenId,
@@ -143,16 +198,16 @@ export class SeasonDraftPersistence {
   }
 
   /**
-   * Deletes the projects a creation made and puts its rows back into the draft, or a new one,
-   * in one transaction. When any project is missing or recorded, nothing changes.
+   * Deletes the projects a creation made, with its tasks not done, and puts its rows back into
+   * the draft, or a new one, in one transaction. When any project is missing or recorded, nothing changes.
    */
   async undoCreate(
     gardenId: HortinisUuid,
     creation: SeasonCreation,
     today: LocalDate,
   ): Promise<void> {
-    const { garden, seasonDraft, cropProject } = this.database;
-    await this.database.transaction('rw', garden, seasonDraft, cropProject, async () => {
+    const { garden, seasonDraft, cropProject, task } = this.database;
+    await this.database.transaction('rw', garden, seasonDraft, cropProject, task, async () => {
       await this.requireGarden(gardenId);
       const ids = creation.rows.flatMap(({ projectIds }) => projectIds);
       const projects = await cropProject.bulkGet(ids);
@@ -160,9 +215,22 @@ export class SeasonDraftPersistence {
         throw new ProjectsChanged('Crop projects changed.');
       }
       await cropProject.bulkDelete(ids);
+      const tasks = await task.bulkGet(taskIds(creation));
+      await task.bulkDelete(tasks.flatMap((item) => (item && !item.completedOn ? [item.id] : [])));
       const rows = (await seasonDraft.get(gardenId))?.rows ?? [];
       await this.putRows(gardenId, [...rows, ...creation.rows.map(({ row }) => row)], today);
     });
+  }
+
+  /** Adds the seedlings tasks. One marked done before the creation was undone stays as it is. */
+  private async addTasks(gardenId: HortinisUuid, creation: SeasonCreation): Promise<void> {
+    const { task } = this.database;
+    const stored = await task.bulkGet(taskIds(creation));
+    const tasks = creation.rows
+      .flatMap((row) => row.task ?? [])
+      .filter((_, index) => !stored[index])
+      .map(({ id, title, due, until }): TaskRecord => ({ id, gardenId, title, due, until }));
+    await task.bulkAdd(tasks);
   }
 
   private async writeRows(

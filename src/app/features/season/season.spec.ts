@@ -274,6 +274,44 @@ describe('Season', () => {
       expect(text(query('.saved'))).toBe('Saved on this device');
     });
 
+    it('waits for Sow or Plant without choosing one', async () => {
+      await install();
+      const undecided = ready('season_crop', { entry: { kind: 'count', amount: 60 } });
+      delete undecided.start;
+      await render(undecided);
+      await until(() => !!query('.needs'));
+      expect(text(query('.row .text'))).toBe(
+        'Season crop 15–28 March · East bed 60 seeds or plants Still needed: Sow or Plant',
+      );
+
+      await click(button('Review'));
+      await click(query(`[data-finish="${undecided.id}"]`));
+      expectActive(query('[data-field="start"] button'));
+      expect(all('[data-field="start"] [aria-checked="true"]')).toEqual([]);
+      expect(await saved()).toEqual(undecided);
+
+      await toggle('Plant');
+      await until(async () => (await saved())?.start === 'planted');
+      expect(await saved()).toEqual({ ...undecided, start: 'planted' });
+    });
+
+    it('waits for Sow or Plant in French', async () => {
+      TestBed.inject(AppLanguage).select('fr');
+      const undecided = ready('Haricot', { entry: { kind: 'count', amount: 1 } });
+      delete undecided.start;
+      await render(undecided);
+      expect(text(query('.row .summary'))).toBe('1 graine ou plant');
+      expect(text(query('.needs'))).toBe('Il manque : Semer ou Planter');
+    });
+
+    it('shows a missing Sow or Plant in the table', async () => {
+      wide.set(true);
+      const undecided = ready('Bean');
+      delete undecided.start;
+      await render(undecided);
+      expect(text(query('tbody .missing'))).toBe('Sow or Plant');
+    });
+
     it('reads in French', async () => {
       TestBed.inject(AppLanguage).select('fr');
       await install();

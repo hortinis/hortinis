@@ -95,4 +95,30 @@ describe('season crop model', () => {
     expect(sameRow(full, { ...rest, crop, id })).toBe(true);
     expect(sameRow(full, { ...full, start: 'planted' })).toBe(false);
   });
+
+  it('waits for Sow or Plant', () => {
+    const undecided = { ...full };
+    delete undecided.start;
+    expect(rowModel(undecided, [bed], 'en').start).toBeNull();
+    expect(save({}, undecided)).toEqual(undecided);
+    expect(save({ start: 'planted' }, undecided)).toEqual({ ...undecided, start: 'planted' });
+  });
+
+  it('makes a filled value the gardener changes theirs', () => {
+    const filled: SeasonRow = {
+      ...full,
+      entry: { kind: 'area', squareMetres: 1.2 },
+      filled: { start: { factId: 'spacing' }, entry: { free: 1.2, sharedBy: 1 } },
+    };
+    expect(save({}, filled)).toEqual(filled);
+    expect(save({ area: '2' }, filled).filled).toEqual({ start: { factId: 'spacing' } });
+    // A field with an error keeps the saved value, and so its reason.
+    expect(save({ area: 'lots' }, filled)).toEqual(filled);
+  });
+
+  it('keeps “my own seedlings” unless the crop is sown', () => {
+    const planted: SeasonRow = { ...full, start: 'planted', seedlings: true };
+    expect(save({ harvest: '3' }, planted).seedlings).toBe(true);
+    expect(save({ start: 'sown' }, planted)).not.toHaveProperty('seedlings');
+  });
 });

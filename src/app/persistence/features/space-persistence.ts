@@ -2,7 +2,12 @@ import { inject, Service } from '@angular/core';
 import { HortinisDatabase } from '../hortinis-database';
 import { type SpaceRecord } from './space-record';
 import { checkRectangle, roundRectangle } from '../../features/plan/plan-geometry.rule';
-import { type CreateSpaceInput, type Rectangle, type Space } from '../../features/space';
+import {
+  type CreateSpaceInput,
+  type Rectangle,
+  type Space,
+  type SpaceSun,
+} from '../../features/space';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 
 /** The garden is missing or disabled. */
@@ -29,10 +34,13 @@ export class OutsideGarden extends Error {}
 /** A rectangle overlaps another space on the plan. */
 export class SpaceOverlap extends Error {}
 
-export function toSpace({ id, gardenId, name, rectangle }: SpaceRecord): Space {
+export function toSpace({ id, gardenId, name, rectangle, sun }: SpaceRecord): Space {
   const space: Space = { id, gardenId, name };
   if (rectangle) {
     space.rectangle = { ...rectangle };
+  }
+  if (sun) {
+    space.sun = sun;
   }
   return space;
 }
@@ -117,6 +125,22 @@ export class SpacePersistence {
       const record = { ...(await this.requireSpace(gardenId, spaceId)) };
       delete record.rectangle;
       await this.database.space.put(record);
+    });
+  }
+
+  /** Sets how much sun a space gets, or clears it with `undefined`. */
+  async setSun(
+    gardenId: HortinisUuid,
+    spaceId: HortinisUuid,
+    sun: SpaceSun | undefined,
+  ): Promise<void> {
+    await this.database.transaction('rw', this.database.garden, this.database.space, async () => {
+      if (!(await this.database.garden.get(gardenId))?.enabled) {
+        throw new GardenUnavailable('Garden unavailable.');
+      }
+      const record = { ...(await this.requireSpace(gardenId, spaceId)) };
+      delete record.sun;
+      await this.database.space.put(sun ? { ...record, sun } : record);
     });
   }
 

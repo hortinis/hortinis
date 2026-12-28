@@ -59,6 +59,12 @@
             </span>
           }
           <span class="sub">{{ item.datesSub }}</span>
+          @if (!item.row.start) {
+            <span class="missing">
+              <mat-icon svgIcon="hortinis:error" />
+              {{ language.text('needStart') }}
+            </span>
+          }
         </td>
         @for (value of item.values; track value.kind) {
           <td (click)="editRow.emit({ row: item.row, field: 'amount' })">

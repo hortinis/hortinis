@@ -14,7 +14,7 @@ import { WalkPreferencePersistence } from '../../persistence/features/walk-prefe
 import { liveResource } from '../../persistence/live-resource';
 import { type CommandResult } from '../../utils/command-result';
 import { type HortinisUuid } from '../../utils/uuid-v7';
-import { type CreateSpaceInput, type Rectangle, type Space } from '../space';
+import { type CreateSpaceInput, type Rectangle, type Space, type SpaceSun } from '../space';
 
 export type PlaceFailure =
   | 'garden-unavailable'
@@ -145,6 +145,26 @@ export class SpaceService {
   ): Promise<CommandResult<'garden-unavailable' | 'space-unavailable'>> {
     try {
       await this.spacePersistence.removeFromPlan(gardenId, spaceId);
+      return { ok: true };
+    } catch (error) {
+      if (error instanceof GardenUnavailable) {
+        return { ok: false, failure: 'garden-unavailable' };
+      }
+      if (error instanceof SpaceUnavailable) {
+        return { ok: false, failure: 'space-unavailable' };
+      }
+      throw error;
+    }
+  }
+
+  /** Sets how much sun a space gets, or clears it with `undefined`. */
+  async setSun(
+    gardenId: HortinisUuid,
+    spaceId: HortinisUuid,
+    sun: SpaceSun | undefined,
+  ): Promise<CommandResult<'garden-unavailable' | 'space-unavailable'>> {
+    try {
+      await this.spacePersistence.setSun(gardenId, spaceId, sun);
       return { ok: true };
     } catch (error) {
       if (error instanceof GardenUnavailable) {

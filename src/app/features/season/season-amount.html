@@ -2,7 +2,7 @@
 <h2 class="heading" id="season-amount-heading">{{ language.text(heading()) }}</h2>
 @if (plain()) {
   <mat-form-field class="field" subscriptSizing="dynamic">
-    <mat-label>{{ language.text(sow() ? 'seedsWord' : 'plantsWord') }}</mat-label>
+    <mat-label>{{ language.text(countWord()) }}</mat-label>
     <input
       matInput
       inputmode="numeric"
@@ -45,7 +45,7 @@
   @switch (f.kind().value()) {
     @case ('count') {
       <mat-form-field class="field" subscriptSizing="dynamic">
-        <mat-label>{{ language.text(sow() ? 'seedsWord' : 'plantsWord') }}</mat-label>
+        <mat-label>{{ language.text(countWord()) }}</mat-label>
         <input matInput inputmode="numeric" autocomplete="off" [formField]="f.count" />
         @for (error of f.count().errors(); track $index) {
           <mat-error>{{ error.message }}</mat-error>

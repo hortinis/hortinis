@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { TestBed } from '@angular/core/testing';
 import {
   GardenPersistence,
+  LastFrostInvalid,
   RecordNotFound,
   SizeInvalid,
   SpacesOutside,
@@ -100,6 +101,53 @@ describe('GardenPersistence', () => {
       await expect(service.setSize(garden.id, { width: 12, length: 8 })).rejects.toBeInstanceOf(
         GardenUnavailable,
       );
+    });
+  });
+
+  describe('last spring frost', () => {
+    it('sets, corrects and clears the answer, and keeps it with the rest', async () => {
+      const garden = await service.createGarden({ name: 'Home' });
+      const date = { kind: 'date', month: 3, day: 6, origin: 'open-meteo' } as const;
+      await service.setLastFrost(garden.id, date);
+      await service.setSize(garden.id, { width: 12, length: 8 });
+      const size = { width: 12, length: 8 };
+      await expect(service.listEnabledGardens()).resolves.toEqual([
+        { ...garden, size, lastFrost: date },
+      ]);
+
+      const none = { kind: 'none', origin: 'gardener' } as const;
+      await service.setLastFrost(garden.id, none);
+      await expect(service.listEnabledGardens()).resolves.toEqual([
+        { ...garden, size, lastFrost: none },
+      ]);
+
+      await service.setLastFrost(garden.id, undefined);
+      await expect(service.listEnabledGardens()).resolves.toEqual([{ ...garden, size }]);
+    });
+
+    it.each([
+      [2, 28, true],
+      [2, 29, false],
+      [4, 31, false],
+      [12, 31, true],
+      [13, 1, false],
+      [0, 1, false],
+      [3, 0, false],
+      [3, 1.5, false],
+    ])('takes month %d day %d: %s', async (month, day, valid) => {
+      const { id } = await service.createGarden({ name: 'Home' });
+      const command = service.setLastFrost(id, { kind: 'date', month, day, origin: 'gardener' });
+      await (valid
+        ? expect(command).resolves.toBeUndefined()
+        : expect(command).rejects.toBeInstanceOf(LastFrostInvalid));
+    });
+
+    it('refuses a removed garden', async () => {
+      const { id } = await service.createGarden({ name: 'Home' });
+      await service.disableGarden(id);
+      await expect(
+        service.setLastFrost(id, { kind: 'none', origin: 'gardener' }),
+      ).rejects.toBeInstanceOf(GardenUnavailable);
     });
   });
 });

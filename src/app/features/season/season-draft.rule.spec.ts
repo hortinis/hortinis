@@ -2,7 +2,15 @@ import { type SeasonRow } from '../season-draft';
 import { type Space } from '../space';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
-import { checkRow, projectPlan, projectWindows, rowNeeds } from './season-draft.rule';
+import {
+  checkRow,
+  keepReasons,
+  projectPlan,
+  projectWindows,
+  rowNeeds,
+  undoneRows,
+  unfilledRows,
+} from './season-draft.rule';
 
 const day = (value: string) => value as LocalDate;
 const dates = { start: day('2026-12-20'), end: day('2026-12-31') };
@@ -57,6 +65,7 @@ describe('rowNeeds', () => {
     ['nothing with a space and dates', { spaceId: bed.id, dates }, []],
     ['nothing with no date yet', { spaceId: bed.id, dates: 'no-date' }, []],
     ['both', {}, ['space', 'dates']],
+    ['Sow or Plant too', { start: undefined }, ['space', 'start', 'dates']],
     ['a space of this garden', { spaceId: 'other' as HortinisUuid, dates }, ['space']],
     [
       'the size of a whole space',
@@ -96,5 +105,129 @@ describe('projectPlan', () => {
     ['the whole space', { kind: 'whole-space' }, { goal: { kind: 'area', squareMetres: 7.2 } }],
   ])('plans %s', (_name, entry, plan) => {
     expect(projectPlan(row(entry ? { entry } : {}), bed)).toEqual(plan);
+  });
+});
+
+describe('filled values', () => {
+  const empty: SeasonRow = { id: 'row' as HortinisUuid, crop: { source: 'own', name: 'Bean' } };
+  const window = { start: day('2027-04-15'), end: day('2027-05-05') };
+  const filled: SeasonRow = {
+    ...empty,
+    spaceId: bed.id,
+    start: 'sown',
+    dates: window,
+    repeat: { count: 2, weeksApart: 3 },
+    entry: { kind: 'area', squareMetres: 6 },
+    filled: {
+      space: { from: window.start, free: 6 },
+      start: { factId: 'spacing' },
+      dates: { rule: 'shared', frostRuleId: 'frost', calendarRuleId: 'calendar' },
+      repeat: { factId: 'picking' },
+      entry: { free: 6, sharedBy: 1 },
+    },
+  };
+
+  /** The reasons of `filled` without those of some values. */
+  const reasonsBut = (...values: string[]) =>
+    Object.fromEntries(
+      Object.entries(filled.filled!).filter(([value]) => !values.includes(value)),
+    ) as SeasonRow['filled'];
+
+  describe('keepReasons', () => {
+    it.each<[string, Partial<SeasonRow>]>([
+      ['space', { spaceId: pots.id }],
+      ['start', { start: 'planted' }],
+      ['dates', { dates: { ...window, end: day('2027-05-06') } }],
+      ['repeat', { repeat: { count: 3, weeksApart: 3 } }],
+      ['entry', { entry: { kind: 'area', squareMetres: 5 } }],
+    ])('drops the reason of a changed %s and keeps the others', (value, change) => {
+      const changed = { ...filled, ...change };
+      expect(keepReasons({ ...changed, filled: undefined }, filled)).toEqual({
+        ...changed,
+        filled: reasonsBut(value),
+      });
+    });
+
+    it('keeps the reasons whatever the order of the keys', () => {
+      const reordered: SeasonRow = { ...filled, entry: { squareMetres: 6, kind: 'area' } };
+      delete reordered.filled;
+      expect(keepReasons(reordered, filled).filled).toEqual(filled.filled);
+    });
+
+    it('drops why a value was left empty once the gardener enters it', () => {
+      const left: SeasonRow = { ...empty, left: { space: 'none-fits', entry: 'needs-space' } };
+      expect(keepReasons({ ...empty, spaceId: bed.id }, left)).toEqual({
+        ...empty,
+        spaceId: bed.id,
+        left: { entry: 'needs-space' },
+      });
+    });
+
+    it('leaves the starting numbers of a repeat to Hortinis, and only those', () => {
+      const dated = { ...empty, dates: window };
+      const on = { ...dated, repeat: { count: 2, weeksApart: 2 } };
+      expect(keepReasons(on, dated).filled).toEqual({ repeat: {} });
+      expect(keepReasons({ ...on, repeat: { count: 3, weeksApart: 2 } }, dated)).not.toHaveProperty(
+        'filled',
+      );
+      // The same numbers in a repeat the gardener already had are theirs.
+      expect(keepReasons(on, on)).not.toHaveProperty('filled');
+    });
+  });
+
+  describe('undoneRows', () => {
+    const undo = (row: SeasonRow, before = empty) =>
+      undoneRows([row], { before: [before], after: [filled] })[0];
+
+    it('gives back the row before the run', () => {
+      expect(undo(filled)).toEqual(empty);
+    });
+
+    it('gives back the values an earlier run filled in', () => {
+      const earlier: SeasonRow = {
+        ...filled,
+        entry: { kind: 'area', squareMetres: 8 },
+        filled: { ...filled.filled, entry: { free: 8, sharedBy: 1 } },
+      };
+      expect(undo(filled, earlier)).toEqual(earlier);
+    });
+
+    it('keeps a value edited since, even back to the same value', () => {
+      expect(undo({ ...filled, filled: reasonsBut('entry') })).toEqual({
+        ...empty,
+        entry: { kind: 'area', squareMetres: 6 },
+      });
+    });
+
+    it('takes a repeat edited since away with its dates', () => {
+      const repeat = { count: 5, weeksApart: 3 };
+      expect(undo({ ...filled, repeat, filled: reasonsBut('repeat') })).toEqual(empty);
+    });
+
+    it('leaves other fields and rows as they are', () => {
+      const spacing = { source: 'own', withinRow: 5, betweenRows: 20 } as const;
+      expect(undo({ ...filled, spacing })).toEqual({ ...empty, spacing });
+      const other = { ...filled, id: 'other' as HortinisUuid };
+      expect(undoneRows([other], { before: [empty], after: [filled] })).toEqual([other]);
+    });
+  });
+
+  describe('unfilledRows', () => {
+    it('removes filled values and reasons, and keeps the gardener’s own', () => {
+      const mixed: SeasonRow = {
+        ...filled,
+        filled: reasonsBut('dates', 'repeat'),
+        left: { repeat: 'too-short' },
+      };
+      expect(unfilledRows([filled, mixed, empty])).toEqual([
+        empty,
+        { ...empty, dates: window, repeat: filled.repeat },
+        empty,
+      ]);
+    });
+
+    it('takes the gardener’s repeat away with filled dates', () => {
+      expect(unfilledRows([{ ...filled, filled: reasonsBut('repeat') }])).toEqual([empty]);
+    });
   });
 });

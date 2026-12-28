@@ -63,6 +63,7 @@ interface EnteredName {
 const fieldSelectors: Record<SeasonField, string> = {
   crop: '[data-field="crop"] input',
   space: '[data-field="space"] :is(mat-select, button)',
+  start: '[data-field="start"] button',
   dates: '[data-field="dates"] .window-start input',
   amount: '[data-field="amount"] input',
 };

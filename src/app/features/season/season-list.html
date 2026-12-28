@@ -3,7 +3,7 @@
     <li class="row" [attr.data-row]="item.row.id">
       <button type="button" class="open" (click)="openRow.emit(item.row)">
         <span class="picture" aria-hidden="true">
-          <mat-icon [svgIcon]="item.row.start === 'sown' ? 'hortinis:sown' : 'hortinis:plant'" />
+          <mat-icon [svgIcon]="item.icon" />
         </span>
         <span class="text">
           <span class="name">

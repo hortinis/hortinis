@@ -51,6 +51,26 @@ function failureOf(error: unknown): SeasonFailure {
   throw error;
 }
 
+/** The row to write, with its names trimmed, or the first thing wrong with it. */
+function checkedRow(row: SeasonRow): CommandResult<SeasonFailure, SeasonRow> {
+  const crop = cleanName(row.crop);
+  if (!crop) {
+    return { ok: false, failure: 'crop-blank' };
+  }
+  const problem = checkRow(row);
+  if (problem) {
+    return { ok: false, failure: problem };
+  }
+  const checked: SeasonRow = { ...row, crop };
+  const variety = cleanName(row.variety);
+  if (variety) {
+    checked.variety = variety;
+  } else {
+    delete checked.variety;
+  }
+  return { ok: true, value: checked };
+}
+
 /**
  * A garden's season draft: the crops the gardener lists, and turning the ready ones into crop
  * projects. The live read must be called in an injection context.
@@ -68,16 +88,31 @@ export class SeasonService {
 
   /** Adds a row with the ID its form generated, or puts back one just removed. */
   addRow(gardenId: HortinisUuid, row: SeasonRow): Promise<CommandResult<SeasonFailure>> {
-    return this.save(row, (checked) =>
-      this.persistence.addRow(gardenId, checked, this.clock.today()),
-    );
+    return this.addRows(gardenId, [row]);
+  }
+
+  /** Adds several rows at once, all or none. */
+  async addRows(
+    gardenId: HortinisUuid,
+    rows: readonly SeasonRow[],
+  ): Promise<CommandResult<SeasonFailure>> {
+    const checked: SeasonRow[] = [];
+    for (const row of rows) {
+      const result = checkedRow(row);
+      if (!result.ok) {
+        return result;
+      }
+      checked.push(result.value);
+    }
+    return this.run(() => this.persistence.addRows(gardenId, checked, this.clock.today()));
   }
 
   /** Changes a row. One that has left the draft is not brought back. */
-  changeRow(gardenId: HortinisUuid, row: SeasonRow): Promise<CommandResult<SeasonFailure>> {
-    return this.save(row, (checked) =>
-      this.persistence.changeRow(gardenId, checked, this.clock.today()),
-    );
+  async changeRow(gardenId: HortinisUuid, row: SeasonRow): Promise<CommandResult<SeasonFailure>> {
+    const checked = checkedRow(row);
+    return checked.ok
+      ? this.run(() => this.persistence.changeRow(gardenId, checked.value, this.clock.today()))
+      : checked;
   }
 
   /** Removes a row; the draft goes with its last one. `addRow` puts it back. */
@@ -119,28 +154,6 @@ export class SeasonService {
     creation: SeasonCreation,
   ): Promise<CommandResult<SeasonFailure>> {
     return this.run(() => this.persistence.undoCreate(gardenId, creation, this.clock.today()));
-  }
-
-  private async save(
-    row: SeasonRow,
-    write: (row: SeasonRow) => Promise<void>,
-  ): Promise<CommandResult<SeasonFailure>> {
-    const crop = cleanName(row.crop);
-    if (!crop) {
-      return { ok: false, failure: 'crop-blank' };
-    }
-    const problem = checkRow(row);
-    if (problem) {
-      return { ok: false, failure: problem };
-    }
-    const checked: SeasonRow = { ...row, crop };
-    const variety = cleanName(row.variety);
-    if (variety) {
-      checked.variety = variety;
-    } else {
-      delete checked.variety;
-    }
-    return this.run(() => write(checked));
   }
 
   private async run(write: () => Promise<void>): Promise<CommandResult<SeasonFailure>> {
