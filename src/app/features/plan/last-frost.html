@@ -1,0 +1,251 @@
+@let current = step();
+@let offline = !online();
+<ng-template #credit>
+  <p class="credit">{{ language.text('frostCredit') }}</p>
+</ng-template>
+<div class="sheet">
+  <div class="sheet__head">
+    @if (current !== 'hand') {
+      <button
+        matIconButton
+        type="button"
+        [aria-label]="language.text('back')"
+        [disabled]="saving()"
+        (click)="back()">
+        <mat-icon svgIcon="hortinis:back" />
+      </button>
+    } @else if (!device.wide()) {
+      <button
+        matIconButton
+        type="button"
+        [aria-label]="language.text('close')"
+        [disabled]="saving()"
+        (click)="close()">
+        <mat-icon svgIcon="hortinis:close" />
+      </button>
+    }
+    <h2 #title mat-dialog-title tabindex="-1">{{ language.text(titleKey()) }}</h2>
+  </div>
+  <mat-dialog-content class="sheet__body">
+    @switch (current) {
+      @case ('hand') {
+        <p class="intro">{{ language.text('lastFrostIntro') }}</p>
+        <div class="date">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>{{ language.text('dayField') }}</mat-label>
+            <mat-select [formField]="handForm.day" (selectionChange)="dayChanged()">
+              @for (day of days(); track day) {
+                <mat-option [value]="day">{{ day }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>{{ language.text('monthField') }}</mat-label>
+            <mat-select [formField]="handForm.month" (selectionChange)="monthChanged()">
+              @for (month of months(); track $index) {
+                <mat-option [value]="$index + 1">{{ month }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+        @if (savedOrigin(); as origin) {
+          <p class="origin">
+            <mat-icon [svgIcon]="origin === 'gardener' ? 'hortinis:edit' : 'hortinis:globe'" />
+            <span>
+              {{ language.text(origin === 'gardener' ? 'frostByHand' : 'frostLookedUp') }}
+              {{ language.text('frostNotSafe') }}
+            </span>
+          </p>
+        }
+        <mat-checkbox class="none" [formField]="handForm.none" (change)="noneChanged()">
+          <span class="none__title">{{ language.text('noSpringFrost') }}</span>
+          &ngsp;
+          <span class="none__text">{{ language.text('noSpringFrostText') }}</span>
+        </mat-checkbox>
+        <p class="or">{{ language.text('orWord') }}</p>
+        <button
+          matButton="outlined"
+          class="block"
+          type="button"
+          [disabled]="saving()"
+          (click)="show('town')">
+          <mat-icon svgIcon="hortinis:globe" />
+          {{ language.text('lookUpTown') }}
+        </button>
+      }
+      @case ('town') {
+        @if (offline) {
+          <p class="sheet__note" role="status">
+            <mat-icon svgIcon="hortinis:offline" />
+            {{ language.text('frostOffline') }}
+          </p>
+        } @else if (problem(); as problem) {
+          <p class="sheet__alert problem" role="alert">
+            <mat-icon svgIcon="hortinis:error" />
+            {{ language.text(problemKeys[problem], { town: searched() }) }}
+          </p>
+        }
+        <form id="frost-town" [formRoot]="townForm">
+          <mat-form-field class="town-field" subscriptSizing="dynamic">
+            <mat-label>{{ language.text('town') }}</mat-label>
+            <input matInput enterkeyhint="search" autocomplete="off" [formField]="townForm.name" />
+            <mat-icon matSuffix svgIcon="hortinis:search" />
+          </mat-form-field>
+        </form>
+        <section class="sent">
+          <h3>{{ language.text('frostSentHeading') }}</h3>
+          <ul>
+            <li>{{ language.text('frostSentTown') }}</li>
+            <li>{{ language.text('frostSentPosition') }}</li>
+            <li>{{ language.text('frostSentNothingElse') }}</li>
+          </ul>
+        </section>
+        <ng-container [ngTemplateOutlet]="credit" />
+      }
+      @case ('which') {
+        <p class="intro">{{ language.text('whichTownText') }}</p>
+        <div role="radiogroup" [attr.aria-label]="language.text('whichTown')">
+          @for (town of towns(); track $index) {
+            <label class="town" [class.town--on]="town === chosen()">
+              <input
+                type="radio"
+                name="frost-town"
+                [checked]="town === chosen()"
+                (change)="chosen.set(town)" />
+              <span>
+                <span class="town__name">{{ town.name }}</span>
+                &ngsp;
+                <span class="town__region">{{ town.region }}</span>
+              </span>
+            </label>
+          }
+        </div>
+        <ng-container [ngTemplateOutlet]="credit" />
+      }
+      @case ('wait') {
+        <div class="result result--wait" role="status">
+          <span class="spinner"></span>
+          <p>
+            {{ language.text(waitingFor() === 'towns' ? 'searchingTown' : 'readingTemperatures') }}
+          </p>
+        </div>
+      }
+      @case ('result') {
+        @let town = chosen()?.name;
+        @if (resultDate(); as date) {
+          <div class="result">
+            <p>{{ language.text('frostNear', { town }) }}</p>
+            &ngsp;
+            <p class="result__date">{{ date }}</p>
+          </div>
+          <p class="sheet__note not-safe">
+            <mat-icon svgIcon="hortinis:info" />
+            {{ language.text('frostNotSafe') }}
+          </p>
+        } @else {
+          <div class="result">
+            <p class="result__none">{{ language.text('noSpringFrost') }}</p>
+          </div>
+          <p class="no-frost">{{ language.text('noFrostNear', { town }) }}</p>
+          <button
+            matButton="outlined"
+            class="block"
+            type="button"
+            [disabled]="saving()"
+            (click)="show('hand')">
+            {{ language.text('enterByHand') }}
+          </button>
+        }
+        <ng-container [ngTemplateOutlet]="credit" />
+      }
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions class="sheet__foot">
+    @if (saveFailed()) {
+      <p class="sheet__alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('frostSaveFailed') }}
+      </p>
+    }
+    <div class="sheet__buttons">
+      @switch (current) {
+        @case ('hand') {
+          @if (data.lastFrost) {
+            <button
+              matButton
+              class="remove"
+              type="button"
+              [disabled]="saving()"
+              (click)="save(undefined)">
+              {{ language.text('remove') }}
+            </button>
+          }
+          @if (!data.lastFrost || device.wide()) {
+            <button matButton type="button" [disabled]="saving()" (click)="close()">
+              {{ language.text('cancel') }}
+            </button>
+          }
+          <button
+            matButton="filled"
+            class="sheet__submit"
+            type="button"
+            [disabled]="saving() || !answer()"
+            (click)="save(answer())">
+            {{ language.text(saving() ? 'saving' : 'save') }}
+          </button>
+        }
+        @case ('town') {
+          @if (offline) {
+            <button matButton="filled" class="sheet__submit" type="button" (click)="show('hand')">
+              {{ language.text('enterByHand') }}
+            </button>
+          } @else {
+            @let again = problem() === 'no-answer';
+            @if (problem() && problem() !== 'not-found') {
+              <button matButton="outlined" class="hand" type="button" (click)="show('hand')">
+                {{ language.text('enterByHand') }}
+              </button>
+            } @else {
+              <button matButton type="button" (click)="close()">
+                {{ language.text('cancel') }}
+              </button>
+            }
+            <button
+              matButton="filled"
+              class="sheet__submit"
+              type="submit"
+              form="frost-town"
+              [disabled]="!townName()">
+              <mat-icon [svgIcon]="again ? 'hortinis:retry' : 'hortinis:search'" />
+              {{ language.text(again ? 'tryAgain' : 'searchTown') }}
+            </button>
+          }
+        }
+        @case ('which') {
+          <button matButton type="button" (click)="close()">{{ language.text('cancel') }}</button>
+          <button matButton="filled" class="sheet__submit" type="button" (click)="readFrost()">
+            {{ language.text('getFrostDate') }}
+          </button>
+        }
+        @case ('wait') {
+          <button matButton class="cancel-wait" type="button" (click)="back()">
+            {{ language.text('cancel') }}
+          </button>
+        }
+        @case ('result') {
+          <button matButton type="button" [disabled]="saving()" (click)="show('town')">
+            {{ language.text('anotherTown') }}
+          </button>
+          <button
+            matButton="filled"
+            class="sheet__submit"
+            type="button"
+            [disabled]="saving()"
+            (click)="save(result())">
+            {{ language.text(saving() ? 'saving' : resultDate() ? 'useFrostDate' : 'saveNoFrost') }}
+          </button>
+        }
+      }
+    </div>
+  </mat-dialog-actions>
+</div>

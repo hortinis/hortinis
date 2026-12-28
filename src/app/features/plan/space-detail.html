@@ -19,6 +19,13 @@
     </button>
   </div>
 }
+<hortinis-sun-field
+  class="sun"
+  [class.sun--wide]="wide()"
+  [space]="current.name"
+  [sun]="current.sun"
+  [failures]="sunFailures()"
+  (sunChange)="sunChange.emit($event)" />
 <section class="growing" [attr.aria-labelledby]="headingId() + '-growing'">
   <h3 [id]="headingId() + '-growing'" tabindex="-1" data-focus="growing">
     {{ language.text('growingNow') }}

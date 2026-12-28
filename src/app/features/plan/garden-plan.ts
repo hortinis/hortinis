@@ -11,7 +11,7 @@ import { AppLanguage } from '../../localization/app-language';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type GardenSize } from '../garden';
 import { type ProjectPoint } from '../crop-project';
-import { type Rectangle } from '../space';
+import { type Rectangle, type SpaceSun } from '../space';
 import { type DrawnSpace, pointInMetres, roundMetres } from './plan-geometry.rule';
 import { planWidth } from './plan-width';
 
@@ -26,6 +26,8 @@ export interface PlanSpace {
   growing: number;
   /** Its crop projects not done. */
   planned?: number;
+  /** Missing while the gardener has not said. */
+  sun?: SpaceSun;
 }
 
 /** A crop project not done on the plan: at its point, or in its space's corner. */

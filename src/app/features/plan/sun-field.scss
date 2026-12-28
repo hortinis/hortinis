@@ -1,0 +1,98 @@
+@use '@angular/material' as mat;
+
+:host {
+  display: block;
+  color: var(--mat-sys-on-surface);
+  letter-spacing: normal;
+}
+
+.head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 600 0.9375rem/1.25rem system-ui;
+
+  small {
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.8125rem/1.125rem system-ui;
+  }
+}
+
+.unknown {
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.8125rem/1.125rem system-ui;
+}
+
+.choices {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+
+  @include mat.button-toggle-overrides(
+    (
+      height: 48px,
+      shape: 24px,
+      selected-state-background-color: var(--hortinis-selection),
+      selected-state-text-color: var(--mat-sys-on-primary-container),
+    )
+  );
+
+  mat-button-toggle {
+    flex: 1 1 0;
+    min-width: 0;
+
+    ::ng-deep .mat-button-toggle-label-content {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      padding: 0 2px;
+      line-height: 1rem;
+    }
+  }
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+
+  .text {
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
+    font: 500 0.8125rem/1rem system-ui;
+  }
+
+  .tick {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+.alert {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--mat-sys-error) 12%, var(--hortinis-dialog));
+  font: 400 0.9375rem/1.375rem system-ui;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-sys-error);
+  }
+}

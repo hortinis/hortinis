@@ -7,9 +7,11 @@ import { type GardenSize } from '../garden';
 import { type Planting } from '../planting';
 import { PlantingDialogs } from '../planting/planting-dialogs';
 import { PlantingService } from '../planting/planting-service';
+import { SpaceService } from '../space/space-service';
 import { CropProjectService } from './crop-project-service';
 import { type PlanSpace } from './garden-plan';
 import { SpaceDetail } from './space-detail';
+import { sunSaving } from './sun-saving';
 
 export interface SpaceSheetData {
   readonly gardenId: HortinisUuid;
@@ -32,10 +34,12 @@ export type SpaceSheetResult = 'place' | 'walk' | 'plan' | { project: ProjectVie
     <mat-dialog-content class="body">
       <hortinis-space-detail
         headingId="space-sheet-heading"
-        [space]="data.space"
+        [space]="space()"
         [size]="data.size"
         [plantings]="plantings.hasValue() ? plantings.value() : undefined"
         [projects]="projects()"
+        [sunFailures]="saving.failures()[data.space.id] ?? 0"
+        (sunChange)="saving.save(data.gardenId, data.space.id, $event)"
         (place)="close('place')"
         (openWalk)="close('walk')"
         (planCrop)="close('plan')"
@@ -56,6 +60,14 @@ export class SpaceSheet {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
+  private readonly spaces = inject(SpaceService).spaces(() => this.data.gardenId);
+  /** The space with its saved sun, which can change here. */
+  protected readonly space = computed<PlanSpace>(() => {
+    const read = this.spaces.hasValue() ? this.spaces.value() : undefined;
+    const live = read?.find(({ id }) => id === this.data.space.id);
+    return live ? { ...this.data.space, sun: live.sun } : this.data.space;
+  });
+  protected readonly saving = sunSaving();
   protected readonly plantings = inject(PlantingService).plantings(() => this.data.space.id);
   private readonly projectsRead = inject(CropProjectService).projects(() => this.data.gardenId);
   protected readonly projects = computed(() => {

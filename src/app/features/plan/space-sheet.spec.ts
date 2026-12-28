@@ -117,6 +117,32 @@ describe('SpaceSheet', () => {
     expect(result).toBe('place');
   });
 
+  it('sets the sun at once and clears it, and says when it could not', async () => {
+    await open();
+    const field = dialog().querySelector('hortinis-sun-field')!;
+    const shade = Array.from(field.querySelectorAll<HTMLElement>('[role="radio"]')).find(
+      (radio) => text(radio) === 'Shade',
+    )!;
+    expect(text(field.querySelector('.unknown'))).toBe('Not known');
+
+    vi.spyOn(TestBed.inject(SpaceService), 'setSun').mockRejectedValueOnce(new Error('quota'));
+    shade.click();
+    await stable();
+    expect(text(field.querySelector('[role="alert"]'))).toBe('Could not save the sun. Try again.');
+    expect(shade.ariaChecked).toBe('false');
+
+    shade.click();
+    await stable();
+    expect((await database.space.get(space.id))?.sun).toBe('shade');
+    expect(shade.ariaChecked).toBe('true');
+    expect(field.querySelector('[role="alert"]')).toBeNull();
+
+    button('Clear').click();
+    await stable();
+    expect((await database.space.get(space.id))?.sun).toBeUndefined();
+    expect(result).toBe('open');
+  });
+
   it('opens the space in the walk', async () => {
     await open();
 

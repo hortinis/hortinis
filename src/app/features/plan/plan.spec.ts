@@ -11,6 +11,7 @@ import { CLOCK, fixedClock } from '../../utils/clock';
 import { Device } from '../../utils/device';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
+import { type LastFrost } from '../garden';
 import { GardenService } from '../garden/garden-service';
 import { GuideDialogs } from '../guide/guide-dialogs';
 import { type Rectangle, type Space } from '../space';
@@ -175,8 +176,8 @@ describe('Plan', () => {
         'Put a space on the plan to see where things grow. Spaces not on the plan still work in the walk.',
       );
       expect(rows().map((row) => text(row))).toEqual([
-        '1 East bed Not on the plan Empty Put on plan',
-        '2 Herb spiral Not on the plan Empty Put on plan',
+        '1 East bed Not on the plan · Sun: not known Empty Put on plan',
+        '2 Herb spiral Not on the plan · Sun: not known Empty Put on plan',
       ]);
       expect(query('.undrawn-bar')).toBeNull();
     });
@@ -186,6 +187,101 @@ describe('Plan', () => {
       await render(null);
 
       expect(text(query('.empty h2'))).toBe('Create your first garden');
+    });
+  });
+
+  describe('the last spring frost', () => {
+    const frost = () => query('.frost');
+    const set = (lastFrost: LastFrost) =>
+      TestBed.inject(GardenService).setLastFrost(gardenId, lastFrost);
+
+    it('is offered under the size form of a garden without a size, and set from there', async () => {
+      await render();
+      expect(text(frost())).toBe('Last frost not set Set');
+      const action = frost()!.querySelector('button')!;
+      expect(action.ariaLabel).toBe('Set: Last spring frost');
+
+      action.focus();
+      action.click();
+      await until(() => !!dialog()?.querySelector('input[type="checkbox"]'));
+      dialog()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+      await stable();
+      button('Save', dialog()!)!.click();
+      await until(() => !dialog() && text(frost()).startsWith('No'));
+
+      expect((await database.garden.get(gardenId))?.lastFrost).toEqual({
+        kind: 'none',
+        origin: 'gardener',
+      });
+      expect(text(frost())).toBe('No spring frost here Change');
+      expect(document.activeElement).toBe(frost()!.querySelector('button'));
+    });
+
+    it.each([false, true])('shows the date as an average under the plan, wide: %s', async (is) => {
+      wide.set(is);
+      await TestBed.inject(GardenService).setSize(gardenId, { width: 12, length: 8 });
+      await set({ kind: 'date', month: 3, day: 6, origin: 'open-meteo' });
+      await render();
+      expect(all('.frost').map(text)).toEqual([
+        'Last frost 6 March An average, not a safe date Change',
+      ]);
+      expect(query('.plan-card .frost')).not.toBeNull();
+    });
+
+    it('reads in French', async () => {
+      TestBed.inject(AppLanguage).select('fr');
+      await set({ kind: 'date', month: 3, day: 6, origin: 'gardener' });
+      await render();
+      expect(text(frost())).toBe(
+        'Dernière gelée : 6 mars Une moyenne, pas une date sans risque Modifier',
+      );
+    });
+  });
+
+  describe('the sun of the spaces', () => {
+    beforeEach(async () => {
+      await addSpaces('East bed', 'North bed');
+      await TestBed.inject(SpaceService).setSun(gardenId, ids.get('East bed')!, 'full-sun');
+    });
+
+    it('shows in the phone rows and opens for all spaces', async () => {
+      await render();
+      expect(rows().map((row) => text(row.querySelector('.row__sub')))).toEqual([
+        'Not on the plan · Full sun',
+        'Not on the plan · Sun: not known',
+      ]);
+      const all = button('Sun')!;
+      expect(all.ariaLabel).toBe('Sun of all spaces');
+      all.focus();
+      all.click();
+      await until(() => dialog()?.querySelectorAll('hortinis-sun-field').length === 2);
+      expect(text(dialog()!.querySelector('h2'))).toBe('Sun of your spaces');
+      button('Done', dialog()!)!.click();
+      await until(() => !dialog());
+      expect(document.activeElement).toBe(all);
+    });
+
+    it('is set and cleared in the desktop side panel, and shows in the table', async () => {
+      wide.set(true);
+      await render();
+      const suns = () => rows().map((row) => text(row.querySelectorAll('td')[1]));
+      expect(suns()).toEqual(['Full sun', 'Not known']);
+      expect(button('Sun of all spaces')).toBeDefined();
+
+      rows()[1]!.querySelector<HTMLElement>('.row__open')!.click();
+      await stable();
+      const panel = query('.panel')!;
+      Array.from(panel.querySelectorAll<HTMLElement>('[role="radio"]'))
+        .find((radio) => text(radio) === 'Partial shade')!
+        .click();
+      await stable();
+      expect((await database.space.get(ids.get('North bed')!))?.sun).toBe('partial-shade');
+      expect(suns()).toEqual(['Full sun', 'Partial shade']);
+
+      panel.querySelector<HTMLElement>('[aria-label="Clear the sun: North bed"]')!.click();
+      await stable();
+      expect((await database.space.get(ids.get('North bed')!))?.sun).toBeUndefined();
+      expect(suns()).toEqual(['Full sun', 'Not known']);
     });
   });
 
@@ -209,7 +305,7 @@ describe('Plan', () => {
       expect(text(query('.undrawn-bar__text'))).toBe(
         '2 spaces aren’t on the plan: Herb spiral and Raspberry row',
       );
-      expect(text(rows()[0])).toBe('1 East bed 2 × 7 m Empty Move or resize');
+      expect(text(rows()[0])).toBe('1 East bed 2 × 7 m · Sun: not known Empty Move or resize');
 
       button('Show')!.click();
       await stable();

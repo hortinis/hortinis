@@ -3,9 +3,12 @@ import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import { Device } from '../../utils/device';
 import { sheetDialogConfig, shortDialogConfig } from '../planting/planting-form/sheet-dialog';
+import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type GardenSizeData, type GardenSizeResult } from './garden-size';
+import { type LastFrostData, type LastFrostResult } from './last-frost';
 import { type PlaceSpaceData, type PlaceSpaceResult } from './place-space';
 import { type SpaceSheetData, type SpaceSheetResult } from './space-sheet';
+import { type SunSheetData } from './sun-sheet';
 
 /**
  * Opens the Plan page's dialogs, loaded on demand. Each returns focus to what opened it when
@@ -35,6 +38,28 @@ export class PlanDialogs {
       shortDialogConfig(this.device.wide(), data),
     );
     return (await firstValueFrom(ref.afterClosed())) === 'saved';
+  }
+
+  /** Last spring frost, by hand or looked up; resolves `true` once saved or removed. */
+  async lastFrost(data: LastFrostData): Promise<boolean> {
+    const { LastFrost: component } = await import('./last-frost');
+    const wide = this.device.wide();
+    const config = { ...sheetDialogConfig(wide, data), autoFocus: 'first-heading' };
+    const ref = this.dialog.open<InstanceType<typeof component>, LastFrostData, LastFrostResult>(
+      component,
+      wide ? { ...config, width: '560px' } : config,
+    );
+    return (await firstValueFrom(ref.afterClosed())) === 'saved';
+  }
+
+  /** The sun of every space, each saved at once. */
+  async sun(gardenId: HortinisUuid): Promise<void> {
+    const { SunSheet: component } = await import('./sun-sheet');
+    const ref = this.dialog.open<InstanceType<typeof component>, SunSheetData>(component, {
+      ...sheetDialogConfig(this.device.wide(), { gardenId }),
+      autoFocus: 'first-heading',
+    });
+    await firstValueFrom(ref.afterClosed());
   }
 
   /** Place a space, full screen on a phone. */

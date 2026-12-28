@@ -7,17 +7,19 @@ import { Today } from '../../utils/today';
 import { type GardenProjects, type ProjectView } from '../crop-project';
 import { type GardenSize } from '../garden';
 import { type Planting } from '../planting';
+import { type SpaceSun } from '../space';
 import { plantingText } from '../planting/planting-form/planting-model';
 import { type PlanSpace } from './garden-plan';
 import { sizeText } from './metres.rule';
 import { ProjectList } from './project-list';
+import { SunField } from './sun-field';
 
 /**
- * What a space holds now: its plantings not cleared, and the way to put it on the plan or move
- * it. The phone shows it in a sheet, the desktop in the Plan page's side panel.
+ * What a space holds now: its sun, its plantings not cleared, and the way to put it on the plan
+ * or move it. The phone shows it in a sheet, the desktop in the Plan page's side panel.
  */
 @Component({
-  imports: [MatButton, MatIcon, ProjectList],
+  imports: [MatButton, MatIcon, ProjectList, SunField],
   selector: 'hortinis-space-detail',
   styleUrl: './space-detail.scss',
   templateUrl: './space-detail.html',
@@ -37,6 +39,9 @@ export class SpaceDetail {
   readonly wide = input(false);
   /** Its crop projects not done. */
   readonly projects = input<readonly ProjectView[]>([]);
+  /** The failed saves of its sun in a row. */
+  readonly sunFailures = input(0);
+  readonly sunChange = output<SpaceSun | undefined>();
   readonly place = output();
   readonly openWalk = output();
   readonly planCrop = output();

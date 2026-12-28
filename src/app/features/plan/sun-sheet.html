@@ -1,0 +1,42 @@
+<div class="sheet">
+  <div class="sheet__head">
+    @if (!device.wide()) {
+      <button
+        matIconButton
+        type="button"
+        [aria-label]="language.text('close')"
+        [matDialogClose]="undefined">
+        <mat-icon svgIcon="hortinis:close" />
+      </button>
+    }
+    <h2 mat-dialog-title tabindex="-1">{{ language.text('sunTitle') }}</h2>
+  </div>
+  <mat-dialog-content class="sheet__body">
+    <p class="intro">{{ language.text('sunIntro') }}</p>
+    @if (spaces.hasValue()) {
+      @for (space of spaces.value(); track space.id) {
+        <hortinis-sun-field
+          class="space"
+          heading="space"
+          [space]="space.name"
+          [sun]="space.sun"
+          [failures]="saving.failures()[space.id] ?? 0"
+          (sunChange)="saving.save(data.gardenId, space.id, $event)" />
+      }
+    }
+    @if (spaces.error()) {
+      <p class="sheet__alert" role="alert">
+        <mat-icon svgIcon="hortinis:error" />
+        {{ language.text('planFailed') }}
+      </p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions class="sheet__foot">
+    <div class="sheet__buttons">
+      <button matButton="filled" class="sheet__submit" type="button" [matDialogClose]="undefined">
+        <mat-icon svgIcon="hortinis:check" />
+        {{ language.text('doneEditing') }}
+      </button>
+    </div>
+  </mat-dialog-actions>
+</div>
