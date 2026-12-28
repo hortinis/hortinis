@@ -240,8 +240,9 @@ crop project until they confirm.
   value the gardener edits becomes theirs. When they change the crop or variety, filled values stay
   filled in, for another crop: their reasons do not hold until the next run, or until the same crop
   and variety are back. Undo reverses the last run value by value and keeps what
-  was edited since. Remove filled-in values takes away the
-  values of every run. A repeat the gardener turned on stays on with its starting numbers, unless its
+  was edited since. The draft names its last run, so Undo is refused once a newer run or Remove
+  filled-in values was applied, for example in another tab. Remove filled-in values takes away the
+  values of every run, and can be undone the same way. A repeat the gardener turned on stays on with its starting numbers, unless its
   dates go too.
 - **Why, for every value.** A filled value names its catalog facts and rules by ID, with the frost date
   used, what was free in the space and the earlier crop that counted. The screens read the source,
@@ -266,6 +267,8 @@ edits them.
   each usual method, so for both with bulb onion, and for none without a default spacing.
 - The dates are the days the window counted from `last_spring_frost` and the calendar share, or the
   later of the two when they share none. A frost window of a single day means "from that day on".
+  Used alone, it stays open until 84 days after the last frost, the longest any spring frost window runs
+  in release 2026.12.22-internal-r13, and gives that day, or today once it has passed.
 - The calendar is used alone without a frost date, with "No spring frost here", and for a crop whose
   usual method has no such window: corn salad, garlic, Brussels sprouts and cardoon in release
   2026.12.22-internal-r13. The frost dates are used alone for a method without a calendar. Both are
@@ -308,14 +311,17 @@ for the order.
 
 When no space fits, the gardener can choose any space from a list that gives every problem of each. It
 is then their own choice, which no run moves. The problem stays as a quiet note and blocks nothing. A
-crop too big for its space takes no room from the others there.
+crop whose known area is too big beside the others in its space takes no room from them, whether it is a
+draft row, a crop project or a planting, and still counts in the rotation. Plantings count first, then
+the largest areas that fit.
 
 **Amounts.** A space's free area is shared equally between its crops without an amount, as an area the
 gardener can edit. A later run may shrink a filled area to make room, and shows the change. With no
 free area left, the amount stays empty.
 
 **Repeats.** Only when the gardener turns them on. The weeks between sowings are the longest picking
-period. Filled dates are split between the sowings; typed dates stay.
+period. Filled dates are split between the sowings; typed dates stay. A green manure is sown once: a run
+takes its repeat away.
 
 **Green manures.** Only those the gardener chose, placed last, by area, where a space is empty.
 
@@ -332,7 +338,8 @@ period. Filled dates are split between the sowings; typed dates stay.
 
 **Own seedlings.** "I grow my own seedlings" is off by default and offered on a planted crop with indoor
 sowing dates, which follow the same frost and calendar rule. Creating the projects then adds one task,
-due on the first indoor day with its last day kept. Undo removes it unless it is done.
+due on the first indoor day with its last day kept. An indoor window of a single day closes when
+planting out starts. Undo removes the task unless it is done.
 
 **Not planned.** Hortinis chooses no crop and no variety, and does not decide which crops to repeat. It
 does not plan a crop the gardener named or a lasting crop, meaning one without a rotation group. The

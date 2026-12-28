@@ -23,7 +23,7 @@ export class SpacesOutside extends Error {}
 /** The last spring frost is not a day of every year. */
 export class LastFrostInvalid extends Error {}
 
-function toGarden({ id, name, enabled, size, lastFrost }: GardenRecord): Garden {
+export function toGarden({ id, name, enabled, size, lastFrost }: GardenRecord): Garden {
   const garden: Garden = { id, name, enabled };
   if (size) {
     garden.size = { ...size };

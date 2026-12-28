@@ -208,6 +208,19 @@ describe('filled values', () => {
       expect(change(change(half, fields), first)).toEqual(filled);
     });
 
+    it('has no crop to name for a repeat just turned on, before any run', () => {
+      const dated: SeasonRow = { ...empty, dates: window };
+      const on = change(dated, { repeat: { count: 2, weeksApart: 2 } });
+      expect(on.filled).toEqual({ repeat: {} });
+      expect(change(on, { crop: { source: 'own', name: 'Beans' } })).not.toHaveProperty(
+        'reasonsFor',
+      );
+      const left: SeasonRow = { ...on, left: { repeat: 'too-short' } };
+      expect(change(left, { crop: { source: 'own', name: 'Beans' } })).toMatchObject({
+        reasonsFor,
+      });
+    });
+
     it('keeps a value changed meanwhile the gardener’s', () => {
       const other = change(filled, changes[0]![1]);
       expect(change(change(other, { start: 'planted' }), first)).toEqual({
@@ -289,10 +302,34 @@ describe('filled values', () => {
       expect(undo({ ...filled, repeat, filled: reasonsBut('repeat') })).toEqual(empty);
     });
 
-    it('keeps a value a later run chose again for another reason', () => {
-      const space = { from: window.start, free: 4 };
-      const later = { ...filled, filled: { ...filled.filled, space } };
-      expect(undo(later)).toEqual({ ...empty, spaceId: bed.id, filled: { space } });
+    it('leaves the reasons of one crop only, whatever crops the row had', () => {
+      const crop = (name: string) => ({ crop: { source: 'own', name } }) as const;
+      // Filled in for beans, renamed carrots, filled in again, then renamed leeks and edited.
+      const carrots: SeasonRow = { ...filled, ...crop('Carrot'), reasonsFor: crop('Bean') };
+      const again: SeasonRow = {
+        ...filled,
+        ...crop('Carrot'),
+        spaceId: pots.id,
+        filled: { ...filled.filled, space: { from: window.start, free: 4 } },
+        left: { repeat: 'too-short' },
+      };
+      const leeks: SeasonRow = {
+        ...again,
+        ...crop('Leek'),
+        entry: { kind: 'count', amount: 5 },
+        filled: { ...again.filled },
+        reasonsFor: crop('Carrot'),
+      };
+      delete leeks.filled!.entry;
+
+      expect(undoneRows([leeks], { before: [carrots], after: [again] })).toEqual([
+        {
+          ...carrots,
+          ...crop('Leek'),
+          entry: { kind: 'count', amount: 5 },
+          filled: reasonsBut('entry'),
+        },
+      ]);
     });
 
     it('leaves other fields and rows as they are', () => {
