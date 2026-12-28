@@ -70,13 +70,12 @@
               <span class="frost__sub">{{ language.text('lastFrostAverage') }}</span>
             }
           </span>
-          @let frostAction = language.text(lastFrost() ? 'change' : 'setFrost');
           <button
             matButton
             type="button"
-            [attr.aria-label]="frostAction + ': ' + language.text('lastFrost')"
+            [attr.aria-label]="lastFrostAction()"
             (click)="openLastFrost()">
-            {{ frostAction }}
+            {{ language.text(lastFrost() ? 'change' : 'setFrost') }}
           </button>
         </div>
       </ng-template>

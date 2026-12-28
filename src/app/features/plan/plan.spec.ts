@@ -235,6 +235,9 @@ describe('Plan', () => {
       expect(text(frost())).toBe(
         'Dernière gelée : 6 mars Une moyenne, pas une date sans risque Modifier',
       );
+      expect(frost()!.querySelector('button')!.ariaLabel).toBe(
+        'Modifier : Dernière gelée de printemps',
+      );
     });
   });
 
@@ -283,6 +286,43 @@ describe('Plan', () => {
       expect((await database.space.get(ids.get('North bed')!))?.sun).toBeUndefined();
       expect(suns()).toEqual(['Full sun', 'Not known']);
     });
+  });
+
+  it('drops the failed save of a space’s sun once all spaces’ dialog saves it', async () => {
+    wide.set(true);
+    await addSpaces('East bed');
+    const setSun = vi.spyOn(TestBed.inject(SpaceService), 'setSun');
+    setSun.mockRejectedValueOnce(new Error('quota'));
+    await render();
+    rows()[0]!.querySelector<HTMLElement>('.row__open')!.click();
+    await stable();
+    const shade = (root: Element) =>
+      Array.from(root.querySelectorAll<HTMLElement>('[role="radio"]')).find(
+        (radio) => text(radio) === 'Shade',
+      )!;
+    const panel = query('.panel')!;
+    shade(panel).click();
+    await stable();
+    expect(text(panel.querySelector('[role="alert"]'))).toBe('Could not save the sun. Try again.');
+
+    button('Sun of all spaces')!.click();
+    await until(() => !!dialog()?.querySelector('hortinis-sun-field'));
+    shade(dialog()!).click();
+    await stable();
+    expect(panel.querySelector('[role="alert"]')).toBeNull();
+    expect(shade(panel).ariaChecked).toBe('true');
+
+    // A failure is not shown again on the next visit.
+    setSun.mockRejectedValueOnce(new Error('quota'));
+    dialog()!.querySelector<HTMLElement>('.head button')!.click();
+    await stable();
+    expect(panel.querySelector('[role="alert"]')).not.toBeNull();
+    TestBed.inject(MatDialog).closeAll();
+    fixture.destroy();
+    await render();
+    rows()[0]!.querySelector<HTMLElement>('.row__open')!.click();
+    await stable();
+    expect(query('.panel [role="alert"]')).toBeNull();
   });
 
   describe('with spaces on the plan', () => {

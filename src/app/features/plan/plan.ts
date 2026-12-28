@@ -63,7 +63,7 @@ import { ProjectList } from './project-list';
 import { markerState, projectLabel, recordKey, shortDay, startIcon } from './project-text';
 import { SpaceDetail } from './space-detail';
 import { sunKeys } from './sun-field';
-import { sunSaving } from './sun-saving';
+import { SunSaving } from './sun-saving';
 
 const messageDuration = 6000;
 
@@ -148,7 +148,11 @@ export class Plan {
       date: yearlyDayText(frost.month, frost.day, locale),
     });
   });
-  protected readonly sunSaving = sunSaving();
+  /** "Change: Last spring frost", the accessible name of the button. */
+  protected readonly lastFrostAction = computed(() =>
+    this.language.text(this.lastFrost() ? 'changeLastFrost' : 'setLastFrost'),
+  );
+  protected readonly sunSaving = inject(SunSaving);
   private readonly spacesResource = this.spaceService.spaces(() => this.gardenId());
   private readonly plantingsResource = inject(PlantingService).gardenPlantings(() =>
     this.gardenId(),
@@ -394,6 +398,7 @@ export class Plan {
   });
 
   constructor() {
+    this.sunSaving.forget();
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     // After placing a new space, Remove from plan or its Undo, focus goes where the live read
     // shows the space. It waits until the space's own change shows, and gives up if the

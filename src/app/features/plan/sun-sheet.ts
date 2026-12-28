@@ -7,7 +7,7 @@ import { Device } from '../../utils/device';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { SpaceService } from '../space/space-service';
 import { SunField } from './sun-field';
-import { sunSaving } from './sun-saving';
+import { SunSaving } from './sun-saving';
 
 export interface SunSheetData {
   readonly gardenId: HortinisUuid;
@@ -28,5 +28,5 @@ export class SunSheet {
   protected readonly device = inject(Device);
   protected readonly data = inject<SunSheetData>(MAT_DIALOG_DATA);
   protected readonly spaces = inject(SpaceService).spaces(() => this.data.gardenId);
-  protected readonly saving = sunSaving();
+  protected readonly saving = inject(SunSaving);
 }

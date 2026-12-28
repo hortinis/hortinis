@@ -131,7 +131,7 @@
         </div>
       }
       @case ('result') {
-        @let town = chosen()?.name;
+        @let town = townText();
         @if (resultDate(); as date) {
           <div class="result">
             <p>{{ language.text('frostNear', { town }) }}</p>

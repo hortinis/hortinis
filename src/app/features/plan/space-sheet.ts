@@ -11,7 +11,7 @@ import { SpaceService } from '../space/space-service';
 import { CropProjectService } from './crop-project-service';
 import { type PlanSpace } from './garden-plan';
 import { SpaceDetail } from './space-detail';
-import { sunSaving } from './sun-saving';
+import { SunSaving } from './sun-saving';
 
 export interface SpaceSheetData {
   readonly gardenId: HortinisUuid;
@@ -67,7 +67,7 @@ export class SpaceSheet {
     const live = read?.find(({ id }) => id === this.data.space.id);
     return live ? { ...this.data.space, sun: live.sun } : this.data.space;
   });
-  protected readonly saving = sunSaving();
+  protected readonly saving = inject(SunSaving);
   protected readonly plantings = inject(PlantingService).plantings(() => this.data.space.id);
   private readonly projectsRead = inject(CropProjectService).projects(() => this.data.gardenId);
   protected readonly projects = computed(() => {

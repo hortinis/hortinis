@@ -90,6 +90,30 @@ describe('LastFrost', () => {
     await stable();
   }
 
+  /** Replaces the browser's `CloseWatcher`; the function returned is the phone's Back. */
+  function stubBack() {
+    const watchers = new Set<EventTarget>();
+    vi.stubGlobal(
+      'CloseWatcher',
+      class extends EventTarget {
+        constructor() {
+          super();
+          watchers.add(this);
+        }
+        destroy() {
+          watchers.delete(this);
+        }
+      },
+    );
+    const back = async () => {
+      const watcher = [...watchers].at(-1)!;
+      watchers.delete(watcher);
+      watcher.dispatchEvent(new Event('close'));
+      await stable();
+    };
+    return { watchers, back };
+  }
+
   /** Opens the lookup and searches a town. */
   async function search(name = 'Mérignac', saved?: Answer): Promise<void> {
     await open(saved);
@@ -123,6 +147,7 @@ describe('LastFrost', () => {
     await stable();
     opener.remove();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   describe('by hand', () => {
@@ -277,7 +302,7 @@ describe('LastFrost', () => {
 
       expect(text(title())).toBe('Last spring frost');
       expect(text(dialog().querySelector('.result'))).toBe(
-        'Average last frost near Mérignac, 1991–2020 6 March',
+        'Average last frost near Mérignac (Gironde, Nouvelle-Aquitaine, France), 1991–2020 6 March',
       );
       expect(text(dialog().querySelector('.not-safe'))).toBe(
         'This is an average, not a safe date. In some years it freezes later.',
@@ -302,7 +327,9 @@ describe('LastFrost', () => {
       await search('Saint-Denis');
       await click('Get the frost date');
 
-      expect(text(dialog().querySelector('.no-frost'))).toContain('no spring frost in 1991–2020');
+      expect(text(dialog().querySelector('.no-frost'))).toContain(
+        'Near Mérignac (Gironde, Nouvelle-Aquitaine, France), the data shows no spring frost in 1991–2020.',
+      );
       expect(footer()).toEqual(['Another town', 'Save this answer']);
       await click('Save this answer');
       expect(setLastFrost).toHaveBeenCalledWith('garden', { kind: 'none', origin: 'open-meteo' });
@@ -439,25 +466,7 @@ describe('LastFrost', () => {
     });
 
     it('goes back one step with the phone’s Back', async () => {
-      const watchers = new Set<EventTarget>();
-      vi.stubGlobal(
-        'CloseWatcher',
-        class extends EventTarget {
-          constructor() {
-            super();
-            watchers.add(this);
-          }
-          destroy() {
-            watchers.delete(this);
-          }
-        },
-      );
-      const back = async () => {
-        const [watcher] = watchers;
-        watchers.clear();
-        watcher!.dispatchEvent(new Event('close'));
-        await stable();
-      };
+      const { watchers, back } = stubBack();
       await search();
       expect(watchers.size).toBe(1);
       await back();
@@ -467,7 +476,48 @@ describe('LastFrost', () => {
       await back();
       expect(result).toBe(false);
       expect(watchers.size).toBe(0);
-      vi.unstubAllGlobals();
+    });
+
+    it('closes only an open list with the phone’s Back, then the dialog', async () => {
+      const { back } = stubBack();
+      await open();
+      await select(0, '6');
+      for (const list of selects()) {
+        list.click();
+        await stable();
+        expect(document.body.querySelector('mat-option')).not.toBeNull();
+        await back();
+        expect(document.body.querySelector('mat-option')).toBeNull();
+        expect(result).toBe('open');
+        expect(text(selects()[0]!.querySelector('.mat-mdc-select-value-text'))).toBe('6');
+      }
+      await back();
+      expect(result).toBe(false);
+    });
+
+    it('reads the temperatures of the same town again with Try again', async () => {
+      lastFrost.mockResolvedValueOnce({ ok: false, failure: 'no-answer' });
+      await search();
+      dialog().querySelectorAll<HTMLInputElement>('.town input')[1]!.click();
+      await stable();
+      await click('Get the frost date');
+      await click('Try again');
+
+      expect(towns).toHaveBeenCalledTimes(1);
+      expect(lastFrost.mock.calls.map(([town]) => town)).toEqual([charente, charente]);
+      expect(text(dialog().querySelector('.result__date'))).toBe('6 March');
+    });
+
+    it('searches again when another town was typed after a failed reading', async () => {
+      lastFrost.mockResolvedValueOnce({ ok: false, failure: 'no-answer' });
+      await search();
+      await click('Get the frost date');
+      await typeTown('Pessac');
+      await click('Try again');
+
+      expect(towns).toHaveBeenLastCalledWith('Pessac', 'en', expect.any(AbortSignal));
+      expect(lastFrost).toHaveBeenCalledTimes(1);
+      expect(text(title())).toBe('Which one?');
     });
 
     it('works in French', async () => {
@@ -480,7 +530,7 @@ describe('LastFrost', () => {
       expect(text(title())).toBe('Laquelle ?');
       await click('Obtenir la date');
       expect(text(dialog().querySelector('.result'))).toBe(
-        'Dernière gelée moyenne près de Mérignac, 1991–2020 6 mars',
+        'Dernière gelée moyenne près de Mérignac (Gironde, Nouvelle-Aquitaine, France), 1991–2020 6 mars',
       );
       expect(footer()).toEqual(['Autre ville', 'Utiliser cette date']);
     });

@@ -45,10 +45,22 @@ export class SunField {
   readonly failures = input(0);
   readonly sunChange = output<SpaceSun | undefined>();
 
-  /** The choice, shown at once while it is saved. */
-  protected readonly shown = linkedSignal({
-    source: () => ({ sun: this.sun(), failures: this.failures() }),
-    computation: ({ sun }) => sun,
+  /**
+   * The choice, shown at once while it is saved. It stays until the saved sun changes, a save
+   * fails or another space is shown; a save that succeeds alone does not reset it.
+   */
+  protected readonly shown = linkedSignal<
+    { space: string; sun: SpaceSun | undefined; failures: number },
+    SpaceSun | undefined
+  >({
+    source: () => ({ space: this.space(), sun: this.sun(), failures: this.failures() }),
+    computation: (now, before) =>
+      before &&
+      before.source.space === now.space &&
+      before.source.sun === now.sun &&
+      before.source.failures >= now.failures
+        ? before.value
+        : now.sun,
   });
   protected readonly choices: { sun: SpaceSun; key: MessageKey; icon: string }[] = [
     { sun: 'full-sun', key: 'fullSun', icon: 'hortinis:sun' },

@@ -1578,6 +1578,8 @@ export const french: Record<MessageKey, string> = {
   lastFrostOn: 'Dernière gelée : {date}',
   lastFrostAverage: 'Une moyenne, pas une date sans risque',
   setFrost: 'Indiquer',
+  setLastFrost: 'Indiquer : Dernière gelée de printemps',
+  changeLastFrost: 'Modifier : Dernière gelée de printemps',
   noSpringFrost: 'Pas de gelée de printemps ici',
   noSpringFrostText: 'Les dates suivent le seul calendrier du catalogue.',
   lastFrostIntro:

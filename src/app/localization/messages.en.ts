@@ -1540,6 +1540,8 @@ export const english = {
   lastFrostOn: 'Last frost {date}',
   lastFrostAverage: 'An average, not a safe date',
   setFrost: 'Set',
+  setLastFrost: 'Set: Last spring frost',
+  changeLastFrost: 'Change: Last spring frost',
   noSpringFrost: 'No spring frost here',
   noSpringFrostText: 'Dates follow the catalog calendar alone.',
   lastFrostIntro:

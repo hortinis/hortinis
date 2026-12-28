@@ -88,6 +88,38 @@ describe('SunField', () => {
     }
   });
 
+  it('does not carry an unsaved choice over to another space', async () => {
+    await render('shade');
+    radios()[0]!.click();
+    await fixture.whenStable();
+    fixture.componentRef.setInput('space', 'East bed');
+    await fixture.whenStable();
+    expect(checked()).toEqual(['Shade']);
+  });
+
+  it('keeps the choice of a successful retry until the saved sun is read', async () => {
+    await render('shade');
+    radios()[0]!.click();
+    fixture.componentRef.setInput('failures', 1);
+    await fixture.whenStable();
+    expect(checked()).toEqual(['Shade']);
+
+    radios()[0]!.click();
+    await fixture.whenStable();
+    fixture.componentRef.setInput('failures', 0);
+    await fixture.whenStable();
+    expect(checked()).toEqual(['Full sun']);
+    expect(page().querySelector('[role="alert"]')).toBeNull();
+
+    fixture.componentRef.setInput('sun', 'full-sun');
+    await fixture.whenStable();
+    expect(checked()).toEqual(['Full sun']);
+    // A later change from elsewhere still shows.
+    fixture.componentRef.setInput('sun', 'partial-shade');
+    await fixture.whenStable();
+    expect(checked()).toEqual(['Partial shade']);
+  });
+
   it('heads with the space in a list, in French', async () => {
     TestBed.inject(AppLanguage).select('fr');
     await render('partial-shade');

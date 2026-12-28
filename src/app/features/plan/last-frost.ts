@@ -11,6 +11,7 @@ import {
   Injector,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { FormField, FormRoot, form } from '@angular/forms/signals';
 import { MatButton, MatIconButton } from '@angular/material/button';
@@ -87,6 +88,10 @@ export class LastFrost {
   private readonly injector = inject(Injector);
   private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');
 
+  private readonly lists = viewChildren(MatSelect);
+  /** The lists closed with the phone's Back. */
+  private readonly listsClosed = signal(0);
+
   protected readonly step = signal<Step>('hand');
   protected readonly online = signal(inject(DOCUMENT).defaultView?.navigator.onLine !== false);
   protected readonly saving = signal(false);
@@ -148,6 +153,11 @@ export class LastFrost {
   protected readonly searched = signal('');
   protected readonly towns = signal<Town[]>([]);
   protected readonly chosen = signal<Town | undefined>(undefined);
+  /** "Mérignac (Gironde, Nouvelle-Aquitaine, France)": several towns can share a name. */
+  protected readonly townText = computed(() => {
+    const town = this.chosen();
+    return town?.region ? `${town.name} (${town.region})` : town?.name;
+  });
   protected readonly problem = signal<Problem | null>(null);
   protected readonly waitingFor = signal<'towns' | 'date'>('towns');
   /** The answer found, not saved yet. */
@@ -177,11 +187,13 @@ export class LastFrost {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.request?.abort());
-    // The phone's Back goes one step back. A watcher works once, so each step has its own.
+    // The phone's Back closes an open list, or goes one step back. A watcher works once, so each
+    // step and each closed list needs a new one.
     effect((cleanup) => {
       this.step();
+      this.listsClosed();
       if (!this.device.wide() && !this.saving()) {
-        cleanup(closeOnBack(() => this.back()));
+        cleanup(closeOnBack(() => this.closeListOrBack()));
       }
     });
   }
@@ -217,6 +229,16 @@ export class LastFrost {
       case 'result':
         this.show('which');
         break;
+    }
+  }
+
+  private closeListOrBack(): void {
+    const open = this.lists().find((list) => list.panelOpen);
+    if (open) {
+      open.close();
+      this.listsClosed.update((count) => count + 1);
+    } else {
+      this.back();
     }
   }
 
@@ -258,6 +280,12 @@ export class LastFrost {
   private async search(): Promise<void> {
     const name = this.townName();
     if (!name || !this.online() || this.step() !== 'town') {
+      return;
+    }
+    // Try again after the temperatures failed reads them for the same town.
+    const readingFailed = this.problem() === 'no-answer' && this.waitingFor() === 'date';
+    if (readingFailed && name === this.searched()) {
+      await this.readFrost();
       return;
     }
     this.searched.set(name);
