@@ -7,7 +7,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter, Router } from '@angular/router';
-import { previewFixture } from '../../../../test/catalog-preview-fixture';
+import { type FixtureOptions, previewFixture } from '../../../../test/catalog-preview-fixture';
 import { AppLanguage } from '../../localization/app-language';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
@@ -134,9 +134,9 @@ describe('Season', () => {
     );
   }
 
-  async function install(): Promise<void> {
+  async function install(options: FixtureOptions = { gardenSeason: true }): Promise<void> {
     await TestBed.inject(CatalogPreviewService).import(
-      [...previewFixture({ gardenSeason: true })].map(([name, bytes]) => ({
+      [...previewFixture(options)].map(([name, bytes]) => ({
         name,
         size: bytes.length,
         arrayBuffer: () => Promise.resolve(Uint8Array.from(bytes).buffer),
@@ -313,6 +313,41 @@ describe('Season', () => {
 
       await click(query('tbody .missing'));
       expectActive(query('[data-field="start"] button'));
+    });
+
+    it.each([
+      ['a default spacing for both methods', 'season_crop', 'Choose Sow or Plant first'],
+      ['only a default spacing', 'planning_bean', 'Choose Sow or Plant first'],
+      ['one default spacing and others', 'planning_tomato', 'Not chosen · 1 in the catalog'],
+    ])('says what to do without Sow or Plant for %s', async (_, subjectId, wanted) => {
+      await install({ gardenSeason: true, gardenPlanning: true });
+      const undecided = ready('Crop', {
+        crop: { source: 'catalog', subjectId, release: '1.0.0', names: { en: subjectId } },
+        entry: { kind: 'count', amount: 60 },
+      });
+      delete undecided.start;
+      await render(undecided);
+      await click(query('.row .open'));
+      await until(() => text(query('.spacing__text')) === `Spacing ${wanted}`);
+      expect(lines()[1]).toContain(
+        subjectId === 'planning_tomato' ? 'Choose a spacing to estimate this' : wanted,
+      );
+    });
+
+    it('gives the reasons back once a letter typed in the variety is deleted', async () => {
+      await install();
+      const filled = ready('season_crop', { filled: { start: { factId: 'spacing' } } });
+      await render(filled);
+      await click(query('.row .open'));
+      const variety = () => all('[data-field="crop"] input')[1];
+      await until(() => !!variety());
+      await type(variety(), 'T');
+      await until(async () => !!(await saved())?.reasonsFor);
+      await click(button('Done'));
+      await click(query('.row .open'));
+      await type(variety(), '');
+      await until(async () => !(await saved())?.reasonsFor);
+      expect(await saved()).toEqual(filled);
     });
 
     it.each([

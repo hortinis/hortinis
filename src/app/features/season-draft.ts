@@ -34,47 +34,42 @@ export type SeasonSpacing =
 /**
  * Why Hortinis filled in each value of a crop (ADR-0025). It names catalog facts and rules by ID,
  * which the screens read live, and keeps what the run found in the garden. A value without an
- * entry is the gardener's own. `crop-changed` marks a value filled in for another crop or variety:
- * its reason no longer holds, but the next run may still replace it.
+ * entry is the gardener's own.
  */
 export interface FilledValues {
-  space?:
-    | {
-        /** The first day the crop needs the space. */
-        from: LocalDate;
-        /** The free area from that day, in m². */
-        free: number;
-        /** The largest area the crop needs, in m². Missing without an area estimate. */
-        needs?: number;
-        /** The sun of the space at the time; missing when it was not known. */
-        sun?: SpaceSun;
-        /** The earlier crop that counted: the same plant family, or the step before in the rotation. */
-        before?: { kind: 'same-family' | 'follows'; crop: PlantName; year: number };
-      }
-    | 'crop-changed';
+  space?: {
+    /** The first day the crop needs the space. */
+    from: LocalDate;
+    /** The free area from that day, in m². */
+    free: number;
+    /** The largest area the crop needs, in m². Missing without an area estimate. */
+    needs?: number;
+    /** The sun of the space at the time; missing when it was not known. */
+    sun?: SpaceSun;
+    /** The earlier crop that counted: the same plant family, or the step before in the rotation. */
+    before?: { kind: 'same-family' | 'follows'; crop: PlantName; year: number };
+  };
   /** The default spacing whose method was used. */
-  start?: { factId: string } | 'crop-changed';
-  dates?:
-    | {
-        /**
-         * The days both windows share, the later of the two, the calendar or the frost dates alone,
-         * or a green manure's sowing dates between two crops.
-         */
-        rule: 'shared' | 'later' | 'calendar' | 'frost' | 'green-manure';
-        calendarRuleId?: string;
-        frostRuleId?: string;
-        /** The garden's answer at the time; missing when there was none. */
-        lastFrost?: LastFrost;
-        /** Green manure: the first day the space is empty. */
-        emptyFrom?: LocalDate;
-        /** Green manure: the crop planned after it, and its first day. */
-        next?: { crop: PlantName; from: LocalDate };
-      }
-    | 'crop-changed';
+  start?: { factId: string };
+  dates?: {
+    /**
+     * The days both windows share, the later of the two, the calendar or the frost dates alone,
+     * or a green manure's sowing dates between two crops.
+     */
+    rule: 'shared' | 'later' | 'calendar' | 'frost' | 'green-manure';
+    calendarRuleId?: string;
+    frostRuleId?: string;
+    /** The garden's answer at the time; missing when there was none. */
+    lastFrost?: LastFrost;
+    /** Green manure: the first day the space is empty. */
+    emptyFrom?: LocalDate;
+    /** Green manure: the crop planned after it, and its first day. */
+    next?: { crop: PlantName; from: LocalDate };
+  };
   /** Without the picking period used, the numbers a repeat starts with. */
   repeat?: { factId?: string };
   /** The free area in m² and the crops that share it equally. */
-  entry?: { free: number; sharedBy: number } | 'crop-changed';
+  entry?: { free: number; sharedBy: number };
 }
 
 /** Crops Hortinis does not plan: `lasting` ones have no rotation group, such as perennials. */
@@ -111,6 +106,12 @@ export interface SeasonRow {
   seedlings?: true;
   filled?: FilledValues;
   left?: LeftEmpty;
+  /**
+   * The crop and variety `filled` and `left` were worked out for, once the row has another. Its
+   * values still count as filled in, but their reasons hold only if that crop comes back. A run
+   * writes rows without it.
+   */
+  reasonsFor?: Pick<SeasonRow, 'crop' | 'variety'>;
 }
 
 /** A run of Hortinis over a whole draft: its rows before and after. Undo takes it back. */

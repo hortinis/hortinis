@@ -136,10 +136,14 @@ export class SeasonAmount {
     const facts = this.facts();
     return facts && estimateBasis(this.row(), facts);
   });
-  /** The catalog has a default spacing, which Sow or Plant would choose. */
+  /** Sow or Plant would give a default spacing, and either would, or there is no other to choose. */
   private readonly needsStart = computed(() => {
     const facts = this.facts();
-    return !this.row().start && facts?.status === 'facts' && facts.defaults.length > 0;
+    if (this.row().start || facts?.status !== 'facts') {
+      return false;
+    }
+    const methods = new Set(facts.defaults.map(({ method }) => method));
+    return methods.size === 2 || (methods.size === 1 && !facts.spacings.length);
   });
   protected readonly spacing = computed(() => {
     const spacing = this.basis()?.spacing;

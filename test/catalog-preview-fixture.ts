@@ -974,7 +974,7 @@ function gardenCheckRecords(revised: boolean) {
  * the asparagus and the green manures has a family, a step, a sun need, a default spacing, a
  * yield and a picking period.
  *
- * - Planning tomato: planted, no time from planting, indoor sowing dates. Its growing type has
+ * - Planning tomato: planted, a second spacing, no time from planting, indoor sowing dates. Its growing type has
  *   nothing of its own, and the cultivar of that type only a time to harvest in months.
  * - Planning carrot: sown, two calendar windows and one counted from the autumn frost.
  * - Planning onion: sown and planted by default, with a time from each.
@@ -1168,6 +1168,25 @@ function gardenPlanningRecords() {
         { sowing: [120, 120] },
         [7, 11],
       ),
+      fact('planning_tomato', 'establishment_guidance', {
+        evaluation: 'observation-dependent',
+        series: [
+          {
+            steps: [
+              {
+                action: 'establish',
+                material: 'seedling',
+                layout: 'rows',
+                setting: 'outdoor',
+                dimensions: [
+                  { role: 'within-row', quantity: { amount: 60, unit: 'cm' } },
+                  { role: 'between-row', quantity: { amount: 90, unit: 'cm' } },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
       fact(
         'planning_cultivar',
         'harvest_guidance',

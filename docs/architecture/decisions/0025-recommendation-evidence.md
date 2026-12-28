@@ -109,8 +109,8 @@ From Garden walk milestone 4 on, a forecast the gardener enters can lead to prec
   the snapshot or no catalog, the planting is listed with its frost sensitivity not known. A
   planting whose task for the forecast date is already added stays listed with it, even when
   the catalog now classes it as hardy. Heat lists every planting with no catalog evidence.
-  The `supersedesFactIds` rule applies to `frost_sensitivity` only; the evidence of the checks
-  above is read as before.
+  The evidence of the checks above ignores `supersedesFactIds`; season estimates and automatic
+  planning follow it too.
 - **Never inferred.** Spaces have no type and Hortinis never guesses whether a planting is
   under cover; the screens say so. Catalog `temperature_guidance` is not used. The task names
   the precaution only ("Protect from frost", "Check soil near the roots") and adds no advice.
@@ -175,6 +175,8 @@ the one value the gardener enters for a crop.
   are rounded only for display.
 - **Seeds are not plants.** An area or a harvest gives plants left growing, never a number of
   seeds. An area from a number of seeds counts every seed as a plant, and the screens say so.
+- **Superseded facts.** A spacing or a yield that another eligible fact of the same kind supersedes
+  through `supersedesFactIds` is left out.
 - **Default spacing.** While the gardener has chosen no spacing, an estimate uses the crop's
   `default_spacing` fact whose method (sown or planted) matches the row's Sow or Plant, from the
   nearest level that has one: variety, then crop, then broader crop. It is worked out when read,
@@ -236,8 +238,11 @@ crop project until they confirm.
   share of free area and the weeks between repeats.
 - **Whose value it is.** A run changes only empty values and those Hortinis filled in itself. A filled
   value the gardener edits becomes theirs. When they change the crop or variety, filled values stay
-  marked as filled in for another crop, without a reason, until the next run. Undo reverses the last run value by value and keeps what
-  was edited since. Remove filled-in values does so for every run.
+  filled in, for another crop: their reasons do not hold until the next run, or until the same crop
+  and variety are back. Undo reverses the last run value by value and keeps what
+  was edited since. Remove filled-in values takes away the
+  values of every run. A repeat the gardener turned on stays on with its starting numbers, unless its
+  dates go too.
 - **Why, for every value.** A filled value names its catalog facts and rules by ID, with the frost date
   used, what was free in the space and the earlier crop that counted. The screens read the source,
   scope, review status and release live from the active snapshot. The draft holds no catalog text

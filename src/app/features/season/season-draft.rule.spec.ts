@@ -176,13 +176,6 @@ describe('filled values', () => {
   });
 
   describe('another crop or variety', () => {
-    const marked = {
-      space: 'crop-changed',
-      start: 'crop-changed',
-      dates: 'crop-changed',
-      repeat: {},
-      entry: 'crop-changed',
-    };
     const changes: [string, Partial<SeasonRow>][] = [
       ['another crop', { crop: { source: 'own', name: 'Carrot' } }],
       [
@@ -191,50 +184,79 @@ describe('filled values', () => {
       ],
       ['another variety', { variety: { source: 'own', name: 'Contender' } }],
     ];
+    /** A row as the form gives it, without reasons. */
+    const edited = (row: SeasonRow, change: Partial<SeasonRow>): SeasonRow => {
+      const { id, crop, variety, spaceId, start, dates, repeat, entry } = { ...row, ...change };
+      return JSON.parse(
+        JSON.stringify({ id, crop, variety, spaceId, start, dates, repeat, entry }),
+      ) as SeasonRow;
+    };
+    const change = (row: SeasonRow, fields: Partial<SeasonRow>) =>
+      keepReasons(edited(row, fields), row);
+    const reasonsFor = { crop: empty.crop };
+    const first = { crop: empty.crop, variety: undefined };
 
-    it.each(changes)('marks the filled values without a reason for %s', (_, change) => {
-      expect(keepReasons({ ...filled, ...change }, filled)).toEqual({
+    it.each(changes)('keeps the reasons for the first crop apart for %s', (_, fields) => {
+      expect(change(filled, fields)).toEqual({ ...filled, ...fields, reasonsFor });
+      const left: SeasonRow = { ...empty, left: { space: 'own-crop' } };
+      expect(change(left, fields)).toEqual({ ...left, ...fields, reasonsFor });
+      expect(change(empty, fields)).toEqual({ ...empty, ...fields });
+    });
+
+    it.each(changes)('gives the reasons back after %s and the first crop again', (_, fields) => {
+      const half = change(filled, { crop: { source: 'own', name: 'B' } });
+      expect(change(change(half, fields), first)).toEqual(filled);
+    });
+
+    it('keeps a value changed meanwhile the gardener’s', () => {
+      const other = change(filled, changes[0]![1]);
+      expect(change(change(other, { start: 'planted' }), first)).toEqual({
         ...filled,
-        ...change,
-        filled: marked,
+        start: 'planted',
+        filled: reasonsBut('start'),
       });
-      const left: SeasonRow = { ...empty, left: { space: 'own-crop', dates: 'own-crop' } };
-      expect(keepReasons({ ...left, ...change }, left)).toEqual({ ...empty, ...change });
     });
 
-    it('still makes a value changed at the same time the gardener’s', () => {
-      const [, change] = changes[0]!;
-      const { filled: reasons } = keepReasons(
-        { ...filled, ...change, start: 'planted', filled: undefined },
-        filled,
-      );
-      expect(reasons).not.toHaveProperty('start');
-      expect(reasons).toMatchObject({ dates: 'crop-changed' });
+    it('takes the same crop of a newer release for the same crop', () => {
+      const crop = (release: string) =>
+        ({ source: 'catalog', subjectId: 'bean', release, names: { en: release } }) as const;
+      const old: SeasonRow = { ...filled, crop: crop('1'), variety: crop('1') };
+      const newer = { crop: crop('2'), variety: crop('2') };
+      expect(change(old, newer)).toEqual({ ...old, ...newer });
     });
 
-    it.each(changes)('can still be cleared and undone for %s', (_, change) => {
-      const changed = keepReasons({ ...filled, ...change }, filled);
-      expect(unfilledRows([changed])).toEqual([{ ...empty, ...change }]);
+    it.each(changes)('can still be cleared and undone for %s', (_, fields) => {
+      const other = change(filled, fields);
+      const [cleared] = unfilledRows([other]);
+      const starting = { repeat: {} };
+      expect(cleared).toEqual({ ...empty, ...fields });
+      expect(undoneRows([cleared!], { before: [other], after: [cleared!] })).toEqual([other]);
+      expect(unfilledRows([{ ...other, filled: { ...starting } }])).toEqual([
+        {
+          ...edited(filled, fields),
+          repeat: { count: 2, weeksApart: 2 },
+          filled: starting,
+        },
+      ]);
 
       const before: SeasonRow = { ...empty, left: { space: 'own-crop' } };
-      expect(undoneRows([changed], { before: [before], after: [filled] })).toEqual([
-        { ...empty, ...change },
+      expect(undoneRows([other], { before: [before], after: [filled] })).toEqual([
+        { ...before, ...fields, reasonsFor },
       ]);
-      // An earlier run's values come back without the reasons of the other crop.
-      const earlier: SeasonRow = { ...filled, entry: { kind: 'area', squareMetres: 8 } };
-      expect(undoneRows([changed], { before: [earlier], after: [filled] })).toEqual([
-        { ...earlier, ...change, filled: marked },
+      expect(undoneRows([other], { before: [empty], after: [filled] })).toEqual([
+        { ...empty, ...fields },
       ]);
     });
 
-    it('is undone too once the first crop is back', () => {
-      const [, change] = changes[0]!;
-      const back = keepReasons(
-        { ...filled, crop: empty.crop },
-        keepReasons({ ...filled, ...change }, filled),
-      );
-      expect(back.filled).toEqual(marked);
-      expect(undoneRows([back], { before: [empty], after: [filled] })).toEqual([empty]);
+    it('undoes a run for the new crop back to the values of the first', () => {
+      const other = change(filled, changes[0]![1]);
+      const again: SeasonRow = {
+        ...other,
+        entry: { kind: 'area', squareMetres: 3 },
+        filled: { ...filled.filled, entry: { free: 3, sharedBy: 1 } },
+      };
+      delete again.reasonsFor;
+      expect(undoneRows([again], { before: [other], after: [again] })).toEqual([other]);
     });
   });
 
@@ -265,6 +287,12 @@ describe('filled values', () => {
     it('takes a repeat edited since away with its dates', () => {
       const repeat = { count: 5, weeksApart: 3 };
       expect(undo({ ...filled, repeat, filled: reasonsBut('repeat') })).toEqual(empty);
+    });
+
+    it('keeps a value a later run chose again for another reason', () => {
+      const space = { from: window.start, free: 4 };
+      const later = { ...filled, filled: { ...filled.filled, space } };
+      expect(undo(later)).toEqual({ ...empty, spaceId: bed.id, filled: { space } });
     });
 
     it('leaves other fields and rows as they are', () => {

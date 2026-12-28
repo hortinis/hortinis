@@ -121,4 +121,35 @@ describe('season crop model', () => {
     expect(save({ harvest: '3' }, planted).seedlings).toBe(true);
     expect(save({ start: 'sown' }, planted)).not.toHaveProperty('seedlings');
   });
+
+  it('gives the reasons back once a name typed over is there again', () => {
+    const filled: SeasonRow = {
+      ...full,
+      entry: { kind: 'area', squareMetres: 1.2 },
+      filled: { start: { factId: 'spacing' }, entry: { free: 1.2, sharedBy: 1 } },
+      left: { space: 'none-fits' },
+    };
+    delete filled.variety;
+    delete filled.spaceId;
+    const { names } = rowModel(filled, [bed], 'en');
+    /** Each step opens the crop again from what was saved. */
+    const type = (row: SeasonRow, change: Partial<SeasonCropModel['names']>) =>
+      save({ names: { ...rowModel(row, [bed], 'en').names, ...change } }, row);
+
+    const letter = type(filled, { varietyText: 'T' });
+    expect(letter).toMatchObject({
+      variety: { source: 'own', name: 'T' },
+      reasonsFor: { crop: full.crop },
+    });
+    expect(type(letter, { varietyText: '' })).toEqual(filled);
+
+    const half = type(type(filled, { cropText: 'Carro', crop: null }), { cropText: 'Car' });
+    expect(half.crop).toEqual({ source: 'own', name: 'Car' });
+    expect(type(half, names)).toEqual(filled);
+    expect(type(save({ area: '2' }, half), names)).toEqual({
+      ...filled,
+      entry: { kind: 'area', squareMetres: 2 },
+      filled: { start: { factId: 'spacing' } },
+    });
+  });
 });

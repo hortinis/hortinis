@@ -6,8 +6,8 @@ import {
   type SeasonRow,
   type SeasonRun,
 } from '../season-draft';
+import { type PlantName } from '../planting';
 import { type Space } from '../space';
-import { sameEvidencePlanting } from '../suggestion/catalog-evidence.rule';
 import { addDays } from '../../utils/local-date.rule';
 
 export type SeasonRowProblem =
@@ -170,34 +170,41 @@ const withoutValue = (row: SeasonRow, value: FilledValue) =>
 const withoutLoneRepeat = (row: SeasonRow) =>
   row.dates && row.dates !== 'no-date' ? row : withoutValue(row, 'repeat');
 
-/**
- * `from` as it reads for the crop and variety of `row`. For another crop its reasons do not hold:
- * its filled values stay marked as filled in, without a reason.
- */
-function forCropOf(row: SeasonRow, from: SeasonRow): SeasonRow {
-  if (sameEvidencePlanting(row, from)) {
-    return from;
-  }
-  const result = { ...from };
-  delete result.left;
-  if (from.filled) {
-    result.filled = Object.fromEntries(
-      Object.keys(from.filled).map((value) => [value, value === 'repeat' ? {} : 'crop-changed']),
-    );
+type Crop = Pick<SeasonRow, 'crop' | 'variety'>;
+
+/** What a plant name names, whatever the catalog release it was chosen from. */
+const named = (name: PlantName | undefined) =>
+  name && (name.source === 'own' ? { own: name.name } : { subjectId: name.subjectId });
+
+const sameCrop = (a: Crop, b: Crop) =>
+  sameValue(named(a.crop), named(b.crop)) && sameValue(named(a.variety), named(b.variety));
+
+/** The crop and variety the reasons of a row were worked out for. */
+const reasonedCrop = (row: SeasonRow): Crop => row.reasonsFor ?? row;
+
+/** `row` saying which crop its reasons are for, when that is another one than its own. */
+function withReasonedCrop(row: SeasonRow, { crop, variety }: Crop): SeasonRow {
+  const result = { ...row };
+  delete result.reasonsFor;
+  if ((row.filled || row.left) && !sameCrop(row, { crop, variety })) {
+    result.reasonsFor = { crop, ...(variety ? { variety } : {}) };
   }
   return result;
 }
 
 /**
  * A row the gardener edited, with the reasons `saved` has for each value that is still the same:
- * a value they changed is theirs. A repeat just turned on holds the starting numbers, which
- * Hortinis may replace.
+ * a value they changed is theirs. The form saves half-typed names, so the reasons stay with the
+ * crop they are for and hold again once it is back. A repeat just turned on holds the starting
+ * numbers, which Hortinis may replace.
  */
 export function keepReasons(row: SeasonRow, saved: SeasonRow): SeasonRow {
-  const from = forCropOf(row, saved);
-  const kept = filledValues
-    .filter((value) => sameValue(row[filledFields[value]], saved[filledFields[value]]))
-    .reduce((result, value) => withReasons(result, from, value), row);
+  const kept = withReasonedCrop(
+    filledValues
+      .filter((value) => sameValue(row[filledFields[value]], saved[filledFields[value]]))
+      .reduce((result, value) => withReasons(result, saved, value), row),
+    reasonedCrop(saved),
+  );
   return !saved.repeat && sameValue(row.repeat, startingRepeat)
     ? { ...kept, filled: { ...kept.filled, repeat: {} } }
     : kept;
@@ -205,7 +212,7 @@ export function keepReasons(row: SeasonRow, saved: SeasonRow): SeasonRow {
 
 /**
  * The rows of a draft with a run undone value by value: each goes back to what it was before,
- * unless the gardener changed it since. Rows that joined the draft since stay as they are.
+ * unless it changed or was chosen for another reason since. Rows that joined the draft since stay as they are.
  */
 export function undoneRows(rows: readonly SeasonRow[], { before, after }: SeasonRun): SeasonRow[] {
   return rows.map((row) => {
@@ -217,11 +224,13 @@ export function undoneRows(rows: readonly SeasonRow[], { before, after }: Season
     const unchanged = filledValues.filter(
       (value) =>
         sameValue(row[filledFields[value]], filled[filledFields[value]]) &&
-        !row.filled?.[value] === !filled.filled?.[value],
+        sameValue(row.filled?.[value], filled.filled?.[value]),
     );
-    return withoutLoneRepeat(
-      unchanged.reduce((result, value) => withValue(result, forCropOf(row, old), value), row),
+    const undone = withoutLoneRepeat(
+      unchanged.reduce((result, value) => withValue(result, old, value), row),
     );
+    const reasonsBack = unchanged.some((value) => old.filled?.[value] ?? old.left?.[value]);
+    return withReasonedCrop(undone, reasonedCrop(reasonsBack ? old : row));
   });
 }
 
@@ -235,6 +244,7 @@ export function unfilledRows(rows: readonly SeasonRow[]): SeasonRow[] {
       ...filledValues.filter((value) => row.filled?.[value]).reduce(withoutValue, row),
     };
     delete result.left;
+    delete result.reasonsFor;
     if (row.filled?.repeat) {
       result.repeat = { ...startingRepeat };
       result.filled = { repeat: {} };
