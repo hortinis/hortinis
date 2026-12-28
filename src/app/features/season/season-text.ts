@@ -175,6 +175,25 @@ export function contextNotes(
   ];
 }
 
+/** "Sow" or "Plant"; nothing while the gardener has not chosen. */
+export function methodText(
+  start: PlantingStart | undefined,
+  language: AppLanguage,
+): string | undefined {
+  return start && language.text(start === 'sown' ? 'sowAction' : 'plantAction');
+}
+
+/** "60 seeds", "12 plants", or "60 seeds or plants" while Sow or Plant is not chosen. */
+export function seasonCountText(
+  start: PlantingStart | undefined,
+  amount: number,
+  language: AppLanguage,
+): string {
+  return start
+    ? countText(start, amount, language)
+    : countedText(amount, 'seedOrPlantCountOne', 'seedOrPlantCountOther', language);
+}
+
 /** "14 m²", for a space on the plan. */
 export function spaceAreaText(space: Space | undefined, language: AppLanguage): string | undefined {
   const squareMetres = spaceArea(space);
@@ -194,7 +213,7 @@ export function entryText(
   }
   switch (entry.kind) {
     case 'count':
-      return countText(start, entry.amount, language);
+      return seasonCountText(start, entry.amount, language);
     case 'whole-space':
       return spaceAreaText(space, language) ?? language.text('wholeSpace');
     case 'harvest':
@@ -224,30 +243,30 @@ export function mainEstimate(
     : undefined;
 }
 
-/** "4 sowings, 3 weeks apart". */
+/** "4 sowings, 3 weeks apart"; sowings too while Sow or Plant is not chosen. */
 export function repeatsText(
-  start: PlantingStart,
+  start: PlantingStart | undefined,
   { count, weeksApart }: NonNullable<SeasonRow['repeat']>,
   language: AppLanguage,
 ): string {
   const key =
-    start === 'sown'
-      ? language.plural(weeksApart, 'sowingsApartOne', 'sowingsApartOther')
-      : language.plural(weeksApart, 'plantingsApartOne', 'plantingsApartOther');
+    start === 'planted'
+      ? language.plural(weeksApart, 'plantingsApartOne', 'plantingsApartOther')
+      : language.plural(weeksApart, 'sowingsApartOne', 'sowingsApartOther');
   return language.text(key, {
     count: language.number(count),
     weeks: language.number(weeksApart),
   });
 }
 
-/** "Sowing 2 of 4". */
+/** "Sowing 2 of 4"; a sowing too while Sow or Plant is not chosen. */
 export function repeatOfText(
-  start: PlantingStart,
+  start: PlantingStart | undefined,
   index: number,
   count: number,
   language: AppLanguage,
 ): string {
-  return language.text(start === 'sown' ? 'sowingOf' : 'plantingOf', {
+  return language.text(start === 'planted' ? 'plantingOf' : 'sowingOf', {
     index: language.number(index),
     count: language.number(count),
   });
@@ -255,6 +274,7 @@ export function repeatOfText(
 
 const needKeys: Record<SeasonNeed, MessageKey> = {
   space: 'needSpace',
+  start: 'needStart',
   dates: 'needDates',
   'space-size': 'needSpaceSize',
 };

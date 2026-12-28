@@ -28,10 +28,16 @@ import { displayName, plantNameText, searchNames } from '../planting/crop-search
 import { plantingText } from '../planting/planting-form/planting-model';
 import { type Estimate, type SeasonRow } from '../season-draft';
 import { type EntryKind } from './season-crop-model';
-import { estimateText, repeatsText, type SeasonRowView, spaceAreaText } from './season-text';
+import {
+  estimateText,
+  methodText,
+  repeatsText,
+  type SeasonRowView,
+  spaceAreaText,
+} from './season-text';
 
 /** The part of the editor a cell belongs to. */
-export type SeasonField = 'crop' | 'space' | 'dates' | 'amount';
+export type SeasonField = 'crop' | 'space' | 'start' | 'dates' | 'amount';
 
 interface ValueCell {
   kind: EntryKind;
@@ -128,7 +134,7 @@ export class SeasonTable {
             ? this.language.text('noDateYet')
             : dates && windowText(dates, this.language, this.today()),
         datesSub: [
-          this.language.text(start === 'sown' ? 'sowAction' : 'plantAction'),
+          methodText(start, this.language),
           repeat && repeatsText(start, repeat, this.language),
         ]
           .filter(Boolean)
@@ -202,7 +208,7 @@ export class SeasonTable {
               ? (spaceAreaText(space, this.language) ?? this.language.text('wholeSpace'))
               : goalText(entry, this.language);
         const unit = this.language
-          .text(start === 'sown' ? 'seedsWord' : 'plantsWord')
+          .text(!start ? 'countColumn' : start === 'sown' ? 'seedsWord' : 'plantsWord')
           .toLocaleLowerCase();
         const sub = kind === 'count' ? `${unit}${repeat ? ` × ${repeat.count}` : ''}` : '';
         return cell('entered', text, this.language.text('youEntered'), sub);

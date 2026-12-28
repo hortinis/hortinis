@@ -13,9 +13,29 @@ applicability and provenance. Growing types, cultivar groups and cultivars keep
 their own identities and parent links. Source alternatives appear as individual
 records. Rule parameters are displayed without garden or weather evaluation.
 
-## Internal release 2026.12.22-internal-r12
+## Internal release 2026.12.22-internal-r13
 
 This is the current release. Use
+`../hortinis-plants/local-output/internal-preview-2026.12.22-internal-r13/` from
+the Hortinis workspace. It was verified at Hortinis Plants commit `ba5bd84`, and
+its catalog manifest SHA-256 is
+`ed94c746e4230d631f855767c6bce63fd24712457e73be61e5975e25d5fbce1d`. Select the
+files in `catalog/` together with `image-pack/image-pack.json`, then install the
+sibling `image-pack/`. On a phone, use the sibling
+`internal-preview-2026.12.22-internal-r13-mobile/` instead. It holds the same
+plant data with smaller photos. Take both folders from the same release.
+
+The catalog contains the same 239 subjects and photos as 2026.12.22-internal-r12,
+with 2717 active plant facts and 255 active cultivation rules. It adds rotation
+steps for the 44 annual crops and, for four green manures (phacelia, winter rye,
+crimson clover and hairy vetch), their rotation group, sowing dates, time in the
+ground, last stage and wait before the next crop. Every other fact and rule equals
+r12, and its `schemas.json` is byte-identical. The release is not publishable, and
+its commercial rights clearance is pending.
+
+## Internal release 2026.12.22-internal-r12
+
+Use
 `../hortinis-plants/local-output/internal-preview-2026.12.22-internal-r12/` from
 the Hortinis workspace. It was verified at Hortinis Plants commit `ed7fecd`, and
 its catalog manifest SHA-256 is
@@ -199,7 +219,7 @@ schema versions need explicit consumer support.
 
 Hortinis compiles standalone browser validators with Ajv from one pinned external
 schema bundle. Set `HORTINIS_CATALOG_SCHEMA_BUNDLE` to
-`catalog/schemas.json` from the 2026.12.22-internal-r12 preview before starting,
+`catalog/schemas.json` from the 2026.12.22-internal-r13 preview before starting,
 building, or testing Hortinis. That bundle (SHA-256
 `85295c5656f545019a0d648c18287ff6ada7cffd3935242b5066f8e6c1f5d338`) is generated from
 Hortinis Plants Tooling revision `5289dac55e5b0d085adf6be973bbe2d7d396b4e4`, which adds the
@@ -332,7 +352,7 @@ basil shows no watering guidance.
 `HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR` also runs the French bean and cucumber
 windows test in [the garden plan suite](../../e2e/garden-plan.spec.ts).
 
-Set `HORTINIS_DECEMBER_22_R12_CATALOG_PREVIEW_DIR` to the 2026.12.22-internal-r12 release root
+Set `HORTINIS_DECEMBER_22_R13_CATALOG_PREVIEW_DIR` to the 2026.12.22-internal-r13 release root
 to run the growing guide test in [the garden guide suite](../../e2e/garden-guide.spec.ts). It
 imports the release, plants Yellow onion · Yellow Sweet Spanish, Outdoor potato · Charlotte and
 Tomato, and reads their guides in English and French. It checks the descriptions, the separate

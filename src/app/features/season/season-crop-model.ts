@@ -3,13 +3,13 @@ import { type AppLanguage, type Language } from '../../localization/app-language
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { parseMetres } from '../plan/metres.rule';
-import { type PlantName } from '../planting';
+import { type PlantingStart, type PlantName } from '../planting';
 import { plantNameText } from '../planting/crop-search.rule';
 import { parseAmount } from '../planting/planting-form/amount.rule';
 import { type CropNames } from '../planting/planting-form/crop-fields';
 import { type SeasonEntry, type SeasonRow } from '../season-draft';
 import { type Space } from '../space';
-import { spaceArea } from './season-draft.rule';
+import { keepReasons, sameValue, spaceArea, startingRepeat } from './season-draft.rule';
 
 /** The value the gardener enters; each keeps its own text while the crop is open. */
 export type EntryKind = 'count' | 'area' | 'harvest';
@@ -20,7 +20,8 @@ export interface SeasonCropModel {
   /** The crop and variety before the name was edited, which an erased name goes back to. */
   before: Pick<SeasonRow, 'crop' | 'variety'>;
   spaceId: string;
-  start: 'sown' | 'planted';
+  /** `null` until Sow or Plant is chosen. */
+  start: PlantingStart | null;
   windowStart: LocalDate | null;
   windowEnd: LocalDate | null;
   noDate: boolean;
@@ -67,13 +68,13 @@ export function rowModel(
       variety: variety?.source === 'catalog' ? variety : null,
     },
     spaceId: space?.id ?? '',
-    start: row.start,
+    start: row.start ?? null,
     windowStart: window?.start ?? null,
     windowEnd: window?.end ?? null,
     noDate: dates === 'no-date',
     repeat: !!repeat,
-    repeatCount: repeat?.count ?? 2,
-    weeksApart: repeat?.weeksApart ?? 2,
+    repeatCount: repeat?.count ?? startingRepeat.count,
+    weeksApart: repeat?.weeksApart ?? startingRepeat.weeksApart,
     kind: entry?.kind === 'whole-space' ? 'area' : (entry?.kind ?? 'count'),
     count: entry?.kind === 'count' ? String(entry.amount) : '',
     area: squareMetres === undefined ? '' : decimalText(squareMetres, language),
@@ -93,7 +94,8 @@ function decimalText(value: number, language: Language): string {
 /**
  * The row to save for a form. A field with an error keeps what `saved` has, so the others are
  * saved all the same, and a space the garden no longer has is dropped. An erased name gives the
- * crop before the edit, never a part of what was typed: a crop without a name if it was new.
+ * crop before the edit, never a part of what was typed: a crop without a name if it was new. A
+ * value the gardener changed loses the reasons Hortinis had for it.
  */
 export function modelRow(
   model: SeasonCropModel,
@@ -115,21 +117,23 @@ export function modelRow(
         : { start, end }
       : undefined;
   const entry = modelEntry(model, saved, language);
-  return {
+  const row: SeasonRow = {
     id: saved.id,
     crop,
     ...(variety ? { variety } : {}),
     ...(spaces.some(({ id }) => id === model.spaceId)
       ? { spaceId: model.spaceId as HortinisUuid }
       : {}),
-    start: model.start,
+    ...(model.start ? { start: model.start } : {}),
     ...(dates ? { dates } : {}),
     ...(model.repeat && dates && dates !== 'no-date'
       ? { repeat: { count: model.repeatCount, weeksApart: model.weeksApart } }
       : {}),
     ...(entry ? { entry } : {}),
     ...(saved.spacing ? { spacing: saved.spacing } : {}),
+    ...(saved.seedlings && model.start !== 'sown' ? { seedlings: true } : {}),
   };
+  return keepReasons(row, saved);
 }
 
 const own = (name: string): PlantName => ({ source: 'own', name: name.trim() });
@@ -164,15 +168,8 @@ function modelEntry(
 
 /** Whether two rows hold the same values, whatever the order of their keys. */
 export function sameRow(a: SeasonRow, b: SeasonRow): boolean {
-  return ordered(a) === ordered(b);
+  return sameValue(a, b);
 }
-
-const ordered = (row: SeasonRow) =>
-  JSON.stringify(row, (_key, value: unknown) =>
-    value && typeof value === 'object' && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
-      : value,
-  );
 
 /** Nothing is required but the crop; what is entered must be valid to be saved. */
 export function seasonCropSchema(

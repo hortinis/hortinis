@@ -249,4 +249,20 @@ describe('TaskPersistence', () => {
     await tasks.complete(gardenId, id, today);
     await expect(tasks.hasTasks(gardenId)).resolves.toBe(true);
   });
+
+  it('keeps the last day of a task until its due date passes it', async () => {
+    const id = generateUuidV7();
+    await database.task.add({ id, gardenId, title: 'Sow', due: today, until: tomorrow });
+    await expect(tasks.listOpen(gardenId)).resolves.toMatchObject([{ until: tomorrow }]);
+
+    await tasks.change(id, { title: 'Sow indoors', due: tomorrow }, today);
+    await expect(tasks.listOpen(gardenId)).resolves.toMatchObject([
+      { title: 'Sow indoors', until: tomorrow },
+    ]);
+    await tasks.change(id, { title: 'Sow indoors' }, today);
+    await expect(tasks.listOpen(gardenId)).resolves.toMatchObject([{ until: tomorrow }]);
+
+    await tasks.change(id, { title: 'Sow', due: '2026-06-18' as LocalDate }, today);
+    expect((await tasks.listOpen(gardenId))[0]).not.toHaveProperty('until');
+  });
 });

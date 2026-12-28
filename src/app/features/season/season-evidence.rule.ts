@@ -9,8 +9,8 @@ import {
   array,
   type CatalogRecord,
   factSource,
-  isShownFact,
   object,
+  shownFacts,
   type SubjectRecords,
   subjectNames,
   text,
@@ -150,15 +150,6 @@ export function isSoillessNote(note: string): boolean {
     /^growing system:/i.test(note) &&
     (/growth chamber|hydropon|rockwool|soilless/i.test(note) || /\bLED\b/.test(note))
   );
-}
-
-function shownFacts({ entries, related }: SubjectRecords, predicate: string): CatalogRecord[] {
-  return entries
-    .filter(({ kind, record }) =>
-      isShownFact(kind, record, [predicate], related.get(String(record['reviewId']))),
-    )
-    .map(({ record }) => record)
-    .sort((a, b) => a.id.localeCompare(b.id));
 }
 
 function origin(

@@ -104,6 +104,27 @@ describe('catalogSpacings', () => {
   });
 });
 
+it('leaves out superseded spacings and yields', () => {
+  const newer = (id: string) => ({ supersedesFactIds: [id] });
+  const distances = { dimensions: dimensions(cm(5), cm(30)) };
+  const standard = { method: 'sown', withinRow: cm(5), betweenRow: cm(30) };
+  const subjects = [
+    subject([
+      spacing('a-old', distances),
+      spacing('a-new', distances, newer('a-old')),
+      fact('b-old', 'default_spacing', standard),
+      fact('b-new', 'default_spacing', standard, newer('b-old')),
+      harvest('c-old'),
+      harvest('c-new', {}, newer('c-old')),
+      harvest('c-refused', {}, { ...newer('c-new'), reviewId: 'rejected' }),
+    ]),
+  ];
+  const ids = (found: { factId: string }[]) => found.map(({ factId }) => factId);
+  expect(ids(catalogSpacings(subjects, 'r1'))).toEqual(['a-new']);
+  expect(ids(defaultSpacings(subjects, 'r1'))).toEqual(['b-new']);
+  expect(ids(catalogYields(subjects, 'r1'))).toEqual(['c-new']);
+});
+
 describe('defaultSpacings', () => {
   const standard = (id: string, value: object = {}, fields: object = {}) =>
     fact(

@@ -1,6 +1,7 @@
 import { inject, type ResourceRef, Service } from '@angular/core';
 import {
   GardenPersistence,
+  LastFrostInvalid,
   RecordNotFound,
   SizeInvalid,
   SpacesOutside,
@@ -9,7 +10,7 @@ import { GardenUnavailable } from '../../persistence/features/space-persistence'
 import { liveResource } from '../../persistence/live-resource';
 import { type CommandResult } from '../../utils/command-result';
 import { type HortinisUuid } from '../../utils/uuid-v7';
-import { type CreateGardenInput, type Garden, type GardenSize } from '../garden';
+import { type CreateGardenInput, type Garden, type GardenSize, type LastFrost } from '../garden';
 
 @Service()
 export class GardenService {
@@ -55,6 +56,25 @@ export class GardenService {
       }
       if (error instanceof SpacesOutside) {
         return { ok: false, failure: 'spaces-outside' };
+      }
+      throw error;
+    }
+  }
+
+  /** Sets the garden's last spring frost, corrects it, or clears it with `undefined`. */
+  async setLastFrost(
+    id: HortinisUuid,
+    lastFrost: LastFrost | undefined,
+  ): Promise<CommandResult<'garden-unavailable' | 'frost-invalid'>> {
+    try {
+      await this.persistence.setLastFrost(id, lastFrost);
+      return { ok: true };
+    } catch (error) {
+      if (error instanceof GardenUnavailable) {
+        return { ok: false, failure: 'garden-unavailable' };
+      }
+      if (error instanceof LastFrostInvalid) {
+        return { ok: false, failure: 'frost-invalid' };
       }
       throw error;
     }

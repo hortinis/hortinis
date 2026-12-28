@@ -27,6 +27,9 @@ function toTask(record: TaskRecord, target: TargetDetails | undefined): Task {
   if (record.due) {
     task.due = record.due as LocalDate;
   }
+  if (record.until) {
+    task.until = record.until as LocalDate;
+  }
   if (target) {
     task.target = target;
   }
@@ -110,7 +113,7 @@ export class TaskPersistence {
    * made from a suggestion keeps its link while it targets the suggestion's planting; moved
    * elsewhere, it becomes a plain task and the suggestion closes as if the task were deleted.
    * A precaution task likewise keeps its precaution only on its planting; moved elsewhere,
-   * the precaution goes, which frees its key.
+   * the precaution goes, which frees its key. Its last day stays unless the new due date is later.
    */
   async change(id: HortinisUuid, input: TaskInput, today: LocalDate): Promise<void> {
     const { garden, space, planting, task, suggestion, precaution } = this.database;
@@ -126,6 +129,9 @@ export class TaskPersistence {
         throw new DueDatePast('Due date past.');
       }
       const record = toRecord(id, existing.gardenId, input);
+      if (existing.until && (!input.due || input.due <= existing.until)) {
+        record.until = existing.until;
+      }
       if (existing.suggestionId) {
         const linked = await suggestion.get(existing.suggestionId);
         if (input.target?.kind === 'planting' && input.target.plantingId === linked?.plantingId) {

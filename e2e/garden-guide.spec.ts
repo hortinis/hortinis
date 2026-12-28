@@ -15,11 +15,11 @@ import {
 /**
  * Garden walk milestone 6 acceptance: descriptions while choosing a crop and the growing guide
  * from the forms, a planting and a crop project, on a production build with the synthetic
- * catalog's guide records. A last test reads the guides of the 2026.12.22-internal-r12 release
+ * catalog's guide records. A last test reads the guides of the 2026.12.22-internal-r13 release
  * when its directory is set.
  */
 
-const december22Preview = process.env['HORTINIS_DECEMBER_22_R12_CATALOG_PREVIEW_DIR'];
+const december22Preview = process.env['HORTINIS_DECEMBER_22_R13_CATALOG_PREVIEW_DIR'];
 const desktop = { width: 1366, height: 900 };
 const guideCatalog = { version: '1.0.0', gardenChecks: true, gardenGuide: true };
 
@@ -449,8 +449,8 @@ for (const language of ['English', 'Français'] as const) {
   });
 }
 
-test('reads the guides of the 2026.12.22-internal-r12 release', async ({ page }) => {
-  test.skip(!december22Preview, 'The December 22 r12 catalog preview directory is required.');
+test('reads the guides of the 2026.12.22-internal-r13 release', async ({ page }) => {
+  test.skip(!december22Preview, 'The December 22 r13 catalog preview directory is required.');
   test.setTimeout(240_000);
   await page.setViewportSize(desktop);
   await page.goto('/catalog-preview');
@@ -464,7 +464,7 @@ test('reads the guides of the 2026.12.22-internal-r12 release', async ({ page })
   await addPlanting(page, /^Tomato/, 'tomato');
 
   let guide = await openPlantingGuide(page, 'Yellow onion');
-  await expect(guide).toContainText('Catalog 2026.12.22-internal-r12');
+  await expect(guide).toContainText('Catalog 2026.12.22-internal-r13');
   await expect(guide.locator('.description')).toContainText(
     'A bulb onion with yellow to golden dry skins.',
   );

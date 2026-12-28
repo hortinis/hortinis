@@ -30,15 +30,16 @@ after such changes, so that a cleared release can replace it later.
   subsession 3 on, germination time (`germination_profile` duration) and time to harvest. Later
   milestones add the forecast and `frost_sensitivity`
   ([forecast precautions](#forecast-precautions)), the next occurrence of a window whose dates
-  the gardener asks to use ([catalog cultivation windows](#catalog-cultivation-windows)) and
-  yield and spacing ([season estimates](#season-estimates)). The
+  the gardener asks to use ([catalog cultivation windows](#catalog-cultivation-windows)),
+  yield and spacing ([season estimates](#season-estimates)) and what fills in a season draft
+  ([automatic planning](#automatic-planning)). The
   watering check evaluates the "Soil near the roots" observation alone: Dry opens a suggestion,
   Moist and no check do not.
 - Apart from these, catalog guidance is shown as written and never evaluated: stage, observation
   trigger, conditions, amounts and their timing, intervals, applicability, source setting,
-  cultivation context and qualifications. Guidance is never filtered by setting, and spaces get
-  no type.
-- Hortinis adds no advice of its own. With no catalog, a crop named by the gardener or no
+  cultivation context and qualifications. Guidance is never filtered by setting. A space has no
+  type; the gardener can say how much sun it gets, which only automatic planning uses.
+- Apart from the labelled rules of automatic planning, Hortinis adds no advice of its own. With no catalog, a crop named by the gardener or no
   guidance, the explanation says so and the suggestion rests on the observation alone.
 - The yield and spacing review artifact is not used.
 
@@ -108,8 +109,8 @@ From Garden walk milestone 4 on, a forecast the gardener enters can lead to prec
   the snapshot or no catalog, the planting is listed with its frost sensitivity not known. A
   planting whose task for the forecast date is already added stays listed with it, even when
   the catalog now classes it as hardy. Heat lists every planting with no catalog evidence.
-  The `supersedesFactIds` rule applies to `frost_sensitivity` only; the evidence of the checks
-  above is read as before.
+  The evidence of the checks above ignores `supersedesFactIds`; season estimates and automatic
+  planning follow it too.
 - **Never inferred.** Spaces have no type and Hortinis never guesses whether a planting is
   under cover; the screens say so. Catalog `temperature_guidance` is not used. The task names
   the precaution only ("Protect from frost", "Check soil near the roots") and adds no advice.
@@ -132,9 +133,10 @@ From Garden walk milestone 4 on, a forecast the gardener enters can lead to prec
 From Garden walk milestone 5 on, the crop project form and the project show the catalog's
 sowing and planting windows.
 
-- **Shown as written, never judged.** Hortinis does not compare a window with the garden,
-  its region or the project's dates, does not filter windows by region or growing system, and
-  makes no "time to sow" suggestion. Each window shows its regions (the geographic contexts its
+- **Shown as written, never judged.** In this list, Hortinis does not compare a window with the
+  garden, its region or the project's dates, does not filter windows by region or growing system,
+  and makes no "time to sow" suggestion. Only [automatic planning](#automatic-planning) works out
+  dates from windows. Each window shows its regions (the geographic contexts its
   cultivation context names), growing system, qualifications, scope, subject names, source,
   review status and release. A calendar window that runs over the year end is shown as
   written.
@@ -156,8 +158,9 @@ sowing and planting windows.
   to its exact subject only, so it is not shown for a broader crop.
 - **Left out.** Harvest windows, windows relative to a frost date or a previous harvest
   (`relative-day-window`), lone `soil-temperature-threshold` timings, calendar month windows
-  and growing degree days: they need dates or measurements of the garden, which Hortinis
-  does not evaluate. In release 2026.12.1-internal this leaves out 13 of 113 rules: 10
+  and growing degree days: they need dates or measurements of the garden, which this list does
+  not evaluate. Automatic planning uses the windows relative to the last spring frost, which stay
+  out of the list. In release 2026.12.1-internal this leaves out 13 of 113 rules: 10
   harvest windows, 2 relative to the last spring frost and 1 soil temperature threshold.
 
 ### Season estimates
@@ -172,6 +175,8 @@ the one value the gardener enters for a crop.
   are rounded only for display.
 - **Seeds are not plants.** An area or a harvest gives plants left growing, never a number of
   seeds. An area from a number of seeds counts every seed as a plant, and the screens say so.
+- **Superseded facts.** A spacing or a yield that another eligible fact of the same kind supersedes
+  through `supersedesFactIds` is left out.
 - **Default spacing.** While the gardener has chosen no spacing, an estimate uses the crop's
   `default_spacing` fact whose method (sown or planted) matches the row's Sow or Plant, from the
   nearest level that has one: variety, then crop, then broader crop. It is worked out when read,
@@ -207,13 +212,132 @@ the one value the gardener enters for a crop.
 - **Missing values.** An estimate without what it needs has no number and gives its reason: no
   spacing chosen and no default, no yield, a yield not used, several yields, a crop the gardener
   named, no catalog or a space not on the plan. Hortinis fills it with no value of its own.
-- **Never inferred.** Hortinis chooses no crop, space, date or variety, and no spacing but the
-  catalog's default. It does not judge whether a space is large enough.
+- **Never inferred.** Estimates choose no spacing but the catalog's default and do not judge whether
+  a space is large enough. Only automatic planning, when the gardener asks for it, chooses a space,
+  a method, dates and an amount.
 - **Saved copy.** The draft keeps the gardener's choices as catalog IDs and reads the active
   snapshot; a choice that snapshot does not have counts as not chosen, so the default applies. A crop project planned by
   area or harvest saves a copy of the spacing, chosen or default, and the yield used, or the reason there was no yield,
   every text in both languages or as recorded, and the release. Changing its crop, variety or
   method drops the copy, and entering a number of seeds or plants replaces the goal.
+
+### Automatic planning
+
+From Garden walk milestone 8 on, one button fills in what is empty in a season draft: the space, Sow
+or Plant, the dates and the amount. The gardener reviews the draft as before, and nothing becomes a
+crop project until they confirm.
+
+- **What Hortinis evaluates.** The catalog's sun need, plant family, rotation step, default spacing
+  and yield, windows counted from the last spring frost and calendar windows, times to harvest,
+  picking periods, and the time in the ground, last stage and wait of green manures. From the
+  garden: its last spring frost ([ADR-0027](0027-last-spring-frost-lookup.md)), the sun, size and
+  crops of its spaces, and the plantings recorded in Hortinis.
+- **Hortinis's own rules.** How these values combine is Hortinis's choice, not the catalog's, and the
+  screens label it so: the days both windows share, when a space is free again, the order of
+  preference between spaces, the years between two crops of a family, the rotation order, the equal
+  share of free area and the weeks between repeats.
+- **Whose value it is.** A run changes only empty values and those Hortinis filled in itself. A filled
+  value the gardener edits becomes theirs. When they change the crop or variety, filled values stay
+  filled in, for another crop: their reasons do not hold until the next run, or until the same crop
+  and variety are back. Undo reverses the last run value by value and keeps what
+  was edited since. Remove filled-in values takes away the
+  values of every run. A repeat the gardener turned on stays on with its starting numbers, unless its
+  dates go too.
+- **Why, for every value.** A filled value names its catalog facts and rules by ID, with the frost date
+  used, what was free in the space and the earlier crop that counted. The screens read the source,
+  scope, review status and release live from the active snapshot. The draft holds no catalog text
+  but the names of an earlier crop, as plantings do. A value left empty gives its reason.
+- **Eligible records.** Active facts and rules whose content review is not rejected or superseded and
+  that no other eligible one supersedes (`supersedesFactIds`, `supersedesRuleIds`).
+- **Nearest level.** Each value comes from the nearest level that has it: variety, then crop, then
+  broader crop. Frost-relative and calendar windows are looked up separately. Of several times at one
+  level the longest counts. Of several sun needs, families or steps, the first by ID counts; release
+  2026.12.22-internal-r13 has none.
+
+**Sow or Plant.** The usual method is that of the catalog's default spacing. With both methods at the
+nearest level, as for bulb onion, Hortinis does not choose, and the dates and space wait for the
+gardener. A repeat starts with 2 sowings 2 weeks apart, which a run may replace until the gardener
+edits them.
+
+**Dates.**
+
+- Sow uses `direct_sow` windows, Plant `transplant` and `plant`, indoor sowing `start_indoors` and
+  `sow_indoors_or_undercover`. `establish_outdoors` does not say which method it means: it counts for
+  each usual method, so for both with bulb onion, and for none without a default spacing.
+- The dates are the days the window counted from `last_spring_frost` and the calendar share, or the
+  later of the two when they share none. A frost window of a single day means "from that day on".
+- The calendar is used alone without a frost date, with "No spring frost here", and for a crop whose
+  usual method has no such window: corn salad, garlic, Brussels sprouts and cardoon in release
+  2026.12.22-internal-r13. The frost dates are used alone for a method without a calendar. Both are
+  said.
+- Of several calendar windows, the one that shares days with the frost window is used; without a frost
+  date, the next one still open.
+- Windows counted from the first autumn frost are not used: the garden has no such date.
+
+**When a space is free again.** After the last sowing or planting day, the longest time to the start of
+harvest and the longest picking period.
+
+- Times come from `harvest_guidance`: `time-to-harvest` from `sowing` or `seeding` when sown, from
+  `transplanting`, `planting`, `planting-sets` or `planting-tubers` when planted, and
+  `harvest-period`. A month counts as 31 days. A time with a condition, from another start or on a
+  fact with conditions is not used.
+- With no time from planting, the longest time from sowing counts from the planting day, and the app
+  says so. `days_to_first_harvest` is not used, although the harvest check uses it: for tomato it
+  gives 55 to 90 days from planting out, and planning keeps the 120 days from sowing, to be safe.
+- A planting or project without an amount fills its space. A planting past that day but not cleared,
+  one with no known end, a lasting crop and a crop the gardener named keep their space until cleared.
+
+**Choosing a space.** A space must have the right sun, be free from the first day of the dates and have
+enough room. Unknown sun does not block, and the app says so. A space not on the plan is never chosen,
+since its size is not known. Then Hortinis prefers, in this order and never as a condition:
+
+1. no crop of the same family within its years: onion 5; cabbage, nightshade and carrot 4; squash, pea,
+   beet, lettuce and grass 3; "Other" none. The repeats of one row do not count against each other;
+2. the rotation beans → leaves → roots → fruits → beans;
+3. the smallest space that fits.
+
+The family and the step come from the catalog's `rotation_classification`, matched on `scheme.field`
+(`Hortinis rotation group`, `Hortinis rotation step`) and never on `scheme.sourceId`. The years and the
+order are a choice: sources disagree, from 2 to 6 years for most families. They were set from
+[Terre Vivante](https://www.terrevivante.org/contenu/rotation-des-cultures-quoi-comment-faire/),
+[Gerbeaud](https://www.gerbeaud.com/jardin/fiches/modeles-rotation-des-cultures-au-potager,1531.html),
+the [South Tyrol farmers' union](https://www.sbb.it/public/fileadmin/user_upload/Innovation/Hauptseite_Innovation/INNOProdukte/221123_Fruchtfolge.pdf)
+and the [Île-de-France plant health bulletin](https://driaaf.ile-de-france.agriculture.gouv.fr/IMG/pdf/bsv_maraichage2026-03.pdf)
+for the years, and [Jardiner Malin](https://www.jardiner-malin.fr/fiche/rotation-cultures-definition-methode.html)
+for the order.
+
+When no space fits, the gardener can choose any space from a list that gives every problem of each. It
+is then their own choice, which no run moves. The problem stays as a quiet note and blocks nothing. A
+crop too big for its space takes no room from the others there.
+
+**Amounts.** A space's free area is shared equally between its crops without an amount, as an area the
+gardener can edit. A later run may shrink a filled area to make room, and shows the change. With no
+free area left, the amount stays empty.
+
+**Repeats.** Only when the gardener turns them on. The weeks between sowings are the longest picking
+period. Filled dates are split between the sowings; typed dates stay.
+
+**Green manures.** Only those the gardener chose, placed last, by area, where a space is empty.
+
+- The catalog has no field for them. Hortinis recognises one by a `care_guidance` action `terminate`
+  with an `after` timing from `sowing`, its time in the ground. Older `terminate` actions without that
+  timing are ignored. The `before` timing is the last stage, a `calendar-months` timing the months it
+  is cut in, and the action `plant` with an `after` timing from `incorporation` the wait before the
+  next crop.
+- The sowing dates must leave room for the longest time in the ground and the longest wait before the
+  next crop there. The last day to dig it in is the longest time in the ground, but no later than the
+  end of the last month it is cut in.
+- Crimson clover has two sowing seasons. The context's `plantingSeason` pairs each window with its time
+  in the ground.
+
+**Own seedlings.** "I grow my own seedlings" is off by default and offered on a planted crop with indoor
+sowing dates, which follow the same frost and calendar rule. Creating the projects then adds one task,
+due on the first indoor day with its last day kept. Undo removes it unless it is done.
+
+**Not planned.** Hortinis chooses no crop and no variety, and does not decide which crops to repeat. It
+does not plan a crop the gardener named or a lasting crop, meaning one without a rotation group. The
+catalog marks only some perennials as such, so the missing group stands for all of them; it also covers
+its ornamental plants, annual ones included.
 
 ### Growing guide
 
@@ -303,4 +427,5 @@ with a fixed clock and the synthetic catalog fixture's `gardenChecks` records, i
 database connections accepting the same suggestion and a snapshot replacement and rollback after
 a response. The rule specs in `features/season/` cover the estimates, every missing reason and the
 yield wordings of releases r11 and r12; `season-service.spec.ts` covers the saved copy, creating once from
-two connections and Undo.
+two connections and Undo. `planning-evidence.rule.spec.ts` covers every catalog shape automatic planning
+reads, and `season-draft-persistence.spec.ts` the runs, their Undo and the seedlings task.

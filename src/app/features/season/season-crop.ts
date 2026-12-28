@@ -116,7 +116,7 @@ export class SeasonCrop {
     }),
   );
 
-  protected readonly sow = computed(() => this.model().start === 'sown');
+  protected readonly start = computed(() => this.model().start);
   /** Whether the row has a window, which a repeat shifts. */
   protected readonly dated = computed(() => {
     const dates = this.row().dates;

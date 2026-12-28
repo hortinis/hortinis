@@ -2,8 +2,14 @@ import { inject, Service } from '@angular/core';
 import { HortinisDatabase } from '../hortinis-database';
 import { type GardenRecord } from './garden-record';
 import { GardenUnavailable } from './space-persistence';
-import { type CreateGardenInput, type Garden, type GardenSize } from '../../features/garden';
+import {
+  type CreateGardenInput,
+  type Garden,
+  type GardenSize,
+  type LastFrost,
+} from '../../features/garden';
 import { checkGardenSize, roundMetres } from '../../features/plan/plan-geometry.rule';
+import { isYearlyDay } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 
 export class RecordNotFound extends Error {}
@@ -14,10 +20,16 @@ export class SizeInvalid extends Error {}
 /** A smaller garden would leave a space on the plan outside it. */
 export class SpacesOutside extends Error {}
 
-function toGarden({ id, name, enabled, size }: GardenRecord): Garden {
+/** The last spring frost is not a day of every year. */
+export class LastFrostInvalid extends Error {}
+
+function toGarden({ id, name, enabled, size, lastFrost }: GardenRecord): Garden {
   const garden: Garden = { id, name, enabled };
   if (size) {
     garden.size = { ...size };
+  }
+  if (lastFrost) {
+    garden.lastFrost = { ...lastFrost };
   }
   return garden;
 }
@@ -88,6 +100,23 @@ export class GardenPersistence {
       const updated: GardenRecord = { ...record, size: rounded };
       await garden.put(updated);
       return toGarden(updated);
+    });
+  }
+
+  /** Sets the garden's last spring frost, or clears the answer with `undefined`. */
+  async setLastFrost(id: HortinisUuid, lastFrost: LastFrost | undefined): Promise<void> {
+    const { garden } = this.database;
+    await this.database.transaction('rw', garden, async () => {
+      const record = await garden.get(id);
+      if (!record?.enabled) {
+        throw new GardenUnavailable('Garden unavailable.');
+      }
+      if (lastFrost?.kind === 'date' && !isYearlyDay(lastFrost.month, lastFrost.day)) {
+        throw new LastFrostInvalid('Last frost invalid.');
+      }
+      const updated: GardenRecord = { ...record };
+      delete updated.lastFrost;
+      await garden.put(lastFrost ? { ...updated, lastFrost: { ...lastFrost } } : updated);
     });
   }
 }

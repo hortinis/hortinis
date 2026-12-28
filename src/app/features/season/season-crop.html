@@ -30,15 +30,16 @@
   <p class="label" id="season-start-label">{{ language.text('sowOrPlant') }}</p>
   <mat-button-toggle-group
     class="start"
+    data-field="start"
     hideSingleSelectionIndicator
     [formField]="f.start"
     aria-labelledby="season-start-label">
     <mat-button-toggle value="sown">
-      <mat-icon [svgIcon]="sow() ? 'hortinis:check' : 'hortinis:sown'" />
+      <mat-icon [svgIcon]="start() === 'sown' ? 'hortinis:check' : 'hortinis:sown'" />
       {{ language.text('sowAction') }}
     </mat-button-toggle>
     <mat-button-toggle value="planted">
-      <mat-icon [svgIcon]="sow() ? 'hortinis:plant' : 'hortinis:check'" />
+      <mat-icon [svgIcon]="start() === 'planted' ? 'hortinis:check' : 'hortinis:plant'" />
       {{ language.text('plantAction') }}
     </mat-button-toggle>
   </mat-button-toggle-group>
@@ -82,7 +83,7 @@
   <div class="repeat">
     <span class="repeat__text">
       <span class="repeat__title" id="season-repeat-label">
-        {{ language.text(sow() ? 'repeatSowing' : 'repeatPlanting') }}
+        {{ language.text(start() === 'planted' ? 'repeatPlanting' : 'repeatSowing') }}
       </span>
       &ngsp;
       <span class="note" id="season-repeat-text">
@@ -98,7 +99,9 @@
   @if (repeats().length) {
     <div class="pair">
       <mat-form-field subscriptSizing="dynamic">
-        <mat-label>{{ language.text(sow() ? 'sowingsInAll' : 'plantingsInAll') }}</mat-label>
+        <mat-label>
+          {{ language.text(start() === 'planted' ? 'plantingsInAll' : 'sowingsInAll') }}
+        </mat-label>
         <mat-select class="repeat-count" [formField]="f.repeatCount">
           @for (count of repeatCounts; track count) {
             <mat-option [value]="count">{{ count }}</mat-option>

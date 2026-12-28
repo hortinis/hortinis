@@ -10,6 +10,8 @@ export interface TaskRecord {
   title: string;
   /** Local day, `YYYY-MM-DD`. */
   due?: string;
+  /** Local day, the last one the task is of use. */
+  until?: string;
   spaceId?: HortinisUuid;
   plantingId?: HortinisUuid;
   /** Local day of completion. Set while the task is done. */

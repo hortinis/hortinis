@@ -7,7 +7,14 @@ import { Today } from '../../utils/today';
 import { windowText } from '../plan/project-text';
 import { plantingText } from '../planting/planting-form/planting-model';
 import { type SeasonRow } from '../season-draft';
-import { entryText, mainEstimate, needsText, repeatsText, type SeasonRowView } from './season-text';
+import {
+  entryText,
+  mainEstimate,
+  methodText,
+  needsText,
+  repeatsText,
+  type SeasonRowView,
+} from './season-text';
 
 /** The crops of the season draft on a phone, each with what it still needs. */
 @Component({
@@ -30,10 +37,11 @@ export class SeasonList {
       const { dates, repeat, start } = row;
       return {
         row,
+        icon: !start ? 'hortinis:leaf' : start === 'sown' ? 'hortinis:sown' : 'hortinis:plant',
         name: plantingText(row, this.language.language()),
         own: row.crop.source === 'own',
         line: [
-          this.language.text(start === 'sown' ? 'sowAction' : 'plantAction'),
+          methodText(start, this.language),
           dates === 'no-date'
             ? this.language.text('noDateYet')
             : dates && windowText(dates, this.language, this.today()),

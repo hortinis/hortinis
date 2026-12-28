@@ -210,4 +210,34 @@ describe('SpacePersistence', () => {
       );
     });
   });
+
+  it('sets and clears the sun of a space, which moving it keeps', async () => {
+    const garden = await gardens.createGarden({ name: 'Home' });
+    await gardens.setSize(garden.id, { width: 12, length: 8 });
+    const space = await service.createSpace(garden.id, { name: 'East bed' });
+    const rectangle = { x: 0, y: 0, width: 2, length: 1 };
+
+    await service.setSun(garden.id, space.id, 'partial-shade');
+    await service.place(garden.id, space.id, rectangle);
+    await expect(service.listSpaces(garden.id)).resolves.toEqual([
+      { ...space, rectangle, sun: 'partial-shade' },
+    ]);
+
+    await service.setSun(garden.id, space.id, undefined);
+    await expect(service.listSpaces(garden.id)).resolves.toEqual([{ ...space, rectangle }]);
+  });
+
+  it('refuses the sun of another garden’s space and of a removed garden', async () => {
+    const garden = await gardens.createGarden({ name: 'Home' });
+    const other = await gardens.createGarden({ name: 'Other' });
+    const space = await service.createSpace(garden.id, { name: 'East bed' });
+
+    await expect(service.setSun(other.id, space.id, 'shade')).rejects.toBeInstanceOf(
+      SpaceUnavailable,
+    );
+    await gardens.disableGarden(garden.id);
+    await expect(service.setSun(garden.id, space.id, 'shade')).rejects.toBeInstanceOf(
+      GardenUnavailable,
+    );
+  });
 });

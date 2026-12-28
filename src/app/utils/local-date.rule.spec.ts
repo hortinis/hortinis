@@ -1,4 +1,4 @@
-import { addDays, type LocalDate, toLocalDate } from './local-date.rule';
+import { addDays, isYearlyDay, type LocalDate, toLocalDate } from './local-date.rule';
 
 describe('local dates', () => {
   it('formats the local calendar day of an instant', () => {
@@ -21,5 +21,20 @@ describe('local dates', () => {
     ['2026-06-16', 200, '2027-01-02'],
   ])('moves %s by %i days to %s', (date, days, expected) => {
     expect(addDays(date as LocalDate, days)).toBe(expected);
+  });
+
+  it.each([
+    [2, 28, true],
+    [2, 29, false],
+    [4, 30, true],
+    [4, 31, false],
+    [12, 31, true],
+    [13, 1, false],
+    [0, 1, false],
+    [3, 0, false],
+    [3, 1.5, false],
+    [Number.NaN, 1, false],
+  ])('says whether month %d day %d comes every year: %s', (month, day, yearly) => {
+    expect(isYearlyDay(month, day)).toBe(yearly);
   });
 });

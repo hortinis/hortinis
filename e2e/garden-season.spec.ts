@@ -20,11 +20,11 @@ import {
  * Garden walk milestone 7 acceptance: a season draft with its estimates, the crop projects it
  * creates, then recording fewer seeds than planned and planning the rest, on a production build
  * with the synthetic catalog's yields and spacings. The scenario starts on Tuesday 19 January
- * 2027. A last test checks the estimates of the 2026.12.22-internal-r12 release when its
+ * 2027. A last test checks the estimates of the 2026.12.22-internal-r13 release when its
  * directory is set.
  */
 
-const december22Preview = process.env['HORTINIS_DECEMBER_22_R12_CATALOG_PREVIEW_DIR'];
+const december22Preview = process.env['HORTINIS_DECEMBER_22_R13_CATALOG_PREVIEW_DIR'];
 const desktop = { width: 1366, height: 900 };
 
 /** A garden with Bed 1 (3 × 1.5 m) on its plan, left on the Plan page. */
@@ -527,10 +527,10 @@ test('fits the list, the amount and the review in French at 320 px', async ({ pa
   await fits();
 });
 
-test('estimates from the yields and default spacings of 2026.12.22-internal-r12', async ({
+test('estimates from the yields and default spacings of 2026.12.22-internal-r13', async ({
   page,
 }) => {
-  test.skip(!december22Preview, 'The December 22 r12 catalog preview directory is required.');
+  test.skip(!december22Preview, 'The December 22 r13 catalog preview directory is required.');
   test.setTimeout(240_000);
   await page.setViewportSize(desktop);
   await page.goto('/catalog-preview');
@@ -561,7 +561,7 @@ test('estimates from the yields and default spacings of 2026.12.22-internal-r12'
       await toggle.click();
     }
     await expect(how).toContainText('The source does not state how the yield was weighed.');
-    await expect(how).toContainText('Catalog 2026.12.22-internal-r12');
+    await expect(how).toContainText('Catalog 2026.12.22-internal-r13');
   };
 
   await want('Cultivated carrot', 'Sow', ['About 167–222', 'About 2.5–3.3 m²']);

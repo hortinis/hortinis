@@ -45,4 +45,20 @@ describe('GardenService', () => {
       failure: 'garden-unavailable',
     });
   });
+
+  it('sets the last spring frost and maps each refusal', async () => {
+    const { id } = await service.createGarden({ name: 'Home' });
+    const frost = { kind: 'date', month: 3, day: 6, origin: 'gardener' } as const;
+
+    await expect(service.setLastFrost(id, frost)).resolves.toEqual({ ok: true });
+    await expect(service.setLastFrost(id, { ...frost, month: 2, day: 29 })).resolves.toEqual({
+      ok: false,
+      failure: 'frost-invalid',
+    });
+    await service.deleteGarden(id);
+    await expect(service.setLastFrost(id, undefined)).resolves.toEqual({
+      ok: false,
+      failure: 'garden-unavailable',
+    });
+  });
 });

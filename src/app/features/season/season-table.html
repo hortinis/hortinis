@@ -59,6 +59,16 @@
             </span>
           }
           <span class="sub">{{ item.datesSub }}</span>
+          @if (!item.row.start) {
+            <button
+              type="button"
+              class="missing"
+              tabindex="-1"
+              (click)="$event.stopPropagation(); editRow.emit({ row: item.row, field: 'start' })">
+              <mat-icon svgIcon="hortinis:error" />
+              {{ language.text('needStart') }}
+            </button>
+          }
         </td>
         @for (value of item.values; track value.kind) {
           <td (click)="editRow.emit({ row: item.row, field: 'amount' })">

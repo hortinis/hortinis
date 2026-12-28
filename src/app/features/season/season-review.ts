@@ -14,6 +14,7 @@ import {
   countedText,
   entryText,
   mainEstimate,
+  methodText,
   needsText,
   repeatOfText,
   type SeasonRowView,
@@ -109,7 +110,7 @@ export class SeasonReview {
         : this.language.text('noDateYet'),
       projects: projects.map(({ row, index, window }) => {
         const view = views.get(row.id);
-        const action = this.language.text(row.start === 'sown' ? 'sowAction' : 'plantAction');
+        const action = methodText(row.start, this.language);
         const dates = window
           ? windowText(window, this.language, this.today())
           : this.language.text('noDateYet');
@@ -118,7 +119,7 @@ export class SeasonReview {
           sow: row.start === 'sown',
           name: plantingText(row, this.language.language()),
           space: view?.space?.name ?? '',
-          dates: `${action} · ${dates}`,
+          dates: action ? `${action} · ${dates}` : dates,
           repeat: row.repeat && repeatOfText(row.start, index, row.repeat.count, this.language),
           entry: entryText(row, view?.space, this.language),
           estimate: view?.estimate && mainEstimate(view.estimate, this.language),

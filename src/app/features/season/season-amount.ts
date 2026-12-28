@@ -7,7 +7,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { AppLanguage } from '../../localization/app-language';
 import { type MessageKey } from '../../localization/messages.en';
-import { countText, goalText } from '../plan/project-text';
+import { goalText } from '../plan/project-text';
 import { ProjectEstimate } from '../plan/project-estimate';
 import {
   type Estimate,
@@ -21,7 +21,7 @@ import { joinedText } from '../suggestion/catalog-text';
 import { type EntryKind, type SeasonCropModel } from './season-crop-model';
 import { spaceArea } from './season-draft.rule';
 import { estimateBasis, estimateSeason } from './season-estimate.rule';
-import { estimateText, spaceAreaText, spacingText } from './season-text';
+import { estimateText, seasonCountText, spaceAreaText, spacingText } from './season-text';
 
 /** One of the three values: entered, estimated or without a number, with the reason. */
 interface ResultLine {
@@ -71,6 +71,11 @@ export class SeasonAmount {
   readonly chooseSpacing = output();
 
   protected readonly sow = computed(() => this.row().start === 'sown');
+  /** What a number entered counts; both while Sow or Plant is not chosen. */
+  protected readonly countWord = computed<MessageKey>(() => {
+    const start = this.row().start;
+    return !start ? 'countColumn' : start === 'sown' ? 'seedsWord' : 'plantsWord';
+  });
   /** Nothing to estimate from: only a number can be entered. */
   protected readonly plain = computed(
     () =>
@@ -100,7 +105,11 @@ export class SeasonAmount {
   });
 
   protected readonly heading = computed<MessageKey>(() =>
-    this.row().repeat ? (this.sow() ? 'howMuchEachSowing' : 'howMuchEachPlanting') : 'howMuch',
+    this.row().repeat
+      ? this.row().start === 'planted'
+        ? 'howMuchEachPlanting'
+        : 'howMuchEachSowing'
+      : 'howMuch',
   );
   protected readonly choices = computed(() =>
     kinds.map((kind) => ({
@@ -115,7 +124,7 @@ export class SeasonAmount {
     return entry?.kind === 'count' && repeat
       ? this.language.text('totalAmount', {
           count: this.language.number(repeat.count),
-          each: countText(start, entry.amount, this.language),
+          each: seasonCountText(start, entry.amount, this.language),
           total: this.language.number(repeat.count * entry.amount),
         })
       : undefined;
@@ -127,11 +136,23 @@ export class SeasonAmount {
     const facts = this.facts();
     return facts && estimateBasis(this.row(), facts);
   });
+  /** Sow or Plant would give a default spacing, and either would, or there is no other to choose. */
+  private readonly needsStart = computed(() => {
+    const facts = this.facts();
+    if (this.row().start || facts?.status !== 'facts') {
+      return false;
+    }
+    const methods = new Set(facts.defaults.map(({ method }) => method));
+    return methods.size === 2 || (methods.size === 1 && !facts.spacings.length);
+  });
   protected readonly spacing = computed(() => {
     const spacing = this.basis()?.spacing;
     const facts = this.facts();
     if (spacing) {
       return spacingText(spacing, this.language);
+    }
+    if (this.needsStart()) {
+      return this.language.text('chooseStartFirst');
     }
     const count = facts?.status === 'facts' ? facts.spacings.length : 0;
     return count
@@ -194,7 +215,7 @@ export class SeasonAmount {
 
   private label(kind: EntryKind, entered: boolean): MessageKey {
     if (kind === 'count') {
-      return entered && this.sow() ? 'seedsWord' : 'plantsWord';
+      return entered ? this.countWord() : 'plantsWord';
     }
     return kind === 'area' ? 'areaWord' : 'harvestWord';
   }
@@ -246,6 +267,9 @@ export class SeasonAmount {
       case 'several-yields':
         return this.language.text('severalYields', { crop });
       case 'no-spacing-chosen':
+        if (this.needsStart()) {
+          return this.language.text('chooseStartFirst');
+        }
         return facts?.status === 'facts' && facts.spacings.length
           ? this.language.text('chooseSpacingFirst')
           : this.language.text('noSpacingFor', { crop });

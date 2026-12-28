@@ -11,12 +11,17 @@ export interface Rectangle {
   length: number;
 }
 
+/** How much sun a space gets, as the gardener says. Hortinis defines none of the levels. */
+export type SpaceSun = 'full-sun' | 'partial-shade' | 'shade';
+
 export interface Space {
   id: HortinisUuid;
   gardenId: HortinisUuid;
   name: string;
   /** Missing while the space is not on the plan; it still works on the walk. */
   rectangle?: Rectangle;
+  /** Missing while the gardener has not said. */
+  sun?: SpaceSun;
 }
 
 export interface CreateSpaceInput {

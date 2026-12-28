@@ -168,4 +168,24 @@ describe('SpaceService', () => {
       failure: 'space-unavailable',
     });
   });
+
+  it('sets the sun of a space and maps each refusal', async () => {
+    const garden = await gardens.createGarden({ name: 'Home' });
+    const north = await service.createSpace(garden.id, { name: 'North bed' });
+    if (!north.ok) {
+      throw new Error('Space not created.');
+    }
+    await expect(service.setSun(garden.id, north.value.id, 'full-sun')).resolves.toEqual({
+      ok: true,
+    });
+    await expect(service.setSun(garden.id, 'missing' as HortinisUuid, 'shade')).resolves.toEqual({
+      ok: false,
+      failure: 'space-unavailable',
+    });
+    await gardens.disableGarden(garden.id);
+    await expect(service.setSun(garden.id, north.value.id, undefined)).resolves.toEqual({
+      ok: false,
+      failure: 'garden-unavailable',
+    });
+  });
 });

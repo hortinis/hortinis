@@ -7,7 +7,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter, Router } from '@angular/router';
-import { previewFixture } from '../../../../test/catalog-preview-fixture';
+import { type FixtureOptions, previewFixture } from '../../../../test/catalog-preview-fixture';
 import { AppLanguage } from '../../localization/app-language';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
@@ -134,9 +134,9 @@ describe('Season', () => {
     );
   }
 
-  async function install(): Promise<void> {
+  async function install(options: FixtureOptions = { gardenSeason: true }): Promise<void> {
     await TestBed.inject(CatalogPreviewService).import(
-      [...previewFixture({ gardenSeason: true })].map(([name, bytes]) => ({
+      [...previewFixture(options)].map(([name, bytes]) => ({
         name,
         size: bytes.length,
         arrayBuffer: () => Promise.resolve(Uint8Array.from(bytes).buffer),
@@ -273,6 +273,99 @@ describe('Season', () => {
       ]);
       expect(text(query('.saved'))).toBe('Saved on this device');
     });
+
+    it('waits for Sow or Plant without choosing one', async () => {
+      await install();
+      const undecided = ready('season_crop', { entry: { kind: 'count', amount: 60 } });
+      delete undecided.start;
+      await render(undecided);
+      await until(() => !!query('.needs'));
+      expect(text(query('.row .text'))).toBe(
+        'Season crop 15–28 March · East bed 60 seeds or plants Still needed: Sow or Plant',
+      );
+
+      await click(button('Review'));
+      await click(query(`[data-finish="${undecided.id}"]`));
+      expectActive(query('[data-field="start"] button'));
+      expect(all('[data-field="start"] [aria-checked="true"]')).toEqual([]);
+      expect(await saved()).toEqual(undecided);
+
+      await toggle('Plant');
+      await until(async () => (await saved())?.start === 'planted');
+      expect(await saved()).toEqual({ ...undecided, start: 'planted' });
+    });
+
+    it('waits for Sow or Plant in French', async () => {
+      TestBed.inject(AppLanguage).select('fr');
+      const undecided = ready('Haricot', { entry: { kind: 'count', amount: 1 } });
+      delete undecided.start;
+      await render(undecided);
+      expect(text(query('.row .summary'))).toBe('1 graine ou plant');
+      expect(text(query('.needs'))).toBe('Il manque : Semer ou Planter');
+    });
+
+    it('shows a missing Sow or Plant in the table', async () => {
+      wide.set(true);
+      const undecided = ready('Bean');
+      delete undecided.start;
+      await render(undecided);
+      expect(text(query('tbody .missing'))).toBe('Sow or Plant');
+
+      await click(query('tbody .missing'));
+      expectActive(query('[data-field="start"] button'));
+    });
+
+    it.each([
+      ['a default spacing for both methods', 'season_crop', 'Choose Sow or Plant first'],
+      ['only a default spacing', 'planning_bean', 'Choose Sow or Plant first'],
+      ['one default spacing and others', 'planning_tomato', 'Not chosen · 1 in the catalog'],
+    ])('says what to do without Sow or Plant for %s', async (_, subjectId, wanted) => {
+      await install({ gardenSeason: true, gardenPlanning: true });
+      const undecided = ready('Crop', {
+        crop: { source: 'catalog', subjectId, release: '1.0.0', names: { en: subjectId } },
+        entry: { kind: 'count', amount: 60 },
+      });
+      delete undecided.start;
+      await render(undecided);
+      await click(query('.row .open'));
+      await until(() => text(query('.spacing__text')) === `Spacing ${wanted}`);
+      expect(lines()[1]).toContain(
+        subjectId === 'planning_tomato' ? 'Choose a spacing to estimate this' : wanted,
+      );
+    });
+
+    it('gives the reasons back once a letter typed in the variety is deleted', async () => {
+      await install();
+      const filled = ready('season_crop', { filled: { start: { factId: 'spacing' } } });
+      await render(filled);
+      await click(query('.row .open'));
+      const variety = () => all('[data-field="crop"] input')[1];
+      await until(() => !!variety());
+      await type(variety(), 'T');
+      await until(async () => !!(await saved())?.reasonsFor);
+      await click(button('Done'));
+      await click(query('.row .open'));
+      await type(variety(), '');
+      await until(async () => !(await saved())?.reasonsFor);
+      expect(await saved()).toEqual(filled);
+    });
+
+    it.each([
+      ['en', 'Choose Sow or Plant first', 'Spacing'],
+      ['fr', 'Choisissez d’abord Semer ou Planter', 'Espacement'],
+    ] as const)(
+      'asks for Sow or Plant before a spacing, in %s',
+      async (language, wanted, label) => {
+        TestBed.inject(AppLanguage).select(language);
+        await install();
+        const undecided = ready('season_crop', { entry: { kind: 'count', amount: 60 } });
+        delete undecided.start;
+        await render(undecided);
+        await click(query('.row .open'));
+        await until(() => lines().some((line) => line.includes(wanted)));
+        expect(text(query('.spacing__text'))).toBe(`${label} ${wanted}`);
+      },
+    );
 
     it('reads in French', async () => {
       TestBed.inject(AppLanguage).select('fr');

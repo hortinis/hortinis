@@ -16,7 +16,8 @@ import { type HortinisUuid } from '../../utils/uuid-v7';
 import { type Guide } from '../guide';
 import { growingGuide, guidePredicates } from '../guide/guide.rule';
 import { type PlantName } from '../planting';
-import { type SeasonFacts, type SeasonRow } from '../season-draft';
+import { type PlanningFacts, type SeasonFacts, type SeasonRow } from '../season-draft';
+import { planningFacts, planningPredicates } from '../season/planning-evidence.rule';
 import {
   catalogSpacings,
   catalogYields,
@@ -153,8 +154,8 @@ function activeSnapshot(
 }
 
 /**
- * Watering evidence, sowing and planting windows, growing guides and season spacings and yields
- * from the active catalog snapshot, for a planting, a crop project or a season draft
+ * Watering evidence, sowing and planting windows, growing guides, season spacings and yields and
+ * the facts of automatic planning from the active catalog snapshot, for a planting, a crop project or a season draft
  * (ADR-0025). The catalog only supplies what is read here; this service evaluates nothing in it.
  */
 @Service()
@@ -375,6 +376,54 @@ export class CatalogEvidenceService {
         yields: catalogYields(subjects, snapshot.release),
       }
     );
+  }
+
+  /**
+   * What automatic planning reads for many crops, in the order given and all from one snapshot:
+   * draft rows, plantings and crop projects alike. A plain read.
+   */
+  async readPlanningFacts(plantings: readonly EvidencePlanting[]): Promise<PlanningFacts[]> {
+    for (;;) {
+      const facts = await this.planningFactsIn(await this.snapshot(), plantings);
+      // `undefined` means another snapshot became active during the read: read it instead.
+      if (facts) {
+        return facts;
+      }
+    }
+  }
+
+  private async planningFactsIn(
+    snapshot: CatalogSnapshotRef | null,
+    plantings: readonly EvidencePlanting[],
+  ): Promise<PlanningFacts[] | undefined> {
+    const predicates = [...seasonPredicates, ...planningPredicates];
+    const read = new Map<string, PlanningFacts>();
+    const result: PlanningFacts[] = [];
+    for (const planting of plantings) {
+      if (planting.crop.source === 'own') {
+        result.push({ status: 'own-crop' });
+        continue;
+      }
+      if (!snapshot) {
+        result.push({ status: 'no-catalog' });
+        continue;
+      }
+      // The same crop often comes several times, as in last year's plantings.
+      const key = evidenceSubjects(planting.crop, planting.variety)
+        .map(({ subjectId }) => subjectId)
+        .join(' ');
+      let facts = read.get(key);
+      if (!facts) {
+        const subjects = await this.subjectChain(snapshot.id, planting, predicates);
+        if (!subjects) {
+          return undefined;
+        }
+        facts = planningFacts(subjects, snapshot.release);
+        read.set(key, facts);
+      }
+      result.push(facts);
+    }
+    return result;
   }
 
   /**

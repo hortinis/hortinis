@@ -159,6 +159,17 @@ describe('SeasonService', () => {
       await expect(database.seasonDraft.count()).resolves.toBe(1);
     });
 
+    it('adds several rows at once, or none when one is wrong', async () => {
+      const [first, second] = [row(), row()];
+      await expect(
+        service.addRows(gardenId, [first, row({ crop: { source: 'own', name: ' ' } })]),
+      ).resolves.toEqual({ ok: false, failure: 'crop-blank' });
+      await expect(draft()).resolves.toBeNull();
+
+      await expect(service.addRows(gardenId, [first, second])).resolves.toEqual({ ok: true });
+      await expect(rowIds()).resolves.toEqual([first.id, second.id]);
+    });
+
     it('keeps the rows of two tabs and does not bring back a row that has left', async () => {
       const [first, second] = [row(), row()];
       await add(first, second);
@@ -282,6 +293,17 @@ describe('SeasonService', () => {
 
       await expect(planned()).resolves.toEqual([]);
       await expect(rowIds()).resolves.toEqual([radish.id, leek.id, undated.id]);
+    });
+
+    it('refuses a row without Sow or Plant', async () => {
+      const undecided = row();
+      delete undecided.start;
+      await add(undecided);
+      await expect(service.create(gardenId, service.prepare([undecided]))).resolves.toEqual({
+        ok: false,
+        failure: 'row-not-ready',
+      });
+      await expect(rowIds()).resolves.toEqual([undecided.id]);
     });
 
     it('turns the whole space into its area, once it is on the plan', async () => {
