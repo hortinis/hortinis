@@ -1482,6 +1482,7 @@ export const french: Record<MessageKey, string> = {
     'Chaque graine est comptée comme un plant adulte. Hortinis ne sait pas combien lèveront.',
   yieldFrom: 'Rendement : {place}',
   noYieldLine: 'Aucun rendement au catalogue pour : {crop}',
+  chooseStartFirst: 'Choisissez d’abord Semer ou Planter',
   chooseSpacingFirst: 'Choisissez un espacement pour l’estimer',
   harvestKept: 'Votre récolte voulue est conservée comme objectif.',
   ownCropAmount:

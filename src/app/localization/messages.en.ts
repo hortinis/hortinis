@@ -1451,6 +1451,7 @@ export const english = {
     'This counts every seed as one full-grown plant. Hortinis doesn’t know how many will come up.',
   yieldFrom: 'Yield from {place}',
   noYieldLine: 'No yield in the catalog for {crop}',
+  chooseStartFirst: 'Choose Sow or Plant first',
   chooseSpacingFirst: 'Choose a spacing to estimate this',
   harvestKept: 'Your harvest is kept as a goal.',
   ownCropAmount:

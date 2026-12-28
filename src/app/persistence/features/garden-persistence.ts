@@ -9,6 +9,7 @@ import {
   type LastFrost,
 } from '../../features/garden';
 import { checkGardenSize, roundMetres } from '../../features/plan/plan-geometry.rule';
+import { isYearlyDay } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 
 export class RecordNotFound extends Error {}
@@ -21,12 +22,6 @@ export class SpacesOutside extends Error {}
 
 /** The last spring frost is not a day of every year. */
 export class LastFrostInvalid extends Error {}
-
-/** Whether a day comes every year, so 29 February does not. */
-function isYearlyDay(month: number, day: number): boolean {
-  const date = new Date(Date.UTC(2001, month - 1, day));
-  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
 
 function toGarden({ id, name, enabled, size, lastFrost }: GardenRecord): Garden {
   const garden: Garden = { id, name, enabled };

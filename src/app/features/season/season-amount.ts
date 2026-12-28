@@ -136,11 +136,19 @@ export class SeasonAmount {
     const facts = this.facts();
     return facts && estimateBasis(this.row(), facts);
   });
+  /** The catalog has a default spacing, which Sow or Plant would choose. */
+  private readonly needsStart = computed(() => {
+    const facts = this.facts();
+    return !this.row().start && facts?.status === 'facts' && facts.defaults.length > 0;
+  });
   protected readonly spacing = computed(() => {
     const spacing = this.basis()?.spacing;
     const facts = this.facts();
     if (spacing) {
       return spacingText(spacing, this.language);
+    }
+    if (this.needsStart()) {
+      return this.language.text('chooseStartFirst');
     }
     const count = facts?.status === 'facts' ? facts.spacings.length : 0;
     return count
@@ -255,6 +263,9 @@ export class SeasonAmount {
       case 'several-yields':
         return this.language.text('severalYields', { crop });
       case 'no-spacing-chosen':
+        if (this.needsStart()) {
+          return this.language.text('chooseStartFirst');
+        }
         return facts?.status === 'facts' && facts.spacings.length
           ? this.language.text('chooseSpacingFirst')
           : this.language.text('noSpacingFor', { crop });

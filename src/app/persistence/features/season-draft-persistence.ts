@@ -153,7 +153,7 @@ export class SeasonDraftPersistence {
       const spaces = (await space.where('gardenId').equals(gardenId).toArray()).map(toSpace);
       const projects = creation.rows.flatMap(({ row, projectIds }) => {
         const stored = rows.find(({ id }) => id === row.id);
-        if (!stored || JSON.stringify(stored) !== JSON.stringify(row)) {
+        if (!stored || !sameValue(stored, row)) {
           throw new DraftChanged('Season draft changed.');
         }
         if (!row.spaceId || !row.start || rowNeeds(row, spaces).length) {

@@ -113,6 +113,20 @@ export function isShownFact(
   );
 }
 
+/** A subject's active facts of a predicate, in ID order, without those another one supersedes. */
+export function shownFacts(
+  { entries, related }: SubjectRecords,
+  predicate: string,
+): CatalogRecord[] {
+  const shown = entries
+    .filter(({ kind, record }) =>
+      isShownFact(kind, record, [predicate], related.get(String(record['reviewId']))),
+    )
+    .map(({ record }) => record);
+  const superseded = new Set(shown.flatMap((fact) => strings(fact['supersedesFactIds'])));
+  return shown.filter(({ id }) => !superseded.has(id)).sort((a, b) => a.id.localeCompare(b.id));
+}
+
 /** The IDs a fact refers to directly: evidence references, its review and its context. */
 export function factReferenceIds(fact: CatalogRecord): string[] {
   return [

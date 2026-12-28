@@ -61,6 +61,16 @@ tbody tr[data-row] {
   color: season.$on-estimate;
 }
 
+button.missing {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
 .missing {
   color: var(--mat-sys-on-surface-variant);
 

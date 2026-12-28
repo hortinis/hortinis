@@ -310,7 +310,27 @@ describe('Season', () => {
       delete undecided.start;
       await render(undecided);
       expect(text(query('tbody .missing'))).toBe('Sow or Plant');
+
+      await click(query('tbody .missing'));
+      expectActive(query('[data-field="start"] button'));
     });
+
+    it.each([
+      ['en', 'Choose Sow or Plant first', 'Spacing'],
+      ['fr', 'Choisissez d’abord Semer ou Planter', 'Espacement'],
+    ] as const)(
+      'asks for Sow or Plant before a spacing, in %s',
+      async (language, wanted, label) => {
+        TestBed.inject(AppLanguage).select(language);
+        await install();
+        const undecided = ready('season_crop', { entry: { kind: 'count', amount: 60 } });
+        delete undecided.start;
+        await render(undecided);
+        await click(query('.row .open'));
+        await until(() => lines().some((line) => line.includes(wanted)));
+        expect(text(query('.spacing__text'))).toBe(`${label} ${wanted}`);
+      },
+    );
 
     it('reads in French', async () => {
       TestBed.inject(AppLanguage).select('fr');

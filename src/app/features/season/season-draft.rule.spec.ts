@@ -175,6 +175,69 @@ describe('filled values', () => {
     });
   });
 
+  describe('another crop or variety', () => {
+    const marked = {
+      space: 'crop-changed',
+      start: 'crop-changed',
+      dates: 'crop-changed',
+      repeat: {},
+      entry: 'crop-changed',
+    };
+    const changes: [string, Partial<SeasonRow>][] = [
+      ['another crop', { crop: { source: 'own', name: 'Carrot' } }],
+      [
+        'a catalog crop for an own name',
+        { crop: { source: 'catalog', subjectId: 'bean', release: '1', names: {} } },
+      ],
+      ['another variety', { variety: { source: 'own', name: 'Contender' } }],
+    ];
+
+    it.each(changes)('marks the filled values without a reason for %s', (_, change) => {
+      expect(keepReasons({ ...filled, ...change }, filled)).toEqual({
+        ...filled,
+        ...change,
+        filled: marked,
+      });
+      const left: SeasonRow = { ...empty, left: { space: 'own-crop', dates: 'own-crop' } };
+      expect(keepReasons({ ...left, ...change }, left)).toEqual({ ...empty, ...change });
+    });
+
+    it('still makes a value changed at the same time the gardener’s', () => {
+      const [, change] = changes[0]!;
+      const { filled: reasons } = keepReasons(
+        { ...filled, ...change, start: 'planted', filled: undefined },
+        filled,
+      );
+      expect(reasons).not.toHaveProperty('start');
+      expect(reasons).toMatchObject({ dates: 'crop-changed' });
+    });
+
+    it.each(changes)('can still be cleared and undone for %s', (_, change) => {
+      const changed = keepReasons({ ...filled, ...change }, filled);
+      expect(unfilledRows([changed])).toEqual([{ ...empty, ...change }]);
+
+      const before: SeasonRow = { ...empty, left: { space: 'own-crop' } };
+      expect(undoneRows([changed], { before: [before], after: [filled] })).toEqual([
+        { ...empty, ...change },
+      ]);
+      // An earlier run's values come back without the reasons of the other crop.
+      const earlier: SeasonRow = { ...filled, entry: { kind: 'area', squareMetres: 8 } };
+      expect(undoneRows([changed], { before: [earlier], after: [filled] })).toEqual([
+        { ...earlier, ...change, filled: marked },
+      ]);
+    });
+
+    it('is undone too once the first crop is back', () => {
+      const [, change] = changes[0]!;
+      const back = keepReasons(
+        { ...filled, crop: empty.crop },
+        keepReasons({ ...filled, ...change }, filled),
+      );
+      expect(back.filled).toEqual(marked);
+      expect(undoneRows([back], { before: [empty], after: [filled] })).toEqual([empty]);
+    });
+  });
+
   describe('undoneRows', () => {
     const undo = (row: SeasonRow, before = empty) =>
       undoneRows([row], { before: [before], after: [filled] })[0];
@@ -228,6 +291,20 @@ describe('filled values', () => {
 
     it('takes the gardener’s repeat away with filled dates', () => {
       expect(unfilledRows([{ ...filled, filled: reasonsBut('repeat') }])).toEqual([empty]);
+    });
+
+    it('keeps a repeat on with the gardener’s dates, with its starting numbers', () => {
+      const mine = { ...filled, filled: reasonsBut('dates') };
+      const cleared = {
+        ...empty,
+        dates: window,
+        repeat: { count: 2, weeksApart: 2 },
+        filled: { repeat: {} },
+      };
+      expect(unfilledRows([mine])).toEqual([cleared]);
+      // Turned on, and no run since.
+      expect(unfilledRows([cleared])).toEqual([cleared]);
+      expect(undoneRows([cleared], { before: [mine], after: [cleared] })).toEqual([mine]);
     });
   });
 });

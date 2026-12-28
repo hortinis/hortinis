@@ -7,6 +7,7 @@ import {
   type SeasonRun,
 } from '../season-draft';
 import { type Space } from '../space';
+import { sameEvidencePlanting } from '../suggestion/catalog-evidence.rule';
 import { addDays } from '../../utils/local-date.rule';
 
 export type SeasonRowProblem =
@@ -170,14 +171,33 @@ const withoutLoneRepeat = (row: SeasonRow) =>
   row.dates && row.dates !== 'no-date' ? row : withoutValue(row, 'repeat');
 
 /**
+ * `from` as it reads for the crop and variety of `row`. For another crop its reasons do not hold:
+ * its filled values stay marked as filled in, without a reason.
+ */
+function forCropOf(row: SeasonRow, from: SeasonRow): SeasonRow {
+  if (sameEvidencePlanting(row, from)) {
+    return from;
+  }
+  const result = { ...from };
+  delete result.left;
+  if (from.filled) {
+    result.filled = Object.fromEntries(
+      Object.keys(from.filled).map((value) => [value, value === 'repeat' ? {} : 'crop-changed']),
+    );
+  }
+  return result;
+}
+
+/**
  * A row the gardener edited, with the reasons `saved` has for each value that is still the same:
  * a value they changed is theirs. A repeat just turned on holds the starting numbers, which
  * Hortinis may replace.
  */
 export function keepReasons(row: SeasonRow, saved: SeasonRow): SeasonRow {
+  const from = forCropOf(row, saved);
   const kept = filledValues
     .filter((value) => sameValue(row[filledFields[value]], saved[filledFields[value]]))
-    .reduce((result, value) => withReasons(result, saved, value), row);
+    .reduce((result, value) => withReasons(result, from, value), row);
   return !saved.repeat && sameValue(row.repeat, startingRepeat)
     ? { ...kept, filled: { ...kept.filled, repeat: {} } }
     : kept;
@@ -185,7 +205,7 @@ export function keepReasons(row: SeasonRow, saved: SeasonRow): SeasonRow {
 
 /**
  * The rows of a draft with a run undone value by value: each goes back to what it was before,
- * unless it changed since. Rows that joined the draft since stay as they are.
+ * unless the gardener changed it since. Rows that joined the draft since stay as they are.
  */
 export function undoneRows(rows: readonly SeasonRow[], { before, after }: SeasonRun): SeasonRow[] {
   return rows.map((row) => {
@@ -197,21 +217,28 @@ export function undoneRows(rows: readonly SeasonRow[], { before, after }: Season
     const unchanged = filledValues.filter(
       (value) =>
         sameValue(row[filledFields[value]], filled[filledFields[value]]) &&
-        sameValue(row.filled?.[value], filled.filled?.[value]),
+        !row.filled?.[value] === !filled.filled?.[value],
     );
     return withoutLoneRepeat(
-      unchanged.reduce((result, value) => withValue(result, old, value), row),
+      unchanged.reduce((result, value) => withValue(result, forCropOf(row, old), value), row),
     );
   });
 }
 
-/** The rows without any value Hortinis filled in, nor its reasons for the empty ones. */
+/**
+ * The rows without any value Hortinis filled in, nor its reasons for the empty ones. A repeat the
+ * gardener turned on stays on with the starting numbers, unless its dates go.
+ */
 export function unfilledRows(rows: readonly SeasonRow[]): SeasonRow[] {
   return rows.map((row) => {
     const result = {
       ...filledValues.filter((value) => row.filled?.[value]).reduce(withoutValue, row),
     };
     delete result.left;
+    if (row.filled?.repeat) {
+      result.repeat = { ...startingRepeat };
+      result.filled = { repeat: {} };
+    }
     return withoutLoneRepeat(result);
   });
 }

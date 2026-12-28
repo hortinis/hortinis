@@ -243,6 +243,16 @@ describe('SeasonDraftPersistence', () => {
       await expect(rows()).resolves.toHaveLength(2);
     });
 
+    it('creates from a row whose keys are in another order', async () => {
+      const creation = await prepared();
+      const rows = creation.rows.map((item) => ({
+        ...item,
+        row: Object.fromEntries(Object.entries(item.row).reverse()) as unknown as SeasonRow,
+      }));
+      await drafts.create(gardenId, { rows }, none, today);
+      await expect(database.cropProject.count()).resolves.toBe(2);
+    });
+
     it('takes the task away with Undo', async () => {
       const creation = await prepared();
       await drafts.create(gardenId, creation, none, today);

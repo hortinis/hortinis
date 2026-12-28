@@ -18,8 +18,8 @@ import {
   array,
   type CatalogRecord,
   factSource,
-  isShownFact,
   object,
+  shownFacts,
   strings,
   type SubjectRecords,
   subjectNames,
@@ -160,17 +160,6 @@ function longest<T extends PlanningTime>(times: readonly T[]): T | undefined {
     (found, time) => (found && found.longestDays >= time.longestDays ? found : time),
     undefined,
   );
-}
-
-/** A subject's active facts of a predicate, in ID order, without the superseded ones. */
-function shownFacts({ entries, related }: SubjectRecords, predicate: string): CatalogRecord[] {
-  const shown = entries
-    .filter(({ kind, record }) =>
-      isShownFact(kind, record, [predicate], related.get(String(record['reviewId']))),
-    )
-    .map(({ record }) => record);
-  const superseded = new Set(shown.flatMap((fact) => strings(fact['supersedesFactIds'])));
-  return shown.filter(({ id }) => !superseded.has(id)).sort((a, b) => a.id.localeCompare(b.id));
 }
 
 function originOf(

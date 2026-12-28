@@ -235,7 +235,8 @@ crop project until they confirm.
   preference between spaces, the years between two crops of a family, the rotation order, the equal
   share of free area and the weeks between repeats.
 - **Whose value it is.** A run changes only empty values and those Hortinis filled in itself. A filled
-  value the gardener edits becomes theirs. Undo reverses the last run value by value and keeps what
+  value the gardener edits becomes theirs. When they change the crop or variety, filled values stay
+  marked as filled in for another crop, without a reason, until the next run. Undo reverses the last run value by value and keeps what
   was edited since. Remove filled-in values does so for every run.
 - **Why, for every value.** A filled value names its catalog facts and rules by ID, with the frost date
   used, what was free in the space and the earlier crop that counted. The screens read the source,
