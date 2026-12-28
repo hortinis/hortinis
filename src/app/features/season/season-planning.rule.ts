@@ -5,9 +5,9 @@ import {
   type SeasonRow,
   type SeasonRun,
 } from '../season-draft';
-import { addDays, type LocalDate } from '../../utils/local-date.rule';
+import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
-import { firstSowing, nextDates, sowingsBy, weeksApart } from './planning-dates.rule';
+import { firstSowing, nextDates, sowingsBy, splitDates, weeksApart } from './planning-dates.rule';
 import {
   earlierCrop,
   emptySpell,
@@ -21,11 +21,12 @@ import {
   type PlannedSpace,
   plannedSpaces,
   type PlanningInput,
-  putRow,
   rowArea,
   rowUses,
   type Sharer,
   shareOf,
+  smallestArea,
+  type SpaceUse,
   stayDays,
 } from './planning-space.rule';
 import {
@@ -69,15 +70,19 @@ export function planSeason(input: PlanningInput): SeasonRow[] {
     return draft;
   });
 
-  const planned = plannedSpaces(input);
-  const spaceOf = ({ row }: Draft) => planned.find(({ space }) => space.id === row.spaceId);
   const isGreen = ({ facts: known }: Draft) => known.status === 'facts' && !!known.greenManure;
   const hasArea = ({ row, facts: known }: Draft) => rowArea(row, known, 0) !== undefined;
 
   // A green manure with its own space and dates is settled, so the others are placed around it.
-  const settled = drafts.filter((draft) => spaceOf(draft) && (!isGreen(draft) || hasDates(draft)));
+  const settled = drafts.filter(
+    (draft) => draft.row.spaceId && (!isGreen(draft) || hasDates(draft)),
+  );
+  const planned = plannedSpaces(input, settled);
   for (const draft of settled) {
-    keepSpace(draft, spaceOf(draft)!);
+    const own = planned.find(({ space }) => space.id === draft.row.spaceId);
+    if (own && !notPlanned(draft.facts)) {
+      shareSpace(draft, own);
+    }
   }
   const free = drafts.filter(
     (draft) => !settled.includes(draft) && !isGreen(draft) && !notPlanned(draft.facts),
@@ -115,6 +120,7 @@ function plannedRow({ row, filled, left }: Draft): SeasonRow {
   if (!hasDates({ row })) {
     delete result.repeat;
     delete reasons.repeat;
+    delete left.repeat;
   }
   return {
     ...result,
@@ -200,27 +206,28 @@ function planRepeat(
     row.repeat = { ...startingRepeat };
     filled.repeat = {};
   }
-  if (facts.status !== 'facts' || !row.start || !row.dates || row.dates === 'no-date') {
-    return;
-  }
-  if (own) {
-    if (filled.dates) {
-      const { start, end } = row.dates;
-      const { count, weeksApart: weeks } = row.repeat;
-      // The first dates may be shorter than the weeks between, so that the last sowing fits too.
-      const latest = addDays(end, -7 * weeks * (count - 1));
-      if (latest < start) {
-        left.repeat = 'too-short';
-      }
-      const last = latest < start ? end : latest;
-      const first = firstSowing(row.dates, weeks);
-      row.dates = { start, end: first.end < last ? first.end : last };
-    }
+  if (facts.status !== 'facts' || notPlanned(facts)) {
     return;
   }
   const { picking } = facts.harvest;
-  if (!picking) {
+  if (!own && !picking) {
     left.repeat = 'no-picking-period';
+    return;
+  }
+  // The dates of a green manure are split once its space is chosen.
+  if (!row.start || !row.dates || row.dates === 'no-date') {
+    return;
+  }
+  if (own || !picking) {
+    if (filled.dates) {
+      const { start, end } = row.dates;
+      const first = firstSowing(row.dates, row.repeat.weeksApart);
+      const split = splitDates(row.dates, row.repeat);
+      if (!split) {
+        left.repeat = 'too-short';
+      }
+      row.dates = split ?? { start, end: first.end < end ? first.end : end };
+    }
     return;
   }
   const weeks = weeksApart(picking);
@@ -246,26 +253,19 @@ function planRepeat(
 const sharersOf = ({ row, facts }: Draft): Sharer[] =>
   rowUses(row, facts, 0).map((use) => ({ ...use, needs: onePlant(row, facts) }));
 
-/** Takes the room of a row in the space the gardener chose, whatever its problems. */
-function keepSpace(draft: Draft, planned: PlannedSpace): void {
+/** Shares the space the gardener chose with a row without a usable amount, or says why not. */
+function shareSpace(draft: Draft, planned: PlannedSpace): void {
   const { row, facts, left } = draft;
   if (planned.area === undefined) {
-    if (!row.entry && !notPlanned(facts)) {
+    if (!row.entry) {
       left.entry = 'space-not-on-plan';
     }
-    return;
-  }
-  const area = rowArea(row, facts, planned.area);
-  if (notPlanned(facts)) {
-    putRow(planned, rowUses(row, facts, area ?? planned.area));
   } else if (!row.start || !hasDates(draft)) {
     if (!row.entry) {
       left.entry = row.start ? 'needs-dates' : 'needs-method';
     }
-  } else if (area === undefined) {
+  } else if (rowArea(row, facts, planned.area) === undefined) {
     planned.sharers.push(...sharersOf(draft));
-  } else {
-    putRow(planned, rowUses(row, facts, area));
   }
 }
 
@@ -432,7 +432,12 @@ function placeGreenManure(draft: Draft, planned: PlannedSpace[], input: Planning
   } else if (onPlan) {
     left.dates = 'no-time';
   } else {
-    row.dates = windows[0].dates;
+    const { dates } = windows[0];
+    const split = row.repeat ? splitDates(dates, row.repeat) : dates;
+    if (!split) {
+      left.repeat = 'too-short';
+    }
+    row.dates = split ?? dates;
     filled.dates = { rule: 'green-manure', calendarRuleId: windows[0].ruleId };
   }
 
@@ -449,12 +454,44 @@ function placeGreenManure(draft: Draft, planned: PlannedSpace[], input: Planning
       ...(area === undefined ? {} : { needs: area }),
     });
   }
-  const taken = area ?? filledArea(fit.free);
+  const sowings = sowGreenManure(draft, space, fit, area);
   if (!row.entry) {
-    row.entry = { kind: 'area', squareMetres: taken };
-    filled.entry = { free: fit.free, sharedBy: 1 };
+    row.entry = { kind: 'area', squareMetres: sowings.area };
+    filled.entry = { free: sowings.free, sharedBy: sowings.sharedBy };
   }
-  space.uses.push(...rowUses({ ...row, dates: fit.dates }, facts, taken));
+  space.uses.push(...sowings.uses);
+}
+
+/**
+ * The area of each sowing of a green manure where it fits, and what they take. A repeat is split
+ * so that every sowing keeps to the days and the room found there. When it cannot, one sowing is
+ * planned, with the area each would get, so that together they never need more than there is.
+ */
+function sowGreenManure(
+  { row, facts, left }: Draft,
+  space: PlannedSpace,
+  { dates, free }: EmptySpell,
+  needs: number | undefined,
+): { area: number; free: number; sharedBy: number; uses: SpaceUse[] } {
+  const { repeat } = row;
+  // Without catalog dates the row has none, so it cannot repeat either.
+  const count = repeat && hasDates({ row }) ? repeat.count : 1;
+  if (repeat && count > 1) {
+    const split = splitDates(dates, repeat);
+    const repeated: SeasonRow = { ...row, dates: split };
+    const sharers = rowUses(repeated, facts, 0).map((use) => ({ ...use, needs: 0 }));
+    const share = shareOf({ ...space, sharers }, row.id);
+    const area = needs ?? filledArea(share?.area ?? 0);
+    const uses = rowUses(repeated, facts, area);
+    if (split && share && area >= smallestArea && hasRoom(space, uses)) {
+      row.dates = split;
+      return { area, free: share.free, sharedBy: share.sharedBy, uses };
+    }
+    left.repeat = 'too-short';
+  }
+  const area = needs ?? filledArea(free / count);
+  const single: SeasonRow = { ...row, dates, repeat: undefined };
+  return { area, free, sharedBy: count, uses: rowUses(single, facts, area) };
 }
 
 /** Leaves the space and the area of a green manure empty, with the reason. */

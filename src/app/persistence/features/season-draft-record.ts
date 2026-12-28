@@ -2,8 +2,8 @@ import { type SeasonRow } from '../../features/season-draft';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 
 /**
- * Stored shape of a garden's season draft, one per garden. It exists only while it has rows,
- * which are stored as the domain shape in ID order.
+ * Stored shape of a garden's season draft, one per garden, its rows as the domain shape in ID
+ * order. Without rows it stays only for its last run, so that Undo works once they come back.
  */
 export interface SeasonDraftRecord {
   gardenId: HortinisUuid;

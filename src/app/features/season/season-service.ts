@@ -1,6 +1,4 @@
 import { inject, resource, type ResourceRef, Service } from '@angular/core';
-import { CropProjectPersistence } from '../../persistence/features/crop-project-persistence';
-import { GardenPersistence } from '../../persistence/features/garden-persistence';
 import {
   DraftChanged,
   ProjectsChanged,
@@ -99,8 +97,6 @@ function checkedRow(row: SeasonRow): CommandResult<SeasonFailure, SeasonRow> {
 @Service()
 export class SeasonService {
   private readonly persistence = inject(SeasonDraftPersistence);
-  private readonly gardens = inject(GardenPersistence);
-  private readonly projects = inject(CropProjectPersistence);
   private readonly evidence = inject(CatalogEvidenceService);
   private readonly clock = inject(CLOCK);
   private readonly today = inject(Today);
@@ -211,17 +207,13 @@ export class SeasonService {
 
   /** The garden's part of what a run plans with; `null` when the garden is gone. */
   private async readGarden(gardenId: HortinisUuid): Promise<GardenInput | null> {
-    const gardens = await this.gardens.listEnabledGardens();
-    const garden = gardens.find(({ id }) => id === gardenId);
-    if (!garden) {
+    const read = await this.persistence.getGarden(gardenId);
+    if (!read) {
       return null;
     }
-    const { projects, spaces, plantings } = await this.projects.listGarden(gardenId);
-    const draft = await this.persistence.get(gardenId);
+    const { garden, projects, ...crops } = read;
     return {
-      rows: draft?.rows ?? [],
-      spaces,
-      plantings,
+      ...crops,
       projects: projects.filter(({ recorded }) => !recorded),
       ...(garden.lastFrost ? { lastFrost: garden.lastFrost } : {}),
     };

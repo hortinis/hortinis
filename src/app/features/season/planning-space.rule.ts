@@ -146,6 +146,10 @@ export function greenManureStay(
   );
 }
 
+/** The days a space rests once a green manure is dug in. */
+const waitDays = (facts: PlanningFacts) =>
+  facts.status === 'facts' ? (facts.greenManure?.wait?.longestDays ?? 0) : 0;
+
 /** The days a crop keeps its space after its last sowing or planting day, when they are known. */
 export function stayDays(
   facts: PlanningFacts,
@@ -157,7 +161,7 @@ export function stayDays(
   }
   const stay = greenManureStay(facts, dates);
   if (stay) {
-    return stay.longestDays + (facts.greenManure?.wait?.longestDays ?? 0);
+    return stay.longestDays + waitDays(facts);
   }
   const { sown, planted, picking } = facts.harvest;
   // With no time from planting, the time from sowing counts from the planting day, to be safe.
@@ -224,14 +228,55 @@ export function rowUses(row: SeasonRow, facts: PlanningFacts, area: number): Spa
   );
 }
 
-/** The spaces with what the garden's plantings and projects take of them. */
-export function plannedSpaces({
-  spaces,
-  plantings,
-  projects,
-  facts,
-  today,
-}: PlanningInput): PlannedSpace[] {
+/** A draft row with its facts. */
+export interface PlannedRow {
+  row: SeasonRow;
+  facts: PlanningFacts;
+}
+
+/**
+ * What a row takes of the space it has. A crop Hortinis does not plan fills it without a usable
+ * amount; another one then shares the free area, and takes nothing here.
+ */
+function takenUses({ row, facts }: PlannedRow, spaceSize = 0): SpaceUse[] {
+  const needs = rowArea(row, facts, spaceSize);
+  if (needs !== undefined) {
+    return row.start || notPlanned(facts) ? rowUses(row, facts, needs) : [];
+  }
+  return notPlanned(facts)
+    ? rowUses(row, facts, spaceSize).map((use) => ({ ...use, fills: true }))
+    : [];
+}
+
+/**
+ * Crops in one space whatever their problems: first what is planted, then the smallest areas. A
+ * known area too big beside the others takes no room from them, but still counts in the rotation.
+ * Draft rows and projects are taken alike, so creating projects changes nothing for the others,
+ * and a crop that fills the space does not make the others too big.
+ */
+function settle(
+  area: number,
+  planted: readonly SpaceUse[],
+  planned: readonly SpaceUse[],
+): SpaceUse[] {
+  const order = (a: SpaceUse, b: SpaceUse) =>
+    a.area - b.area ||
+    a.from.localeCompare(b.from) ||
+    (a.until ?? '9').localeCompare(b.until ?? '9');
+  const settled: SpaceUse[] = [];
+  for (const use of [...[...planted].sort(order), ...[...planned].sort(order)]) {
+    const known = [...settled.filter(({ fills }) => !fills), use];
+    const room = use.fills || leastFree(area, known, [use]) >= 0;
+    settled.push(room ? use : { ...use, area: 0 });
+  }
+  return settled;
+}
+
+/** The spaces with what the garden's plantings and projects, and the `rows` in them, take. */
+export function plannedSpaces(
+  { spaces, plantings, projects, facts, today }: PlanningInput,
+  rows: readonly PlannedRow[],
+): PlannedSpace[] {
   return spaces.map((space) => {
     const area = spaceArea(space);
     const useOf = (
@@ -264,7 +309,11 @@ export function plannedSpaces({
         );
         if (cleared) {
           delete use.keeps;
-          return { ...use, until: addDays(cleared, -1), year: yearOf(cleared) };
+          return {
+            ...use,
+            until: addDays(cleared, waitDays(use.facts) - 1),
+            year: yearOf(cleared),
+          };
         }
         if (use.until && use.until < today) {
           delete use.until;
@@ -289,10 +338,13 @@ export function plannedSpaces({
             ]
           : [];
       });
+    const inDraft = rows
+      .filter(({ row }) => row.spaceId === space.id)
+      .flatMap((row) => takenUses(row, area));
     return {
       space,
       ...(area === undefined ? {} : { area }),
-      uses: [...planted, ...planned],
+      uses: settle(area ?? 0, planted, [...planned, ...inDraft]),
       sharers: [],
     };
   });
@@ -384,16 +436,6 @@ export function hasRoom(
       holdsOne(after, sharer) ||
       (!sharers.includes(sharer) && !holdsOne({ ...planned, area }, sharer)),
   );
-}
-
-/**
- * Puts a row in a space that was chosen for it. One too big for the space takes no room from the
- * others there, but still counts in the rotation. Returns whether it had room.
- */
-export function putRow(planned: PlannedSpace, uses: readonly SpaceUse[]): boolean {
-  const room = hasRoom({ ...planned, sharers: [] }, uses);
-  planned.uses.push(...uses.map((use) => (room ? use : { ...use, area: 0 })));
-  return room;
 }
 
 /** Whether a space gets the sun a crop needs. Sun that is not known does not count against it. */
@@ -544,19 +586,13 @@ export function spaceProblems(
   const factsOf = ({ id }: SeasonRow): PlanningFacts =>
     input.facts.get(id) ?? { status: 'no-catalog' };
   const facts = factsOf(row);
-  const planned = plannedSpaces(input);
-  const others = input.rows.filter(({ id }) => id !== row.id);
-  for (const other of [
-    ...others.filter(({ filled }) => !filled?.space),
-    ...others.filter(({ filled }) => filled?.space),
-  ]) {
-    const space = planned.find(({ space: { id } }) => id === other.spaceId);
-    const area = other.filled?.entry ? undefined : rowArea(other, factsOf(other), space?.area);
-    if (space && (area !== undefined || notPlanned(factsOf(other)))) {
-      putRow(space, rowUses(other, factsOf(other), area ?? space.area ?? 0));
-    }
-  }
-  return planned.map((space) => ({
+  const others = input.rows
+    .filter(({ id }) => id !== row.id)
+    .map((other) => ({
+      row: other.filled?.entry ? { ...other, entry: undefined } : other,
+      facts: factsOf(other),
+    }));
+  return plannedSpaces(input, others).map((space) => ({
     spaceId: space.space.id,
     problems: [
       ...(space.space.sun && !hasSun(space.space, facts)

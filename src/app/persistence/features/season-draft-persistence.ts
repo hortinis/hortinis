@@ -1,11 +1,15 @@
 import { inject, Service } from '@angular/core';
 import { HortinisDatabase } from '../hortinis-database';
 import { type CropProjectRecord } from './crop-project-record';
-import { toPlantName } from './planting-record';
+import { toCropProject } from './crop-project-persistence';
+import { toGarden } from './garden-persistence';
+import { toPlanting, toPlantName } from './planting-record';
 import { type SeasonDraftRecord } from './season-draft-record';
 import { GardenUnavailable, SpaceUnavailable, toSpace } from './space-persistence';
 import { type TaskRecord } from './task-record';
-import { type EstimateBasis } from '../../features/crop-project';
+import { type CropProject, type EstimateBasis } from '../../features/crop-project';
+import { type Garden } from '../../features/garden';
+import { type Planting } from '../../features/planting';
 import {
   type SeasonCreation,
   type SeasonDraft,
@@ -20,6 +24,7 @@ import {
   undoneRows,
   unfilledRows,
 } from '../../features/season/season-draft.rule';
+import { type Space } from '../../features/space';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 
@@ -42,6 +47,16 @@ function toSeasonDraft({ changedOn, ...draft }: SeasonDraftRecord): SeasonDraft 
   return { ...draft, changedOn: changedOn as LocalDate };
 }
 
+/** A garden with all that a run plans with, but for the catalog. */
+export interface SeasonGarden {
+  garden: Garden;
+  rows: SeasonRow[];
+  spaces: Space[];
+  /** Cleared plantings included. */
+  plantings: Planting[];
+  projects: CropProject[];
+}
+
 const taskIds = ({ rows }: SeasonCreation) => rows.flatMap(({ task }) => task?.id ?? []);
 
 /**
@@ -54,7 +69,35 @@ export class SeasonDraftPersistence {
 
   async get(gardenId: HortinisUuid): Promise<SeasonDraft | null> {
     const record = await this.database.seasonDraft.get(gardenId);
-    return record ? toSeasonDraft(record) : null;
+    return record?.rows.length ? toSeasonDraft(record) : null;
+  }
+
+  /**
+   * A garden, its crops and its draft in one read, so a crop another tab is turning into a
+   * project is always in one of them. No garden, or a removed one, gives nothing.
+   */
+  async getGarden(gardenId: HortinisUuid): Promise<SeasonGarden | null> {
+    const { garden, space, planting, cropProject, seasonDraft } = this.database;
+    const tables = [garden, space, planting, cropProject, seasonDraft];
+    return this.database.transaction('r', tables, async () => {
+      const record = await garden.get(gardenId);
+      if (!record?.enabled) {
+        return null;
+      }
+      const [spaces, plantings, projects, draft] = await Promise.all([
+        space.where('gardenId').equals(gardenId).sortBy('id'),
+        planting.where('gardenId').equals(gardenId).sortBy('id'),
+        cropProject.where('gardenId').equals(gardenId).sortBy('id'),
+        seasonDraft.get(gardenId),
+      ]);
+      return {
+        garden: toGarden(record),
+        rows: draft?.rows ?? [],
+        spaces: spaces.map(toSpace),
+        plantings: plantings.map(toPlanting),
+        projects: projects.map(toCropProject),
+      };
+    });
   }
 
   /**
@@ -264,8 +307,8 @@ export class SeasonDraftPersistence {
   }
 
   /**
-   * Stores the rows in creation order, which UUIDv7 IDs give; no rows, no draft. The draft keeps
-   * its last run unless `run` replaces it.
+   * Stores the rows in creation order, which UUIDv7 IDs give. A draft without rows is kept only
+   * for its last run, in case they come back. The draft keeps that run unless `run` replaces it.
    */
   private async putRows(
     gardenId: HortinisUuid,
@@ -274,11 +317,12 @@ export class SeasonDraftPersistence {
     run?: HortinisUuid | null,
   ): Promise<void> {
     const { seasonDraft } = this.database;
-    if (!rows.length) {
+    const stored = await seasonDraft.get(gardenId);
+    const lastRun = run === undefined ? stored?.lastRun : run;
+    if (!rows.length && !(stored && lastRun)) {
       await seasonDraft.delete(gardenId);
       return;
     }
-    const lastRun = run === undefined ? (await seasonDraft.get(gardenId))?.lastRun : run;
     await seasonDraft.put({
       gardenId,
       rows: [...rows].sort((a, b) => (a.id < b.id ? -1 : 1)),

@@ -240,6 +240,63 @@ describe('SeasonDraftPersistence', () => {
       tab.close();
     });
 
+    describe('after its draft was empty', () => {
+      const emptied: [string, (filled: SeasonRow) => Promise<() => Promise<void>>][] = [
+        [
+          'its crop removed and put back',
+          async (filled) => {
+            await drafts.removeRow(gardenId, filled.id, today);
+            return () => drafts.addRows(gardenId, [filled], today);
+          },
+        ],
+        [
+          'its projects created and undone',
+          async (filled) => {
+            const creation = { rows: [{ row: filled, projectIds: [generateUuidV7()] }] };
+            await drafts.create(gardenId, creation, new Map(), today);
+            return () => drafts.undoCreate(gardenId, creation, today);
+          },
+        ],
+      ];
+
+      it.each(emptied)('can still be undone: %s', async (_, leave) => {
+        const empty = row();
+        const applied = await run(empty);
+        const comeBack = await leave(filledIn(empty));
+        await expect(drafts.get(gardenId)).resolves.toBeNull();
+        await comeBack();
+
+        await drafts.undoRun(gardenId, applied, today);
+        await expect(rows()).resolves.toEqual([empty]);
+      });
+
+      it.each(emptied)('cannot once values were removed: %s', async (_, leave) => {
+        const empty = row();
+        const applied = await run(empty);
+        const comeBack = await leave(filledIn(empty));
+        await drafts.clearFilled(gardenId, today);
+        await comeBack();
+
+        await expect(drafts.undoRun(gardenId, applied, today)).rejects.toBeInstanceOf(RunOutdated);
+        await expect(rows()).resolves.toEqual([filledIn(empty)]);
+      });
+
+      it('cannot after a newer run, nor in a new draft', async () => {
+        const empty = row();
+        const applied = await run(empty);
+        const filled = filledIn(empty);
+        await drafts.removeRow(gardenId, empty.id, today);
+        await drafts.addRows(gardenId, [filled], today);
+        await drafts.applyRun(gardenId, runOf([filled], [filled]), today);
+        await expect(drafts.undoRun(gardenId, applied, today)).rejects.toBeInstanceOf(RunOutdated);
+
+        await drafts.discard(gardenId);
+        await expect(database.seasonDraft.count()).resolves.toBe(0);
+        await drafts.addRows(gardenId, [filled], today);
+        await expect(drafts.undoRun(gardenId, applied, today)).rejects.toBeInstanceOf(RunOutdated);
+      });
+    });
+
     it('changes nothing when the garden has no draft', async () => {
       await expect(drafts.clearFilled(gardenId, today)).resolves.toMatchObject({
         before: [],

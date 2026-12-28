@@ -22,6 +22,18 @@ export interface PlannedDates {
   reason: NonNullable<FilledValues['dates']>;
 }
 
+/** The dates of one year. */
+interface YearDates extends PlannedDates {
+  /** For a single day that means "from that day on": the last day it can still be used. */
+  openUntil?: LocalDate;
+}
+
+/**
+ * The days after the last frost that a window without an end stays open: the longest any window
+ * counted from the last spring frost runs in release 2026.12.22-internal-r13.
+ */
+const openDays = 84;
+
 const yearOf = (day: LocalDate) => Number(day.slice(0, 4));
 const firstOf = (year: number) => `${String(year).padStart(4, '0')}-01-01` as LocalDate;
 const later = (a: LocalDate, b: LocalDate) => (a > b ? a : b);
@@ -44,7 +56,7 @@ function datesIn(
   year: number,
   { frost, calendar }: PlanningWindows,
   lastFrost: LastFrost | undefined,
-): PlannedDates[] {
+): YearDates[] {
   const [firstFrost] = frost;
   const known = lastFrost ? { lastFrost } : {};
   if (!firstFrost || lastFrost?.kind !== 'date') {
@@ -94,15 +106,18 @@ function datesIn(
   if (shared.length || !from) {
     return shared;
   }
-  const alone = { start: from.start, end: from.end ?? from.start };
+  const alone = {
+    dates: { start: from.start, end: from.end ?? from.start },
+    ...(from.end ? {} : { openUntil: later(from.start, addDays(frostDay, openDays)) }),
+  };
   if (!windows.length) {
-    return [{ dates: alone, reason: { rule: 'frost', frostRuleId: from.id, ...known } }];
+    return [{ ...alone, reason: { rule: 'frost', frostRuleId: from.id, ...known } }];
   }
   const after = windows.find(({ start }) => start > from.start);
   const calendarRuleId = (after ?? windows.at(-1))?.id;
   return [
     {
-      dates: after ? { start: after.start, end: after.end } : alone,
+      ...(after ? { dates: { start: after.start, end: after.end } } : alone),
       reason: {
         rule: 'later',
         frostRuleId: from.id,
@@ -121,9 +136,14 @@ export function nextDates(
 ): PlannedDates | undefined {
   const next = [-1, 0, 1, 2]
     .flatMap((years) => datesIn(yearOf(today) + years, windows, lastFrost))
-    .filter(({ dates }) => dates.end >= today)
+    .filter(({ dates, openUntil }) => (openUntil ?? dates.end) >= today)
     .sort(byStart)[0];
-  return next && { ...next, dates: { ...next.dates, start: later(next.dates.start, today) } };
+  return (
+    next && {
+      dates: { start: later(next.dates.start, today), end: later(next.dates.end, today) },
+      reason: next.reason,
+    }
+  );
 }
 
 /**
@@ -149,11 +169,13 @@ export function indoorWindow(
     .flatMap((years) => datesIn(yearOf(dates.start) + years, indoors, lastFrost))
     .filter((item) => item.dates.start <= dates.start)
     .sort(byStart)
-    .at(-1)?.dates;
+    .at(-1);
   if (!window) {
     return undefined;
   }
-  return window.end < today ? 'over' : { due: later(window.start, today), until: window.end };
+  return (window.openUntil ?? window.dates.end) < today
+    ? 'over'
+    : { due: later(window.dates.start, today), until: later(window.dates.end, today) };
 }
 
 /** The weeks between two sowings: the longest picking period, from 1 to 12. */
@@ -169,6 +191,16 @@ export function sowingsBy(first: ProjectWindow, weeks: number, lastDay: LocalDat
 /** The first sowing's dates when `season` is split: as many weeks as there are between two. */
 export function firstSowing({ start }: ProjectWindow, weeks: number): ProjectWindow {
   return { start, end: addDays(start, weeks * 7 - 1) };
+}
+
+/** The first dates of a repeat whose last sowing still ends within `season`, if it fits. */
+export function splitDates(
+  season: ProjectWindow,
+  repeat: NonNullable<SeasonRow['repeat']>,
+): ProjectWindow | undefined {
+  const latest = addDays(season.end, -7 * repeat.weeksApart * (repeat.count - 1));
+  const { start, end } = firstSowing(season, repeat.weeksApart);
+  return latest < start ? undefined : { start, end: earlier(end, latest) };
 }
 
 /**

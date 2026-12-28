@@ -267,6 +267,8 @@ edits them.
   each usual method, so for both with bulb onion, and for none without a default spacing.
 - The dates are the days the window counted from `last_spring_frost` and the calendar share, or the
   later of the two when they share none. A frost window of a single day means "from that day on".
+  Used alone, it stays open until 84 days after the last frost, the longest any spring frost window runs
+  in release 2026.12.22-internal-r13, and gives that day, or today once it has passed.
 - The calendar is used alone without a frost date, with "No spring frost here", and for a crop whose
   usual method has no such window: corn salad, garlic, Brussels sprouts and cardoon in release
   2026.12.22-internal-r13. The frost dates are used alone for a method without a calendar. Both are
@@ -309,7 +311,9 @@ for the order.
 
 When no space fits, the gardener can choose any space from a list that gives every problem of each. It
 is then their own choice, which no run moves. The problem stays as a quiet note and blocks nothing. A
-crop too big for its space takes no room from the others there.
+crop whose known area is too big beside the others in its space takes no room from them, whether it is a
+draft row, a crop project or a planting, and still counts in the rotation. Plantings count first, then
+the smallest areas.
 
 **Amounts.** A space's free area is shared equally between its crops without an amount, as an area the
 gardener can edit. A later run may shrink a filled area to make room, and shows the change. With no

@@ -112,6 +112,18 @@ describe('nextDates', () => {
     ]);
   });
 
+  it.each<[string, PlanningWindows]>([
+    ['without a calendar', windows([[14, 14]], [])],
+    ['with only an earlier calendar', windows([[14, 14]], [['01-02', '28-02']])],
+  ])('keeps “from that day on” open for 84 days after the last frost, %s', (_, item) => {
+    const on = (date: string) => datesOf(item, march, day(date))?.slice(0, 2);
+    expect(on('2027-03-19')).toEqual(['2027-03-20', '2027-03-20']);
+    expect(on('2027-03-21')).toEqual(['2027-03-21', '2027-03-21']);
+    expect(on('2027-05-29')).toEqual(['2027-05-29', '2027-05-29']);
+    expect(on('2027-05-30')).toEqual(['2028-03-20', '2028-03-20']);
+    expect(nextDates(item, march, day('2027-03-21'))).not.toHaveProperty('openUntil');
+  });
+
   it('names the rules and the frost date used', () => {
     expect(nextDates(carrot.windows.sown, march, today)?.reason).toEqual({
       rule: 'shared',
