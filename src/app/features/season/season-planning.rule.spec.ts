@@ -22,6 +22,7 @@ import {
   rye,
   squash,
   tomato,
+  windows,
 } from './planning-facts.rule.fixture';
 import { type PlanningInput, spaceProblems } from './planning-space.rule';
 import { planSeason, runChanges } from './season-planning.rule';
@@ -595,6 +596,23 @@ describe('crops beside others in a chosen space', () => {
   });
 });
 
+it('keeps a full space full when a small crop joins it', () => {
+  const full = project('tomatoes', tomato, 'bed', {
+    window: window('2027-05-15', '2027-05-29'),
+    goal: area(10),
+  });
+  const small = row('lettuce', lettuce, {
+    spaceId: id('bed'),
+    start: 'planted',
+    dates: window('2027-05-15', '2027-05-29'),
+    entry: area(1),
+  });
+  for (const rows of [[], [small]]) {
+    const planned = plan([bed], [...rows, row('bean', bean)], { projects: [full] });
+    expect(planned['bean']?.left).toMatchObject({ space: 'none-fits' });
+  }
+});
+
 describe('repeats', () => {
   const on = { repeat: { count: 2, weeksApart: 2 }, filled: { repeat: {} } };
   const repeated = (facts: PlanningFacts, fields: Partial<SeasonRow>, spaces = [bed]) =>
@@ -610,6 +628,25 @@ describe('repeats', () => {
       repeat: { count: 2, weeksApart: 3 },
       entry: area(3),
       filled: { repeat: { factId: 'picking' }, entry: { free: 6, sharedBy: 2 } },
+    });
+  });
+
+  it('counts the sowings of a window without an end until it closes', () => {
+    const open = cropFacts({
+      spacing: { sown: [10, 10] },
+      sown: 60,
+      picking: 21,
+      windows: { sown: windows([[14, 14]], []) },
+    });
+    // It closes on 29 May, 84 days after the last frost.
+    const planned = (date: string) => repeated(open, { ...on, start: 'sown', dates: window(date) });
+    expect(planned('2027-04-01')).toMatchObject({ repeat: { count: 3, weeksApart: 3 } });
+    expect(planned('2027-04-01')).not.toHaveProperty('left');
+    expect(planned('2027-05-20')?.left).toEqual({ repeat: 'too-short' });
+    const filled = plan([bed], [row('open', open, on)])['open'];
+    expect(filled).toMatchObject({
+      dates: window('2027-03-20', '2027-04-09'),
+      repeat: { count: 3, weeksApart: 3 },
     });
   });
 
@@ -776,40 +813,24 @@ describe('green manures', () => {
   });
 });
 
-describe('a repeated green manure', () => {
+it.each([1, 10])('sows a green manure once, whatever its repeat, in %s m²', (size) => {
+  const here = space('bed', size, 'full-sun');
   const peppers = project('pepper', pepper, 'bed', {
     window: window('2028-06-01'),
-    goal: area(10),
+    goal: area(size),
   });
-  const sown = (count: number, fields: Partial<SeasonRow> = {}) =>
-    plan([bed], [row('green', rye, { repeat: { count, weeksApart: 2 }, ...fields })], {
-      projects: [peppers],
-      today: '2027-09-03',
-    })['green'];
-
-  it('keeps every sowing before the next crop, and shares the area', () => {
-    const planned = sown(2);
-    // The second is sown from 17 to 30 September.
-    expect(planned).toMatchObject({
-      dates: window('2027-09-03', '2027-09-16'),
-      repeat: { count: 2, weeksApart: 2 },
-      entry: area(5),
-      filled: { entry: { free: 10, sharedBy: 2 } },
-    });
-    expect(planned).not.toHaveProperty('left');
-    // 6 October less 4 weeks.
-    expect(sown(3)?.dates).toEqual(window('2027-09-03', '2027-09-08'));
+  const rows = (repeat?: SeasonRow['repeat']) => [
+    row('rye', rye, repeat ? { repeat } : {}),
+    row('second', rye),
+  ];
+  const others = { projects: [peppers], today: '2027-09-03' };
+  const once = plan([here], rows(), others);
+  expect(once['rye']).toMatchObject({
+    dates: window('2027-09-03', '2027-10-06'),
+    entry: area(size),
   });
-
-  it('says when the days or the room are too short, and never needs more than there is', () => {
-    expect(sown(4)).toMatchObject({
-      dates: window('2027-09-03', '2027-10-06'),
-      entry: area(2.5),
-      left: { repeat: 'too-short' },
-    });
-    expect(sown(2, { entry: area(6) })?.left).toEqual({ repeat: 'too-short' });
-    expect(sown(2, { entry: area(5) })).not.toHaveProperty('left');
-  });
+  expect(once['second']?.left).toMatchObject({ space: 'none-fits' });
+  expect(plan([here], rows({ count: 12, weeksApart: 2 }), others)).toEqual(once);
 });
 
 it('rests a space after a cleared green manure', () => {

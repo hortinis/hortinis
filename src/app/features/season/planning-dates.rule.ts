@@ -20,10 +20,6 @@ import { addDays, type LocalDate } from '../../utils/local-date.rule';
 export interface PlannedDates {
   dates: ProjectWindow;
   reason: NonNullable<FilledValues['dates']>;
-}
-
-/** The dates of one year. */
-interface YearDates extends PlannedDates {
   /** For a single day that means "from that day on": the last day it can still be used. */
   openUntil?: LocalDate;
 }
@@ -56,7 +52,7 @@ function datesIn(
   year: number,
   { frost, calendar }: PlanningWindows,
   lastFrost: LastFrost | undefined,
-): YearDates[] {
+): PlannedDates[] {
   const [firstFrost] = frost;
   const known = lastFrost ? { lastFrost } : {};
   if (!firstFrost || lastFrost?.kind !== 'date') {
@@ -140,8 +136,8 @@ export function nextDates(
     .sort(byStart)[0];
   return (
     next && {
+      ...next,
       dates: { start: later(next.dates.start, today), end: later(next.dates.end, today) },
-      reason: next.reason,
     }
   );
 }
@@ -173,7 +169,9 @@ export function indoorWindow(
   if (!window) {
     return undefined;
   }
-  return (window.openUntil ?? window.dates.end) < today
+  // A window without an end closes at the latest when planting starts.
+  const lastDay = window.openUntil ? earlier(window.openUntil, dates.start) : window.dates.end;
+  return lastDay < today
     ? 'over'
     : { due: later(window.dates.start, today), until: later(window.dates.end, today) };
 }

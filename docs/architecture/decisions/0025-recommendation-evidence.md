@@ -313,14 +313,15 @@ When no space fits, the gardener can choose any space from a list that gives eve
 is then their own choice, which no run moves. The problem stays as a quiet note and blocks nothing. A
 crop whose known area is too big beside the others in its space takes no room from them, whether it is a
 draft row, a crop project or a planting, and still counts in the rotation. Plantings count first, then
-the smallest areas.
+the largest areas that fit.
 
 **Amounts.** A space's free area is shared equally between its crops without an amount, as an area the
 gardener can edit. A later run may shrink a filled area to make room, and shows the change. With no
 free area left, the amount stays empty.
 
 **Repeats.** Only when the gardener turns them on. The weeks between sowings are the longest picking
-period. Filled dates are split between the sowings; typed dates stay.
+period. Filled dates are split between the sowings; typed dates stay. A green manure is sown once: a run
+takes its repeat away.
 
 **Green manures.** Only those the gardener chose, placed last, by area, where a space is empty.
 
@@ -337,7 +338,8 @@ period. Filled dates are split between the sowings; typed dates stay.
 
 **Own seedlings.** "I grow my own seedlings" is off by default and offered on a planted crop with indoor
 sowing dates, which follow the same frost and calendar rule. Creating the projects then adds one task,
-due on the first indoor day with its last day kept. Undo removes it unless it is done.
+due on the first indoor day with its last day kept. An indoor window of a single day closes when
+planting out starts. Undo removes the task unless it is done.
 
 **Not planned.** Hortinis chooses no crop and no variety, and does not decide which crops to repeat. It
 does not plan a crop the gardener named or a lasting crop, meaning one without a rotation group. The

@@ -249,8 +249,8 @@ function takenUses({ row, facts }: PlannedRow, spaceSize = 0): SpaceUse[] {
 }
 
 /**
- * Crops in one space whatever their problems: first what is planted, then the smallest areas. A
- * known area too big beside the others takes no room from them, but still counts in the rotation.
+ * Crops in one space whatever their problems: first what is planted, then the largest areas that
+ * fit. A known area too big beside those takes no room, but still counts in the rotation.
  * Draft rows and projects are taken alike, so creating projects changes nothing for the others,
  * and a crop that fills the space does not make the others too big.
  */
@@ -260,7 +260,7 @@ function settle(
   planned: readonly SpaceUse[],
 ): SpaceUse[] {
   const order = (a: SpaceUse, b: SpaceUse) =>
-    a.area - b.area ||
+    b.area - a.area ||
     a.from.localeCompare(b.from) ||
     (a.until ?? '9').localeCompare(b.until ?? '9');
   const settled: SpaceUse[] = [];

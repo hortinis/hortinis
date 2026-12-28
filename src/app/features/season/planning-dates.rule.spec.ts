@@ -12,6 +12,7 @@ import {
   carrot,
   cauliflower,
   courgette,
+  cropFacts,
   day,
   frostOn,
   garlic,
@@ -121,7 +122,6 @@ describe('nextDates', () => {
     expect(on('2027-03-21')).toEqual(['2027-03-21', '2027-03-21']);
     expect(on('2027-05-29')).toEqual(['2027-05-29', '2027-05-29']);
     expect(on('2027-05-30')).toEqual(['2028-03-20', '2028-03-20']);
-    expect(nextDates(item, march, day('2027-03-21'))).not.toHaveProperty('openUntil');
   });
 
   it('names the rules and the frost date used', () => {
@@ -173,6 +173,17 @@ describe('indoorWindow', () => {
     ['for a sown crop', { start: 'sown', dates: 'no-date' }, '2027-01-19', undefined],
   ])('gives the seedlings of tomato %s', (_, row, on, expected) => {
     expect(indoorWindow(row, tomato, march, day(on))).toEqual(expected);
+  });
+
+  it('closes a window without an end when planting starts', () => {
+    const item = cropFacts({ windows: { indoors: windows([[-42, -42]], []) } });
+    const planted = {
+      start: 'planted' as const,
+      dates: { start: day('2027-05-15'), end: day('2027-05-29') },
+    };
+    const on = (date: string) => indoorWindow(planted, item, march, day(date));
+    expect(on('2027-05-15')).toEqual({ due: '2027-05-15', until: '2027-05-15' });
+    expect(on('2027-05-16')).toBe('over');
   });
 
   it('gives none without indoor dates in the catalog', () => {
