@@ -21,7 +21,7 @@ import {
   unfilledRows,
 } from '../../features/season/season-draft.rule';
 import { type LocalDate } from '../../utils/local-date.rule';
-import { type HortinisUuid } from '../../utils/uuid-v7';
+import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 
 /** The row has left the draft, removed or created in another tab. */
 export class RowUnavailable extends Error {}
@@ -29,14 +29,17 @@ export class RowUnavailable extends Error {}
 /** The draft changed since its rows were reviewed, or since a run was worked out from them. */
 export class DraftChanged extends Error {}
 
+/** The run to undo is no longer the draft's last one, or was undone already. */
+export class RunOutdated extends Error {}
+
 /** A row to create still needs a space, Sow or Plant, dates or its space's size. */
 export class RowNotReady extends Error {}
 
 /** A project to undo is missing or recorded. */
 export class ProjectsChanged extends Error {}
 
-function toSeasonDraft({ gardenId, rows, changedOn }: SeasonDraftRecord): SeasonDraft {
-  return { gardenId, rows, changedOn: changedOn as LocalDate };
+function toSeasonDraft({ changedOn, ...draft }: SeasonDraftRecord): SeasonDraft {
+  return { ...draft, changedOn: changedOn as LocalDate };
 }
 
 const taskIds = ({ rows }: SeasonCreation) => rows.flatMap(({ task }) => task?.id ?? []);
@@ -93,7 +96,7 @@ export class SeasonDraftPersistence {
    * its crops share the spaces, so any change makes the run out of date.
    */
   async applyRun(gardenId: HortinisUuid, run: SeasonRun, today: LocalDate): Promise<void> {
-    await this.writeRows(gardenId, today, async (rows) => {
+    const apply = async (rows: SeasonRow[]) => {
       if (!sameValue(rows, run.before)) {
         throw new DraftChanged('Season draft changed.');
       }
@@ -101,21 +104,33 @@ export class SeasonDraftPersistence {
         await this.requireSpace(gardenId, spaceId);
       }
       return run.after;
-    });
+    };
+    await this.writeRows(gardenId, today, apply, run.id);
   }
 
-  /** Undoes a run value by value; what changed since stays, and so do rows added since. */
+  /**
+   * Undoes the draft's last run value by value; what changed since stays, and so do rows added
+   * since. Once another run was applied, also in another tab, nothing changes.
+   */
   async undoRun(gardenId: HortinisUuid, run: SeasonRun, today: LocalDate): Promise<void> {
-    await this.writeRows(gardenId, today, (rows) => undoneRows(rows, run));
+    const undo = (rows: SeasonRow[], lastRun?: HortinisUuid) => {
+      if (lastRun !== run.id) {
+        throw new RunOutdated('Season run outdated.');
+      }
+      return undoneRows(rows, run);
+    };
+    await this.writeRows(gardenId, today, undo, null);
   }
 
   /** Removes every value Hortinis filled in. `undoRun` takes the result back. */
   async clearFilled(gardenId: HortinisUuid, today: LocalDate): Promise<SeasonRun> {
-    let run: SeasonRun = { before: [], after: [] };
-    await this.writeRows(gardenId, today, (rows) => {
-      run = { before: rows, after: unfilledRows(rows) };
+    const run: SeasonRun = { id: generateUuidV7(), before: [], after: [] };
+    const clear = (rows: SeasonRow[]) => {
+      run.before = rows;
+      run.after = unfilledRows(rows);
       return run.after;
-    });
+    };
+    await this.writeRows(gardenId, today, clear, run.id);
     return run;
   }
 
@@ -233,33 +248,42 @@ export class SeasonDraftPersistence {
     await task.bulkAdd(tasks);
   }
 
+  /** `run` is the ID of the run this write applies, or `null` when it undoes the last one. */
   private async writeRows(
     gardenId: HortinisUuid,
     today: LocalDate,
-    change: (rows: SeasonRow[]) => SeasonRow[] | Promise<SeasonRow[]>,
+    change: (rows: SeasonRow[], lastRun?: HortinisUuid) => SeasonRow[] | Promise<SeasonRow[]>,
+    run?: HortinisUuid | null,
   ): Promise<void> {
     const { garden, space, seasonDraft } = this.database;
     await this.database.transaction('rw', garden, space, seasonDraft, async () => {
       await this.requireGarden(gardenId);
-      const rows = (await seasonDraft.get(gardenId))?.rows ?? [];
-      await this.putRows(gardenId, await change(rows), today);
+      const draft = await seasonDraft.get(gardenId);
+      await this.putRows(gardenId, await change(draft?.rows ?? [], draft?.lastRun), today, run);
     });
   }
 
-  /** Stores the rows in creation order, which UUIDv7 IDs give; no rows, no draft. */
+  /**
+   * Stores the rows in creation order, which UUIDv7 IDs give; no rows, no draft. The draft keeps
+   * its last run unless `run` replaces it.
+   */
   private async putRows(
     gardenId: HortinisUuid,
     rows: SeasonRow[],
     today: LocalDate,
+    run?: HortinisUuid | null,
   ): Promise<void> {
+    const { seasonDraft } = this.database;
     if (!rows.length) {
-      await this.database.seasonDraft.delete(gardenId);
+      await seasonDraft.delete(gardenId);
       return;
     }
-    await this.database.seasonDraft.put({
+    const lastRun = run === undefined ? (await seasonDraft.get(gardenId))?.lastRun : run;
+    await seasonDraft.put({
       gardenId,
       rows: [...rows].sort((a, b) => (a.id < b.id ? -1 : 1)),
       changedOn: today,
+      ...(lastRun ? { lastRun } : {}),
     });
   }
 

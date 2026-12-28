@@ -107,7 +107,7 @@ export function projectPlan(
 }
 
 /** The values Hortinis can fill in, with the row field that holds each. */
-const filledFields = {
+export const filledFields = {
   space: 'spaceId',
   start: 'start',
   dates: 'dates',
@@ -115,9 +115,9 @@ const filledFields = {
   entry: 'entry',
 } as const satisfies Record<keyof FilledValues, keyof SeasonRow>;
 
-type FilledValue = keyof FilledValues;
+export type FilledValue = keyof FilledValues;
 
-const filledValues = Object.keys(filledFields) as FilledValue[];
+export const filledValues = Object.keys(filledFields) as FilledValue[];
 
 /** The numbers a repeat starts with when it is turned on. */
 export const startingRepeat = { count: 2, weeksApart: 2 };
@@ -182,11 +182,17 @@ const sameCrop = (a: Crop, b: Crop) =>
 /** The crop and variety the reasons of a row were worked out for. */
 const reasonedCrop = (row: SeasonRow): Crop => row.reasonsFor ?? row;
 
+/** Whether a run gave a row reasons. A repeat just turned on has none yet. */
+const hasReasons = ({ filled, left }: SeasonRow) =>
+  Object.keys(left ?? {}).length > 0 ||
+  Object.keys(filled ?? {}).some((value) => value !== 'repeat') ||
+  filled?.repeat?.factId !== undefined;
+
 /** `row` saying which crop its reasons are for, when that is another one than its own. */
 function withReasonedCrop(row: SeasonRow, { crop, variety }: Crop): SeasonRow {
   const result = { ...row };
   delete result.reasonsFor;
-  if ((row.filled || row.left) && !sameCrop(row, { crop, variety })) {
+  if (hasReasons(row) && !sameCrop(row, { crop, variety })) {
     result.reasonsFor = { crop, ...(variety ? { variety } : {}) };
   }
   return result;
@@ -211,26 +217,28 @@ export function keepReasons(row: SeasonRow, saved: SeasonRow): SeasonRow {
 }
 
 /**
- * The rows of a draft with a run undone value by value: each goes back to what it was before,
- * unless it changed or was chosen for another reason since. Rows that joined the draft since stay as they are.
+ * The rows of a draft with its last run undone value by value: each goes back to what it was
+ * before, unless the gardener changed it since, which drops its reason. Rows that joined the
+ * draft since stay as they are. The reasons left all come from before the run, so from one crop.
  */
-export function undoneRows(rows: readonly SeasonRow[], { before, after }: SeasonRun): SeasonRow[] {
+export function undoneRows(
+  rows: readonly SeasonRow[],
+  { before, after }: Pick<SeasonRun, 'before' | 'after'>,
+): SeasonRow[] {
   return rows.map((row) => {
     const old = before.find(({ id }) => id === row.id);
     const filled = after.find(({ id }) => id === row.id);
     if (!old || !filled) {
       return row;
     }
-    const unchanged = filledValues.filter(
-      (value) =>
-        sameValue(row[filledFields[value]], filled[filledFields[value]]) &&
-        sameValue(row.filled?.[value], filled.filled?.[value]),
-    );
-    const undone = withoutLoneRepeat(
-      unchanged.reduce((result, value) => withValue(result, old, value), row),
-    );
-    const reasonsBack = unchanged.some((value) => old.filled?.[value] ?? old.left?.[value]);
-    return withReasonedCrop(undone, reasonedCrop(reasonsBack ? old : row));
+    const undone = filledValues
+      .filter(
+        (value) =>
+          sameValue(row[filledFields[value]], filled[filledFields[value]]) &&
+          sameValue(row.filled?.[value], filled.filled?.[value]),
+      )
+      .reduce((result, value) => withValue(result, old, value), row);
+    return withReasonedCrop(withoutLoneRepeat(undone), reasonedCrop(old));
   });
 }
 

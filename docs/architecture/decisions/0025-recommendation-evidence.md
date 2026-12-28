@@ -240,8 +240,9 @@ crop project until they confirm.
   value the gardener edits becomes theirs. When they change the crop or variety, filled values stay
   filled in, for another crop: their reasons do not hold until the next run, or until the same crop
   and variety are back. Undo reverses the last run value by value and keeps what
-  was edited since. Remove filled-in values takes away the
-  values of every run. A repeat the gardener turned on stays on with its starting numbers, unless its
+  was edited since. The draft names its last run, so Undo is refused once a newer run or Remove
+  filled-in values was applied, for example in another tab. Remove filled-in values takes away the
+  values of every run, and can be undone the same way. A repeat the gardener turned on stays on with its starting numbers, unless its
   dates go too.
 - **Why, for every value.** A filled value names its catalog facts and rules by ID, with the frost date
   used, what was free in the space and the earlier crop that counted. The screens read the source,

@@ -49,7 +49,7 @@ export interface FilledValues {
     /** The earlier crop that counted: the same plant family, or the step before in the rotation. */
     before?: { kind: 'same-family' | 'follows'; crop: PlantName; year: number };
   };
-  /** The default spacing whose method was used. */
+  /** The default spacing whose method was used, or a green manure's time in the ground. */
   start?: { factId: string };
   dates?: {
     /**
@@ -58,6 +58,7 @@ export interface FilledValues {
      */
     rule: 'shared' | 'later' | 'calendar' | 'frost' | 'green-manure';
     calendarRuleId?: string;
+    /** Also kept when the calendar was used alone for want of a frost date. */
     frostRuleId?: string;
     /** The garden's answer at the time; missing when there was none. */
     lastFrost?: LastFrost;
@@ -83,7 +84,14 @@ export interface LeftEmpty {
   dates?: 'needs-method' | 'no-dates' | 'no-time' | NotPlanned;
   /** `too-short`: fewer than two sowings fit in the dates. */
   repeat?: 'too-short' | 'no-picking-period';
-  entry?: 'no-free-area' | 'needs-space' | NotPlanned;
+  /** All but `needs-space` are for a crop that has a space. */
+  entry?:
+    | 'needs-space'
+    | 'needs-method'
+    | 'needs-dates'
+    | 'space-not-on-plan'
+    | 'no-free-area'
+    | NotPlanned;
 }
 
 /** A crop of a season draft. Everything but the crop can wait. */
@@ -114,8 +122,12 @@ export interface SeasonRow {
   reasonsFor?: Pick<SeasonRow, 'crop' | 'variety'>;
 }
 
-/** A run of Hortinis over a whole draft: its rows before and after. Undo takes it back. */
+/**
+ * A run of Hortinis over a whole draft, filling values in or removing them: its rows before and
+ * after. Undo takes it back while it is the draft's last run.
+ */
 export interface SeasonRun {
+  id: HortinisUuid;
   before: SeasonRow[];
   after: SeasonRow[];
 }
@@ -125,6 +137,8 @@ export interface SeasonDraft {
   gardenId: HortinisUuid;
   rows: SeasonRow[];
   changedOn: LocalDate;
+  /** The last run applied and not undone: the only one Undo can take back. */
+  lastRun?: HortinisUuid;
 }
 
 /** The task to sow a crop's seedlings indoors, added with its projects. */

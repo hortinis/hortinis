@@ -10,4 +10,6 @@ export interface SeasonDraftRecord {
   rows: SeasonRow[];
   /** Local day of the last change, `YYYY-MM-DD`. */
   changedOn: string;
+  /** ID of the last run applied and not undone. */
+  lastRun?: HortinisUuid;
 }

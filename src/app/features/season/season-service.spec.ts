@@ -14,7 +14,8 @@ import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 import { CatalogPreviewService } from '../catalog-preview/catalog-preview-service';
 import { type CropProject } from '../crop-project';
 import { type PlantName } from '../planting';
-import { type SeasonRow } from '../season-draft';
+import { type SeasonRow, type SeasonRun } from '../season-draft';
+import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
 
 const day = (value: string) => value as LocalDate;
 const dates = { start: day('2027-03-15'), end: day('2027-03-28') };
@@ -407,6 +408,167 @@ describe('SeasonService', () => {
         yield: { kind: 'missing', reason: 'several-yields' },
       });
     });
+  });
+
+  describe('fill', () => {
+    const empty = (crop: string, fields: Partial<SeasonRow> = {}): SeasonRow => ({
+      id: generateUuidV7(),
+      crop: catalog(crop),
+      ...fields,
+    });
+    const rows = async () => (await draft())?.rows ?? [];
+    async function fill(): Promise<SeasonRun> {
+      const result = await service.fill(gardenId);
+      expect(result.ok).toBe(true);
+      return (result as { value: SeasonRun }).value;
+    }
+
+    beforeEach(async () => {
+      await install(previewFixture({ gardenPlanning: true }));
+      const gardens = TestBed.inject(GardenPersistence);
+      await gardens.setLastFrost(gardenId, {
+        kind: 'date',
+        month: 3,
+        day: 6,
+        origin: 'gardener',
+      });
+    });
+
+    it('fills in the draft from the catalog, the garden and its crops', async () => {
+      const tomato = empty('planning_tomato', { entry: { kind: 'count', amount: 4 } });
+      const bean = empty('planning_bean');
+      await add(tomato, bean);
+      await projects.create(gardenId, generateUuidV7(), {
+        spaceId: bed,
+        crop: catalog('planning_courgette'),
+        start: 'planted',
+        amount: 2,
+        window: { start: day('2027-05-01'), end: day('2027-05-10') },
+        wait: false,
+      });
+
+      const run = await fill();
+
+      const filled = await rows();
+      expect(run).toMatchObject({ before: [tomato, bean], after: filled });
+      expect(filled[0]).toMatchObject({
+        ...tomato,
+        spaceId: bed,
+        start: 'planted',
+        dates: { start: '2027-05-15', end: '2027-05-29' },
+      });
+      // 7.2 m², less 2 for the courgettes and 2 for the tomatoes.
+      expect(filled[1]).toMatchObject({
+        spaceId: bed,
+        start: 'sown',
+        dates: { start: '2027-04-15', end: '2027-05-29' },
+        entry: { kind: 'area', squareMetres: 3.2 },
+      });
+    });
+
+    it('writes nothing when nothing changes, so the run before can be undone', async () => {
+      const bean = empty('planning_bean');
+      await add(bean);
+      const first = await fill();
+      const second = await fill();
+      expect(second.after).toEqual(second.before);
+
+      await expect(service.undoFill(gardenId, first)).resolves.toEqual({ ok: true });
+      await expect(rows()).resolves.toEqual([bean]);
+    });
+
+    it('undoes a run but for what was edited since, and only the last one', async () => {
+      const bean = empty('planning_bean');
+      await add(bean);
+      const first = await fill();
+      const [filled] = await rows();
+      const reasons = { ...filled!.filled };
+      delete reasons.entry;
+      const entry = { kind: 'area', squareMetres: 1 } as const;
+      await service.changeRow(gardenId, { ...filled!, entry, filled: reasons });
+      await expect(service.undoFill(gardenId, first)).resolves.toEqual({ ok: true });
+      await expect(rows()).resolves.toEqual([{ ...bean, entry }]);
+
+      const second = await fill();
+      const tab = secondTab();
+      const cleared = await tab.service.clearFilled(gardenId);
+      expect(cleared).toMatchObject({ ok: true, value: { after: [{ ...bean, entry }] } });
+      await expect(service.undoFill(gardenId, second)).resolves.toEqual({
+        ok: false,
+        failure: 'run-outdated',
+      });
+      tab.close();
+    });
+
+    it('fills nothing in a draft another tab changed meanwhile', async () => {
+      await add(empty('planning_bean'));
+      const added = empty('planning_carrot');
+      const evidence = TestBed.inject(CatalogEvidenceService);
+      const read = evidence.readPlanningFacts.bind(evidence);
+      vi.spyOn(evidence, 'readPlanningFacts').mockImplementation(async (plantings) => {
+        await add(added);
+        return read(plantings);
+      });
+
+      await expect(service.fill(gardenId)).resolves.toEqual({
+        ok: false,
+        failure: 'draft-changed',
+      });
+      const stored = await rows();
+      expect(stored).toHaveLength(2);
+      expect(stored.every(({ filled }) => !filled)).toBe(true);
+    });
+
+    it('changes nothing when the write fails', async () => {
+      const bean = empty('planning_bean');
+      await add(bean);
+      const put = vi.spyOn(database.seasonDraft, 'put').mockImplementation(() => {
+        throw new Error('Storage failed.');
+      });
+      await expect(service.fill(gardenId)).rejects.toThrow('Storage failed.');
+      put.mockRestore();
+      await expect(rows()).resolves.toEqual([bean]);
+    });
+
+    it('needs a garden', async () => {
+      await TestBed.inject(GardenPersistence).disableGarden(gardenId);
+      const failure = { ok: false, failure: 'garden-unavailable' };
+      await expect(service.fill(gardenId)).resolves.toEqual(failure);
+      await expect(service.clearFilled(gardenId)).resolves.toEqual(failure);
+    });
+
+    it('gives the screens what a run plans with, live', async () => {
+      const bean = empty('planning_bean');
+      await add(bean);
+      const live = TestBed.runInInjectionContext(() => service.planning(() => gardenId));
+      const settled = async (read: () => boolean) => {
+        for (let attempt = 0; attempt < 100 && !read(); attempt++) {
+          await TestBed.inject(ApplicationRef).whenStable();
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        expect(read()).toBe(true);
+      };
+      const input = () => (live.hasValue() ? live.value() : undefined);
+      await settled(() => input()?.rows.length === 1);
+      expect(input()?.facts.get(bean.id)).toMatchObject({ status: 'facts', kind: 'crop' });
+      expect(input()).toMatchObject({ today: '2027-01-19', lastFrost: { month: 3, day: 6 } });
+
+      await add(empty('planning_carrot'));
+      await settled(() => input()?.rows.length === 2);
+    });
+  });
+
+  it('fills nothing in without a catalog', async () => {
+    await add({ id: generateUuidV7(), crop: catalog('planning_bean') });
+    await expect(service.fill(gardenId)).resolves.toEqual({ ok: false, failure: 'no-catalog' });
+  });
+
+  it('prepares the seedlings task of the rows that have one', () => {
+    const [own, bought] = [row(), row()];
+    const task = { title: 'Sow Tomato indoors', due: day('2027-03-01'), until: day('2027-04-15') };
+    const { rows } = service.prepare([own, bought], new Map([[own.id, task]]));
+    expect(rows[0]?.task).toEqual({ id: expect.any(String) as string, ...task });
+    expect(rows[1]).not.toHaveProperty('task');
   });
 
   describe('undoCreate', () => {
