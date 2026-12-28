@@ -1,4 +1,5 @@
 import { Component, computed, inject, input, output } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { AppLanguage } from '../../localization/app-language';
@@ -20,12 +21,18 @@ import {
   type SeasonRowView,
 } from './season-text';
 
+/** The tasks that will be added with the projects, and why some crop gets none. */
+export interface SeedlingsPlan {
+  added: { title: string; due: string }[];
+  notes: string[];
+}
+
 /**
  * The crop projects the draft would create, by the month they start, every repeat on its own
  * line, after the crops that still need something. A larger screen adds a calendar.
  */
 @Component({
-  imports: [MatButton, MatIcon, MatIconButton],
+  imports: [MatButton, MatIcon, MatIconButton, NgTemplateOutlet],
   selector: 'hortinis-season-review',
   styleUrl: './season-review.scss',
   templateUrl: './season-review.html',
@@ -38,6 +45,8 @@ export class SeasonReview {
   readonly wide = input(false);
   readonly gardenName = input('');
   readonly creating = input(false);
+  /** The seedlings tasks to add; `undefined` while the catalog is read for them. */
+  readonly tasks = input<SeedlingsPlan | undefined>({ added: [], notes: [] });
   /** Why nothing was created. */
   readonly problem = input<MessageKey | null>(null);
   readonly back = output();
@@ -48,7 +57,8 @@ export class SeasonReview {
   protected readonly unfinished = computed(() =>
     this.rows()
       .filter(({ needs }) => needs.length)
-      .map(({ row, needs }) => ({
+      .map(({ row, needs, marks }) => ({
+        left: marks.left,
         row,
         name: plantingText(row, this.language.language()),
         needs: needsText(needs, this.language),
@@ -65,12 +75,26 @@ export class SeasonReview {
     return left
       ? [
           countedText(count, 'projectsReadyOne', 'projectsReadyOther', this.language),
+          ...this.taskCount(),
           countedText(left, 'cropsToFinishOne', 'cropsToFinishOther', this.language),
         ].join(' · ')
-      : this.language.text('projectsFromCrops', {
-          projects: countedText(count, 'projectCountOne', 'projectCountOther', this.language),
-          crops: countedText(this.rows().length, 'cropCountOne', 'cropCountOther', this.language),
-        });
+      : [
+          this.language.text('projectsFromCrops', {
+            projects: countedText(count, 'projectCountOne', 'projectCountOther', this.language),
+            crops: countedText(this.rows().length, 'cropCountOne', 'cropCountOther', this.language),
+          }),
+          ...this.taskCount(),
+        ].join(' · ');
+  });
+  protected readonly tasksHeading = computed(() =>
+    countedText(this.tasks()?.added.length ?? 0, 'tasksAddedOne', 'tasksAddedOther', this.language),
+  );
+  /** "7 crops have values Hortinis filled in. …" */
+  protected readonly toCheck = computed(() => {
+    const count = this.ready().filter(({ marks }) => marks.filled.size).length;
+    return count
+      ? countedText(count, 'filledToCheckOne', 'filledToCheckOther', this.language)
+      : undefined;
   });
   protected readonly unfinishedHeading = computed(() =>
     countedText(
@@ -120,14 +144,29 @@ export class SeasonReview {
           name: plantingText(row, this.language.language()),
           space: view?.space?.name ?? '',
           dates: action ? `${action} · ${dates}` : dates,
+          green: !!view?.marks.green,
+          filled: view?.marks.filled,
+          filledText: view?.marks.filledText,
+          tag: view?.marks.tag,
+          note: view?.marks.note,
+          freeBy: view?.marks.freeBy,
+          seedlings: index === 1 ? view?.marks.seedlings : undefined,
           repeat: row.repeat && repeatOfText(row.start, index, row.repeat.count, this.language),
           entry: entryText(row, view?.space, this.language),
-          estimate: view?.estimate && mainEstimate(view.estimate, this.language),
+          estimate:
+            view?.estimate && !view.marks.green
+              ? mainEstimate(view.estimate, this.language)
+              : undefined,
           bar: window && calendarBar(window, calendar),
         };
       }),
     }));
   });
+
+  private taskCount(): string[] {
+    const count = this.tasks()?.added.length;
+    return count ? [countedText(count, 'taskCountOne', 'taskCountOther', this.language)] : [];
+  }
 
   private monthText(month: LocalDate, format: Intl.DateTimeFormatOptions): string {
     const locale = dateLocale(this.language.language());

@@ -1,6 +1,8 @@
 @use 'season-looks' as season;
 
 @include season.summary;
+@include season.filled;
+@include season.marks;
 
 :host {
   display: block;
@@ -82,14 +84,6 @@
   font: 400 0.875rem/1.25rem system-ui;
 }
 
-.own {
-  padding: 1px 8px;
-  border-radius: 8px;
-  background: var(--mat-sys-surface-container-highest);
-  font: 500 0.75rem/1rem system-ui;
-  white-space: nowrap;
-}
-
 .needs {
   display: inline-flex;
   gap: 4px;
@@ -106,5 +100,14 @@
     width: 16px;
     height: 16px;
     margin-top: 1px;
+  }
+
+  // Before a run, what is missing is only something left to do.
+  &--quiet {
+    margin-top: 3px;
+    padding: 0;
+    border: 0;
+    color: var(--mat-sys-on-surface-variant);
+    font-weight: 400;
   }
 }

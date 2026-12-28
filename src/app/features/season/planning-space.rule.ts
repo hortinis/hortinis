@@ -88,7 +88,7 @@ export type SpaceProblem =
 export const smallestArea = 0.01;
 
 /** The years without the same family, a choice of Hortinis (ADR-0025). */
-const familyYears: Readonly<Record<PlantFamily, number | undefined>> = {
+export const familyYears: Readonly<Record<PlantFamily, number | undefined>> = {
   onion: 5,
   cabbage: 4,
   nightshade: 4,

@@ -37,7 +37,13 @@ export class SeasonList {
       const { dates, repeat, start } = row;
       return {
         row,
-        icon: !start ? 'hortinis:leaf' : start === 'sown' ? 'hortinis:sown' : 'hortinis:plant',
+        icon: view.marks.green
+          ? 'hortinis:leaf'
+          : !start
+            ? 'hortinis:question'
+            : start === 'sown'
+              ? 'hortinis:sown'
+              : 'hortinis:plant',
         name: plantingText(row, this.language.language()),
         own: row.crop.source === 'own',
         line: [
@@ -50,9 +56,13 @@ export class SeasonList {
           .filter(Boolean)
           .join(' · '),
         repeats: repeat && repeatsText(start, repeat, this.language),
-        entry: entryText(row, space, this.language),
-        estimate: estimate && mainEstimate(estimate, this.language),
+        // An empty amount is no news before the gardener or a run said more.
+        entry: row.entry || !view.marks.green ? entryText(row, space, this.language) : '',
+        estimate: view.marks.green ? undefined : estimate && mainEstimate(estimate, this.language),
         needs: needsText(needs, this.language),
+        marks: view.marks,
+        changed: view.changed,
+        filledEntry: view.marks.filled.has('entry'),
       };
     }),
   );

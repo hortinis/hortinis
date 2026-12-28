@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -14,7 +15,7 @@ import {
   type MatAutocompleteSelectedEvent,
   MatAutocompleteTrigger,
 } from '@angular/material/autocomplete';
-import { MatIconButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatOption } from '@angular/material/core';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
@@ -41,7 +42,7 @@ export type SeasonField = 'crop' | 'space' | 'start' | 'dates' | 'amount';
 
 interface ValueCell {
   kind: EntryKind;
-  state: Estimate['kind'];
+  state: Estimate['kind'] | 'filled';
   text: string;
   label: string;
   sub: string;
@@ -59,12 +60,14 @@ const optionLimit = 30;
     FormField,
     MatAutocomplete,
     MatAutocompleteTrigger,
+    MatButton,
     MatIcon,
     MatIconButton,
     MatMenu,
     MatMenuItem,
     MatMenuTrigger,
     MatOption,
+    NgTemplateOutlet,
   ],
   selector: 'hortinis-season-table',
   styleUrl: './season-table.scss',
@@ -83,6 +86,7 @@ export class SeasonTable {
   /** Without a field, the first one missing. */
   readonly editRow = output<{ row: SeasonRow; field?: SeasonField }>();
   readonly removeRow = output<SeasonRow>();
+  readonly chooseCrops = output();
   /** A catalog crop chosen from the list. */
   readonly addCrop = output<PlantName>();
   /** A name typed in full, from the catalog or the gardener's own. */
@@ -126,7 +130,9 @@ export class SeasonTable {
           ? plantNameText(variety, language).text
           : crop.source === 'own'
             ? this.language.text('ownName')
-            : '',
+            : (view.marks.tag ?? ''),
+        marks: view.marks,
+        changed: view.changed,
         space: space?.name,
         spaceSub: spaceAreaText(space, this.language) ?? this.language.text('notOnPlan'),
         dates:
@@ -188,12 +194,18 @@ export class SeasonTable {
     this.typed().value.set('');
   }
 
-  private values({ row, space, estimate }: SeasonRowView): ValueCell[] {
+  private values({ row, space, estimate, marks, areaBefore }: SeasonRowView): ValueCell[] {
     const { entry, start, repeat } = row;
     return (['count', 'area', 'harvest'] as const).map((kind) => {
       const mine = entry?.kind === kind || (kind === 'area' && entry?.kind === 'whole-space');
-      const value = estimate?.[kind];
-      const cell = (state: Estimate['kind'], text: string, word: string, sub = ''): ValueCell => ({
+      // A green manure has an area only.
+      const value = marks.green ? undefined : estimate?.[kind];
+      const cell = (
+        state: ValueCell['state'],
+        text: string,
+        word: string,
+        sub = '',
+      ): ValueCell => ({
         kind,
         state,
         text,
@@ -211,7 +223,14 @@ export class SeasonTable {
           .text(!start ? 'countColumn' : start === 'sown' ? 'seedsWord' : 'plantsWord')
           .toLocaleLowerCase();
         const sub = kind === 'count' ? `${unit}${repeat ? ` × ${repeat.count}` : ''}` : '';
-        return cell('entered', text, this.language.text('youEntered'), sub);
+        return marks.filled.has('entry')
+          ? cell(
+              'filled',
+              text,
+              this.language.text('filledIn'),
+              areaBefore && this.language.text('wasValue', { value: areaBefore }),
+            )
+          : cell('entered', text, this.language.text('youEntered'), sub);
       }
       return value?.kind === 'estimated'
         ? cell(

@@ -34,6 +34,8 @@ export interface SeasonCropModel {
   harvest: string;
   /** The area is the whole space, whatever its size. */
   whole: boolean;
+  /** "I grow my own seedlings", for a planted crop. */
+  seedlings: boolean;
 }
 
 /**
@@ -80,6 +82,7 @@ export function rowModel(
     area: squareMetres === undefined ? '' : decimalText(squareMetres, language),
     harvest: entry?.kind === 'harvest' ? decimalText(entry.kilograms, language) : '',
     whole: entry?.kind === 'whole-space',
+    seedlings: !!row.seedlings,
   };
 }
 
@@ -131,7 +134,7 @@ export function modelRow(
       : {}),
     ...(entry ? { entry } : {}),
     ...(saved.spacing ? { spacing: saved.spacing } : {}),
-    ...(saved.seedlings && model.start !== 'sown' ? { seedlings: true } : {}),
+    ...(model.seedlings && model.start !== 'sown' ? { seedlings: true } : {}),
   };
   return keepReasons(row, saved);
 }

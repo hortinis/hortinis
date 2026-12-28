@@ -1,0 +1,65 @@
+:host {
+  display: block;
+}
+
+p {
+  margin: 0 0 6px;
+  color: var(--mat-sys-on-surface);
+  font: 400 0.9375rem/1.375rem system-ui;
+}
+
+.better {
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+
+  > mat-icon {
+    flex: none;
+    margin-top: 2px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  > button {
+    flex: none;
+  }
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.875rem/1.25rem system-ui;
+
+  b {
+    color: var(--mat-sys-on-surface);
+    font: 600 0.9375rem/1.25rem system-ui;
+  }
+}
+
+.actions {
+  gap: 8px;
+
+  .fill {
+    flex: 1 1 auto;
+    min-height: 48px;
+
+    @media (min-width: 760px) {
+      flex: 0 0 auto;
+    }
+  }
+}

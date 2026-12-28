@@ -15,6 +15,7 @@ import {
   type SeasonDraft,
   type SeasonRow,
   type SeasonRun,
+  type UndoneTasks,
 } from '../../features/season-draft';
 import {
   projectPlan,
@@ -257,15 +258,17 @@ export class SeasonDraftPersistence {
 
   /**
    * Deletes the projects a creation made, with its tasks not done, and puts its rows back into
-   * the draft, or a new one, in one transaction. When any project is missing or recorded, nothing changes.
+   * the draft, or a new one, in one transaction. When any project is missing or recorded, nothing
+   * changes. The result counts the tasks taken away and those kept.
    */
   async undoCreate(
     gardenId: HortinisUuid,
     creation: SeasonCreation,
     today: LocalDate,
-  ): Promise<void> {
+  ): Promise<UndoneTasks> {
     const { garden, seasonDraft, cropProject, task } = this.database;
-    await this.database.transaction('rw', garden, seasonDraft, cropProject, task, async () => {
+    const tables = [garden, seasonDraft, cropProject, task];
+    return this.database.transaction('rw', tables, async () => {
       await this.requireGarden(gardenId);
       const ids = creation.rows.flatMap(({ projectIds }) => projectIds);
       const projects = await cropProject.bulkGet(ids);
@@ -273,10 +276,12 @@ export class SeasonDraftPersistence {
         throw new ProjectsChanged('Crop projects changed.');
       }
       await cropProject.bulkDelete(ids);
-      const tasks = await task.bulkGet(taskIds(creation));
-      await task.bulkDelete(tasks.flatMap((item) => (item && !item.completedOn ? [item.id] : [])));
+      const tasks = (await task.bulkGet(taskIds(creation))).filter((item) => !!item);
+      const open = tasks.filter(({ completedOn }) => !completedOn);
+      await task.bulkDelete(open.map(({ id }) => id));
       const rows = (await seasonDraft.get(gardenId))?.rows ?? [];
       await this.putRows(gardenId, [...rows, ...creation.rows.map(({ row }) => row)], today);
+      return { removed: open.length, kept: tasks.length - open.length };
     });
   }
 

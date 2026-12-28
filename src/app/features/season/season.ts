@@ -11,12 +11,14 @@ import {
   inject,
   Injector,
   input,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog, type MatDialogRef } from '@angular/material/dialog';
+import { MatDivider } from '@angular/material/divider';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { Router } from '@angular/router';
@@ -27,27 +29,39 @@ import { Device, phoneDialogTop } from '../../utils/device';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 import { CurrentGarden } from '../garden/current-garden';
 import { closeOnBack } from '../guide/close-watcher';
+import { goalText } from '../plan/project-text';
+import { PlanDialogs } from '../plan/plan-dialogs';
 import { type PlantName } from '../planting';
 import { CropCatalog } from '../planting/crop-catalog';
 import { plantNameText, typedCrop } from '../planting/crop-search.rule';
 import { plantingText } from '../planting/planting-form/planting-model';
-import { sheetDialogConfig } from '../planting/planting-form/sheet-dialog';
-import { type SeasonCreation, type SeasonRow } from '../season-draft';
+import { sheetDialogConfig, shortDialogConfig } from '../planting/planting-form/sheet-dialog';
+import { type SeasonCreation, type SeasonRow, type SeedlingsTask } from '../season-draft';
 import { type Space } from '../space';
 import { SpaceService } from '../space/space-service';
 import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
+import { Today } from '../../utils/today';
 import { AddSpace, type AddSpaceData } from '../walk/add-space';
+import { type BeforeFillData, type BeforeFillResult, missingBefore } from './before-fill';
+import { type CropPickerData, type CropPickerResult } from './crop-picker';
 import { DiscardDraft } from './discard-draft';
 import { SeasonCrop } from './season-crop';
+import { type PlaceAnywayData } from './place-anyway';
+import { usesOldFrost } from './planning-dates.rule';
+import { type PlanningInput } from './planning-space.rule';
 import { sameRow } from './season-crop-model';
+import { filledFields, keepReasons, sameValue } from './season-draft.rule';
+import { SeasonFill } from './season-fill';
 import { SeasonFollowUp } from './season-follow-up';
 import { SeasonList } from './season-list';
-import { SeasonReview } from './season-review';
+import { SeasonReview, type SeedlingsPlan } from './season-review';
 import { SeasonSaving } from './season-saving';
 import { SeasonService } from './season-service';
 import { type SeasonSpacingData, type SpacingChoice } from './season-spacing';
 import { type SeasonField, SeasonTable } from './season-table';
-import { mainEstimate, rowView } from './season-text';
+import { countedText, mainEstimate, rowView } from './season-text';
+import { type ReasonAction, SeasonWhy, valueText } from './season-why-text';
+import { wasFilled } from './season-why.rule';
 
 type SeasonState = 'loading' | 'error' | 'ready';
 
@@ -77,6 +91,7 @@ const fieldSelectors: Record<SeasonField, string> = {
   host: { '(focusin)': 'worksIn($event)', '(input)': 'worksIn($event)' },
   imports: [
     MatButton,
+    MatDivider,
     MatIcon,
     MatIconButton,
     MatMenu,
@@ -105,9 +120,12 @@ export class Season {
   private readonly injector = inject(Injector);
   private readonly dialog = inject(MatDialog);
   private readonly announcer = inject(LiveAnnouncer);
+  private readonly planDialogs = inject(PlanDialogs);
+  private readonly today = inject(Today).date;
 
   readonly gardenId = input<HortinisUuid>();
   protected readonly saving = new SeasonSaving(() => this.gardenId());
+  protected readonly filling = new SeasonFill(() => this.gardenId(), this.saving);
 
   protected readonly garden = computed(() =>
     this.currentGarden.list()?.find(({ id }) => id === this.gardenId()),
@@ -132,9 +150,192 @@ export class Season {
   private discarded = Promise.resolve(false);
   private readonly rows = computed(() => this.saving.rows() ?? []);
   protected readonly factsRead = this.evidence.seasonFacts(() => this.saving.rows());
-  protected readonly views = computed(() =>
-    this.rows().map((row) => rowView(row, this.spaces(), this.factsRead.value()?.get(row.id))),
+  private readonly planningRead = this.service.planning(() => this.gardenId());
+  /** What a run would plan with, kept while it loads again after each change. */
+  private readonly planning = linkedSignal<
+    { gardenId: HortinisUuid | undefined; read: PlanningInput | undefined },
+    PlanningInput | undefined
+  >({
+    source: () => ({
+      gardenId: this.gardenId(),
+      read: this.planningRead.hasValue() ? this.planningRead.value() : undefined,
+    }),
+    computation: ({ gardenId, read }, previous) =>
+      read ?? (previous?.source.gardenId === gardenId ? previous?.value : undefined),
+  });
+  protected readonly why = computed(
+    () => new SeasonWhy(this.language, this.today(), this.spaces(), this.planning()),
   );
+  /** What the last run changed of values it had filled in before, by row. */
+  private readonly changed = computed(() => {
+    const outcome = this.filling.outcome();
+    const texts = new Map<HortinisUuid, { changed: string; areaBefore?: string }>();
+    if (outcome?.kind !== 'again') {
+      return texts;
+    }
+    for (const row of this.rows()) {
+      // What was edited since is no longer what the run changed.
+      const changes = outcome.changes.filter(
+        ({ rowId, value, after }) => rowId === row.id && sameValue(row[filledFields[value]], after),
+      );
+      if (!changes.length) {
+        continue;
+      }
+      let areaBefore: string | undefined;
+      const list = changes.map(({ value, before, after }) => {
+        const [from, to] = [before, after].map((entry) =>
+          value === 'entry' && entry && typeof entry === 'object' && 'squareMetres' in entry
+            ? goalText(entry, this.language)
+            : undefined,
+        );
+        areaBefore ??= from;
+        const name = valueText(value, this.language);
+        return from && to ? `${name} ${from} → ${to}` : name;
+      });
+      texts.set(row.id, {
+        changed: this.language.text('changedJustNow', { list: list.join(', ') }),
+        ...(areaBefore ? { areaBefore } : {}),
+      });
+    }
+    return texts;
+  });
+  protected readonly views = computed(() =>
+    this.rows().map((row) => ({
+      ...rowView(row, this.spaces(), this.factsRead.value()?.get(row.id), this.why().marks(row)),
+      ...this.changed().get(row.id),
+    })),
+  );
+
+  // Filling in
+
+  protected readonly noCatalog = computed(() => this.catalog()?.status === 'none');
+  protected readonly anyFilled = computed(() =>
+    this.views().some(({ marks }) => marks.filled.size > 0),
+  );
+  /** A run is the likely next step while no crop has been through one and something is empty. */
+  protected readonly fillFirst = computed(
+    () =>
+      !this.noCatalog() &&
+      (!!this.oldFrost() ||
+        (!this.rows().some(wasFilled) && this.views().some(({ needs }) => needs.length > 0))),
+  );
+  /** The last frost the gardener chose to keep the dates with, while the page is open. */
+  private readonly keptFrost = signal<string | null>(null);
+  private readonly frostKey = computed(() => JSON.stringify(this.garden()?.lastFrost ?? null));
+  /** The crops with dates from another last frost than the garden's. */
+  protected readonly oldFrost = computed(() => {
+    const now = this.garden()?.lastFrost;
+    const rows = this.rows().filter((row) => usesOldFrost(row, now));
+    if (!rows.length || this.keptFrost() === this.frostKey()) {
+      return undefined;
+    }
+    const answers = rows.map(({ filled }) => filled?.dates?.lastFrost);
+    const days = new Set(
+      answers.map((frost) => (frost?.kind === 'date' ? this.why().frostDay(frost) : '')),
+    );
+    const [day] = days;
+    return {
+      heading:
+        now?.kind === 'date'
+          ? this.language.text('oldFrostNow', { date: this.why().frostDay(now) })
+          : this.language.text(now ? 'oldFrostNone' : 'oldFrostRemoved'),
+      text:
+        days.size > 1
+          ? this.language.text('earlierFrostCrops', { count: this.language.number(rows.length) })
+          : day
+            ? this.language.text(
+                this.language.plural(rows.length, 'oldFrostCropsOne', 'oldFrostCropsOther'),
+                { count: this.language.number(rows.length), date: day },
+              )
+            : countedText(rows.length, 'noFrostCropsOne', 'noFrostCropsOther', this.language),
+    };
+  });
+  /** The message above the crops once a run is done. */
+  protected readonly summary = computed(() => {
+    const outcome = this.filling.outcome();
+    if (outcome?.kind === 'done') {
+      const views = this.views();
+      const needing = this.needing();
+      return {
+        heading: this.language.text(
+          this.language.plural(views.length, 'readyOfOne', 'readyOfOther'),
+          {
+            ready: this.language.number(views.length - needing),
+            count: this.language.number(views.length),
+          },
+        ),
+        text: [
+          countedText(
+            outcome.changes.length,
+            'valuesFilledOne',
+            'valuesFilledOther',
+            this.language,
+          ),
+          ...(needing
+            ? [countedText(needing, 'cropsNeedYouOne', 'cropsNeedYouOther', this.language)]
+            : []),
+          ...(this.wide() ? [] : [this.language.text('ownValuesKept')]),
+        ].join(' '),
+      };
+    }
+    if (outcome?.kind !== 'again') {
+      return undefined;
+    }
+    const crops = new Set(outcome.changes.map(({ rowId }) => rowId)).size;
+    return {
+      heading: this.language.text('filledAgain'),
+      text: this.language.text(
+        this.language.plural(outcome.changes.length, 'valuesChangedOne', 'valuesChangedOther'),
+        {
+          count: this.language.number(outcome.changes.length),
+          crops: countedText(crops, 'cropCountOne', 'cropCountOther', this.language),
+        },
+      ),
+    };
+  });
+  protected readonly needing = computed(
+    () => this.views().filter(({ needs }) => needs.length).length,
+  );
+
+  /** The seedlings tasks of the ready crops; `undefined` while the catalog is read for them. */
+  private readonly seedlings = computed(() => {
+    const tasks = new Map<HortinisUuid, Omit<SeedlingsTask, 'id'>>();
+    const notes: string[] = [];
+    for (const { row, needs } of this.views()) {
+      if (needs.length || !row.seedlings || row.start !== 'planted') {
+        continue;
+      }
+      const why = this.why();
+      if (!why.facts(row)) {
+        if (!this.planningRead.error()) {
+          return undefined;
+        }
+        notes.push(this.language.text('seedlingsUnread'));
+        continue;
+      }
+      const indoors = why.indoors(row);
+      if (indoors === 'over') {
+        const crop = plantingText(row, this.language.language());
+        notes.push(this.language.text('seedlingsOver', { crop }));
+      } else if (indoors) {
+        const { due, until } = indoors;
+        tasks.set(row.id, { title: why.seedlingsTitle(row), due, until });
+      }
+    }
+    return { tasks, notes: [...new Set(notes)] };
+  });
+  protected readonly seedlingsPlan = computed<SeedlingsPlan | undefined>(() => {
+    const found = this.seedlings();
+    return (
+      found && {
+        added: [...found.tasks.values()].map((task) => ({
+          title: task.title,
+          due: this.why().dueText(task),
+        })),
+        notes: found.notes,
+      }
+    );
+  });
 
   protected readonly view = signal<'list' | 'review'>('list');
   private readonly selectedId = signal<HortinisUuid | null>(null);
@@ -271,6 +472,14 @@ export class Season {
         });
       }
     });
+    // A green manure is only ever sown, once (IndexedDB is outside Angular, ADR-0024).
+    effect(() => {
+      for (const row of this.rows()) {
+        if (this.why().isGreen(row) && (row.start !== 'sown' || row.repeat)) {
+          untracked(() => this.sowOnce(row));
+        }
+      }
+    });
     // Syncs the router with live data that changed under the current URL (ADR-0024 exception).
     effect(() => {
       if (this.urlIsStale()) {
@@ -321,7 +530,6 @@ export class Season {
     const row: SeasonRow = {
       id: generateUuidV7(),
       crop: { source: 'own', name: '' },
-      start: 'sown',
     };
     this.newRow.set(row);
     this.selectedId.set(row.id);
@@ -331,7 +539,7 @@ export class Season {
 
   /** Desktop: adds a crop from the table's last line, where focus stays for the next one. */
   protected addNamed(crop: PlantName, id = generateUuidV7(), late = false): void {
-    const row: SeasonRow = { id, crop, start: 'sown' };
+    const row: SeasonRow = { id, crop };
     this.saveOpenCrop();
     this.saving.save(row);
     // One added late, once the catalog is read, leaves a gardener who has moved on in place.
@@ -371,6 +579,158 @@ export class Season {
 
   private typedCrop(text: string): PlantName {
     return typedCrop(text, this.catalog(), this.language.language());
+  }
+
+  private sowOnce(row: SeasonRow): void {
+    const once: SeasonRow = { ...row, start: 'sown' };
+    delete once.repeat;
+    this.saving.save(keepReasons(once, row));
+  }
+
+  /** Several crops at once from the catalog. */
+  protected async chooseCrops(): Promise<void> {
+    const gardenId = this.gardenId();
+    if (!gardenId) {
+      return;
+    }
+    this.saveOpenCrop();
+    const { CropPicker: component } = await import('./crop-picker');
+    const wide = this.wide();
+    const inDraft = this.rows().flatMap(({ crop }) =>
+      crop.source === 'catalog' ? [crop.subjectId] : [],
+    );
+    const ref = this.dialog.open<InstanceType<typeof component>, CropPickerData, CropPickerResult>(
+      component,
+      {
+        ...sheetDialogConfig(wide, { catalog: this.catalog, inDraft: new Set(inDraft) }),
+        autoFocus: '#crop-picker-search',
+        ...(wide ? { width: '860px', maxWidth: 'calc(100vw - 48px)' } : {}),
+      },
+    );
+    const chosen = await this.closed(ref);
+    if (chosen?.crops.length) {
+      const rows = chosen.crops.map(({ crop, green }): SeasonRow => ({
+        id: generateUuidV7(),
+        crop,
+        ...(green ? { start: 'sown' } : {}),
+      }));
+      let added = false;
+      try {
+        added = (await this.service.addRows(gardenId, rows)).ok;
+      } catch {
+        // Said below, like a refusal.
+      }
+      if (!added) {
+        this.followUp.show(this.language.text('cropsAddFailed'));
+        return;
+      }
+      const text = countedText(rows.length, 'cropsAddedOne', 'cropsAddedOther', this.language);
+      void this.announcer.announce(text, 'polite');
+    }
+    if (chosen?.byName) {
+      if (this.wide()) {
+        this.focusLater('#season-add');
+      } else {
+        this.addCrop();
+      }
+    }
+  }
+
+  // Filling in
+
+  /** Fills the draft in. The first run says before what would help. */
+  protected async fill(): Promise<void> {
+    const gardenId = this.gardenId();
+    if (!gardenId || this.filling.running()) {
+      return;
+    }
+    this.saveOpenCrop();
+    const first = !this.saving.draft.value()?.lastRun && !this.rows().some(wasFilled);
+    const missing = missingBefore(this.garden(), this.spaces());
+    if (first && (missing.frost || missing.unknownSun || missing.unplaced)) {
+      const { BeforeFill: component } = await import('./before-fill');
+      const wide = this.wide();
+      const ref = this.dialog.open<
+        InstanceType<typeof component>,
+        BeforeFillData,
+        BeforeFillResult
+      >(component, {
+        ...shortDialogConfig(wide, { gardenId }),
+        ...(wide ? { width: '600px' } : {}),
+      });
+      const answer = await this.closed(ref);
+      if (answer === 'plan') {
+        await this.leave();
+      }
+      if (answer !== 'fill') {
+        return;
+      }
+    }
+    await this.entering;
+    if (await this.filling.fill(() => this.needing())) {
+      this.focusLater('.outcome');
+    }
+  }
+
+  protected async undoFill(): Promise<void> {
+    await this.filling.undo();
+    this.focusLater(...(this.filling.outcome() ? ['.outcome'] : []), '.fill-in');
+  }
+
+  protected async removeFilled(): Promise<void> {
+    this.saveOpenCrop();
+    await this.filling.removeFilled();
+  }
+
+  protected keepDates(): void {
+    this.keptFrost.set(this.frostKey());
+    this.focusLater('.fill-in');
+  }
+
+  protected async setFrost(): Promise<void> {
+    const garden = this.garden();
+    if (garden) {
+      await this.planDialogs.lastFrost({ gardenId: garden.id, lastFrost: garden.lastFrost });
+    }
+  }
+
+  protected async setSun(): Promise<void> {
+    const gardenId = this.gardenId();
+    if (gardenId) {
+      await this.planDialogs.sun(gardenId);
+    }
+  }
+
+  protected async act({ kind, spaceId }: ReasonAction): Promise<void> {
+    if (kind === 'set-frost') {
+      await this.setFrost();
+    } else if (kind === 'set-sun') {
+      await this.setSun();
+    } else {
+      this.saveOpenCrop();
+      await this.router.navigate(['/walk', this.gardenId(), spaceId]);
+    }
+  }
+
+  protected async importCatalog(): Promise<void> {
+    this.saveOpenCrop();
+    await this.router.navigateByUrl('/catalog-preview');
+  }
+
+  /** Every space with its problems, for a crop that fits none: the choice is the gardener's. */
+  protected async placeAnyway(row: SeasonRow): Promise<void> {
+    const { PlaceAnyway: component } = await import('./place-anyway');
+    const ref = this.dialog.open<InstanceType<typeof component>, PlaceAnywayData, HortinisUuid>(
+      component,
+      { ...sheetDialogConfig(this.wide(), this.why().anyway(row)), autoFocus: 'first-heading' },
+    );
+    const spaceId = await this.closed(ref);
+    const current = this.rows().find(({ id }) => id === row.id);
+    if (!spaceId || !current) {
+      return;
+    }
+    this.saving.save(keepReasons({ ...current, spaceId }, current));
+    this.focusLater(fieldSelectors.space);
   }
 
   protected select(row: SeasonRow): void {
@@ -506,7 +866,7 @@ export class Season {
       return;
     }
     this.saving.save(changed);
-    const estimate = rowView(changed, this.spaces(), facts).estimate;
+    const estimate = rowView(changed, this.spaces(), facts, this.why().marks(changed)).estimate;
     const text = estimate && mainEstimate(estimate, this.language);
     if (text) {
       void this.announcer.announce(text, 'polite');
@@ -554,7 +914,8 @@ export class Season {
   protected async create(): Promise<void> {
     const gardenId = this.gardenId();
     const confirmed = this.readyRows();
-    if (!gardenId || this.creating() || !confirmed.length) {
+    const tasks = this.seedlings()?.tasks;
+    if (!gardenId || this.creating() || !confirmed.length || !tasks) {
       return;
     }
     this.creating.set(true);
@@ -585,9 +946,12 @@ export class Season {
     const kept = this.creation;
     const creation =
       kept?.rows.length === confirmed.length &&
-      kept.rows.every(({ row }, index) => sameRow(row, confirmed[index]!))
+      kept.rows.every(
+        ({ row, task }, index) =>
+          sameRow(row, confirmed[index]!) && task?.due === tasks.get(row.id)?.due,
+      )
         ? kept
-        : this.service.prepare(confirmed);
+        : this.service.prepare(confirmed, tasks);
     this.creation = creation;
     const left = this.rows().length - confirmed.length;
     try {

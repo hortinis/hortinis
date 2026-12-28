@@ -189,6 +189,24 @@ describe('Tasks', () => {
   describe('with a garden', () => {
     beforeEach(seed);
 
+    it('shows the last day of a task, which is overdue only once that day has passed', async () => {
+      const id = await task('Sow Tomato indoors', '2026-06-14');
+      await database.table('task').update(id, { until: '2026-06-30' });
+      await open();
+      await until(() => !!row('Sow Tomato indoors'), 'the task shown');
+      expect(groups()).toEqual([
+        { heading: 'Today 1', rows: ['Sow Tomato indoors 14 June · until 30 June'] },
+      ]);
+      expect(page().querySelector('.task__overdue')).toBeNull();
+
+      wide.set(true);
+      TestBed.inject(AppLanguage).select('fr');
+      await stable();
+      expect(text(row('Sow Tomato indoors')!.querySelector('.task__meta'))).toBe(
+        'jusqu’au 30 juin',
+      );
+    });
+
     it('groups open tasks into Overdue, Today, Coming up and No date with counts', async () => {
       await task('Fix the hose reel');
       await task('Feed tomatoes', '2026-06-20', { kind: 'planting', plantingId: tomato.id });

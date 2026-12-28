@@ -1,0 +1,121 @@
+<ng-template #own>
+  <button matButton type="button" class="own" (click)="query() ? addOwn() : addByName()">
+    <mat-icon svgIcon="hortinis:plus" />
+    {{ query() ? language.text('addOwnCrop', { text: query() }) : language.text('addOneByName') }}
+  </button>
+</ng-template>
+<div class="sheet">
+  <div class="sheet__head">
+    @if (!wide()) {
+      <button
+        matIconButton
+        type="button"
+        [aria-label]="language.text('close')"
+        [matDialogClose]="undefined">
+        <mat-icon svgIcon="hortinis:close" />
+      </button>
+    }
+    <h2 mat-dialog-title>{{ language.text('chooseCrops') }}</h2>
+    <span class="chosen" aria-live="polite">{{ chosenText() }}</span>
+  </div>
+  <div class="search">
+    <mat-form-field class="search__field" subscriptSizing="dynamic">
+      <mat-label>{{ language.text('searchCrops') }}</mat-label>
+      <input
+        matInput
+        #searchField
+        id="crop-picker-search"
+        type="text"
+        autocomplete="off"
+        [formField]="search" />
+      @if (query()) {
+        <button
+          matIconButton
+          matIconSuffix
+          type="button"
+          [aria-label]="language.text('clearSearch')"
+          (click)="search().value.set(''); searchField.focus()">
+          <mat-icon svgIcon="hortinis:close" />
+        </button>
+      } @else {
+        <mat-icon matIconSuffix svgIcon="hortinis:search" />
+      }
+    </mat-form-field>
+    @if (!query()) {
+      <div class="tabs" role="tablist">
+        @for (item of tabs(); track item.tab) {
+          <button
+            type="button"
+            role="tab"
+            [id]="'crop-tab-' + item.tab"
+            [attr.data-tab]="item.tab"
+            [attr.aria-selected]="tab() === item.tab"
+            aria-controls="crop-picker-list"
+            [tabIndex]="tab() === item.tab ? 0 : -1"
+            (click)="tab.set(item.tab)"
+            (keydown.arrowleft)="moveTab($event)"
+            (keydown.arrowright)="moveTab($event)">
+            {{ item.label }}
+          </button>
+        }
+      </div>
+    }
+  </div>
+  <mat-dialog-content class="sheet__body">
+    <div
+      id="crop-picker-list"
+      [attr.role]="query() ? null : 'tabpanel'"
+      [attr.aria-labelledby]="query() ? null : 'crop-tab-' + tab()">
+      @if (!query() && tab() === 'green') {
+        <p class="intro">{{ language.text('greenIntro') }}</p>
+      } @else if (!query() && !wide()) {
+        <ng-container [ngTemplateOutlet]="own" />
+      }
+      @if (query() && !items().length) {
+        <p class="none" role="status">{{ language.text('noCropMatches', { text: query() }) }}</p>
+      }
+      @if (reading()) {
+        <p class="intro" aria-live="polite">{{ language.text('readingGuidance') }}</p>
+      }
+      <ul class="crops">
+        @for (item of items(); track item.id) {
+          <li [class.on]="item.ticked">
+            <mat-checkbox [checked]="item.ticked" (change)="tick(item.id, $event.checked)">
+              <span class="name" [attr.lang]="item.name?.language">{{ item.name?.text }}</span>
+              @for (tag of item.tags; track tag) {
+                &ngsp;
+                <span class="tag">{{ tag }}</span>
+              }
+              @if (item.description) {
+                &ngsp;
+                <span class="description">{{ item.description }}</span>
+              }
+            </mat-checkbox>
+          </li>
+        }
+      </ul>
+      @if (query() && !wide()) {
+        <ng-container [ngTemplateOutlet]="own" />
+      }
+    </div>
+  </mat-dialog-content>
+  <mat-dialog-actions class="sheet__foot">
+    <div class="sheet__buttons">
+      @if (wide()) {
+        <span class="grow"><ng-container [ngTemplateOutlet]="own" /></span>
+        <button matButton type="button" [matDialogClose]="undefined">
+          {{ language.text('cancel') }}
+        </button>
+      }
+      <button
+        matButton="filled"
+        class="sheet__submit"
+        type="button"
+        [disabled]="!count()"
+        (click)="add()">
+        <mat-icon svgIcon="hortinis:plus" />
+        {{ count() ? addText() : language.text('addCrop') }}
+      </button>
+    </div>
+  </mat-dialog-actions>
+</div>

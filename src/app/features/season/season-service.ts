@@ -22,6 +22,7 @@ import {
   type SeasonRow,
   type SeasonRun,
   type SeedlingsTask,
+  type UndoneTasks,
 } from '../season-draft';
 import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
 import { type PlanningInput } from './planning-space.rule';
@@ -268,11 +269,16 @@ export class SeasonService {
   }
 
   /** Undoes a creation while none of its projects is missing or recorded. */
-  undoCreate(
+  async undoCreate(
     gardenId: HortinisUuid,
     creation: SeasonCreation,
-  ): Promise<CommandResult<SeasonFailure>> {
-    return this.run(() => this.persistence.undoCreate(gardenId, creation, this.clock.today()));
+  ): Promise<CommandResult<SeasonFailure, UndoneTasks>> {
+    try {
+      const tasks = await this.persistence.undoCreate(gardenId, creation, this.clock.today());
+      return { ok: true, value: tasks };
+    } catch (error) {
+      return { ok: false, failure: failureOf(error) };
+    }
   }
 
   private async run(write: () => Promise<void>): Promise<CommandResult<SeasonFailure>> {

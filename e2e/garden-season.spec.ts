@@ -69,9 +69,9 @@ function results(page: Page): Locator {
   return page.locator('hortinis-season-amount .line');
 }
 
-/** Phone: adds a crop from its own screen, which it leaves open. */
+/** Phone: adds a crop to sow from its own screen, which it leaves open. */
 async function addCrop(page: Page, name: string, variety?: string): Promise<void> {
-  await page.getByRole('button', { name: /^Add (a crop|another)$/ }).click();
+  await page.getByRole('button', { name: /^Add (one crop by name|another)$/ }).click();
   const crop = page.getByRole('combobox', { name: 'Crop', exact: true });
   await expect(crop).toBeFocused();
   await crop.fill(name);
@@ -89,6 +89,8 @@ async function addCrop(page: Page, name: string, variety?: string): Promise<void
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     variety ? `${name} · ${variety}` : name,
   );
+  // A new crop has no method until the gardener chooses one.
+  await page.getByRole('radio', { name: 'Sow', exact: true }).click();
 }
 
 async function chooseBed(page: Page): Promise<void> {
@@ -259,12 +261,12 @@ test('drafts a season on a phone, creates it once, then plans what was not sown'
   ]);
   await page.getByRole('button', { name: 'Done' }).click();
   const list = [
-    'Season crop Sow · 15 March – 16 May · Bed 1 2 sowings, 3 weeks apart 10 kg wanted about 1.3–2 m²',
-    'Season crop · Season cultivar Plant · No date yet · Bed 1 2 m² about 32 plants',
-    'Twin crop Sow · 25–31 January · Bed 1 60 seeds about 2.7 m²',
+    'Season crop Yours to plan Sow · 15 March – 16 May · Bed 1 2 sowings, 3 weeks apart 10 kg wanted about 1.3–2 m²',
+    'Season crop · Season cultivar Yours to plan Plant · No date yet · Bed 1 2 m² about 32 plants',
+    'Twin crop Yours to plan Sow · 25–31 January · Bed 1 60 seeds about 2.7 m²',
     'Purple bean own name Plant · No date yet · Bed 1 12 plants',
-    'Chamber crop Sow · No date yet · Bed 1 5 kg wanted',
-    'Silent season crop Sow 3 m² Still needed: space, dates',
+    'Chamber crop Yours to plan Sow · No date yet · Bed 1 5 kg wanted',
+    'Silent season crop Yours to plan Sow 3 m² Still needed: space, dates',
   ];
   const rows = page.locator('hortinis-season-list .text');
   await expectTexts(rows, list);
@@ -398,6 +400,8 @@ test('drafts and creates a season by keyboard on a desktop', async ({ page }) =>
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(space).toContainText('Bed 1');
+    await tabTo(page, page.getByRole('radio', { name: 'Sow', exact: true }));
+    await page.keyboard.press('Space');
     await tabTo(page, noDate);
     await page.keyboard.press('Space');
     await expect(noDate).toBeChecked();
@@ -482,7 +486,7 @@ test('fits the list, the amount and the review in French at 320 px', async ({ pa
   };
 
   await page.getByRole('button', { name: /^Préparer une saison/ }).click();
-  await page.getByRole('button', { name: 'Ajouter une culture' }).click();
+  await page.getByRole('button', { name: 'Ajouter une culture par son nom' }).click();
   const crop = page.getByRole('combobox', { name: 'Culture', exact: true });
   await expect(crop).toBeFocused();
   await crop.fill('Culture de saison');
@@ -490,6 +494,7 @@ test('fits the list, the amount and the review in French at 320 px', async ({ pa
     .getByRole('option', { name: /^Culture de saison/ })
     .first()
     .click();
+  await page.getByRole('radio', { name: 'Semer', exact: true }).click();
   await page.getByRole('combobox', { name: 'Espace' }).click();
   await page.getByRole('option', { name: 'Bed 1', exact: true }).click();
   await page.locator('hortinis-catalog-windows .toggle').click();
@@ -514,6 +519,7 @@ test('fits the list, the amount and the review in French at 320 px', async ({ pa
     .getByRole('option', { name: /^Culture à deux rendements/ })
     .first()
     .click();
+  await page.getByRole('radio', { name: 'Semer', exact: true }).click();
   await page.getByRole('radio', { name: 'Récolte', exact: true }).click();
   await page.getByLabel('Récolte voulue (kg)').fill('12,5');
   await expect(results(page)).toHaveCount(3);

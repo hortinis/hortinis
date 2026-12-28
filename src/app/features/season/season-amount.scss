@@ -1,6 +1,8 @@
 @use '@angular/material' as mat;
 @use 'season-looks' as season;
 
+@include season.filled-field;
+
 :host {
   display: block;
 }

@@ -1,6 +1,8 @@
 @use 'season-looks' as season;
 
 @include season.table;
+@include season.filled;
+@include season.marks;
 
 :host {
   display: block;
@@ -89,12 +91,32 @@ button.missing {
   }
 }
 
+.reason {
+  display: block;
+  margin-top: 2px;
+  font: 400 0.8125rem/1.125rem system-ui;
+}
+
 .action {
   padding: 0;
 }
 
+.last {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.choose {
+  flex: none;
+  height: auto;
+  min-height: 44px;
+}
+
 .add {
   display: flex;
+  flex: 1;
+  min-width: 0;
   gap: 10px;
   align-items: center;
   min-height: 44px;

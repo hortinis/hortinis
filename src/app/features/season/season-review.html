@@ -1,3 +1,17 @@
+<ng-template #value let-text let-filled="filled">
+  @if (filled) {
+    <span class="filled">
+      <mat-icon svgIcon="hortinis:fill" />
+      <span>
+        <span class="cdk-visually-hidden">{{ language.text('filledIn') }}:</span>
+        &ngsp;
+        <span class="filled__value">{{ text }}</span>
+      </span>
+    </span>
+  } @else {
+    {{ text }}
+  }
+</ng-template>
 <div class="top">
   <button
     matIconButton
@@ -20,6 +34,12 @@
   @if (!wide()) {
     <p class="sum">{{ summary() }}</p>
   }
+  @if (!wide() && toCheck(); as text) {
+    <p class="check check--filled">
+      <mat-icon svgIcon="hortinis:fill" />
+      <span>{{ text }}</span>
+    </p>
+  }
   @if (unfinished().length) {
     <section class="unfinished" aria-labelledby="season-unfinished">
       <h2 id="season-unfinished">
@@ -34,6 +54,10 @@
               <span class="name">{{ item.name }}</span>
               &ngsp;
               <span class="line">{{ item.needs }}</span>
+              @if (item.left) {
+                &ngsp;
+                <span class="quiet">{{ item.left }}</span>
+              }
             </span>
             <button
               matButton="tonal"
@@ -48,6 +72,34 @@
         }
       </ul>
     </section>
+  }
+  @if (tasks(); as tasks) {
+    @if (tasks.added.length) {
+      <section class="tasks" aria-labelledby="season-tasks">
+        <h2 id="season-tasks">{{ tasksHeading() }}</h2>
+        &ngsp;
+        <ul>
+          @for (task of tasks.added; track $index) {
+            <li>
+              <mat-icon svgIcon="hortinis:tasks" />
+              <span>
+                <b>{{ task.title }}</b>
+                &ngsp;
+                {{ task.due }}
+              </span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+    @for (note of tasks.notes; track note) {
+      <p class="check">
+        <mat-icon svgIcon="hortinis:info" />
+        <span>{{ note }}</span>
+      </p>
+    }
+  } @else {
+    <p class="check" aria-live="polite">{{ language.text('readingGuidance') }}</p>
   }
   @if (wide()) {
     @if (months().length) {
@@ -87,15 +139,48 @@
                 <tr class="project">
                   <th scope="row">
                     <b>{{ project.name }}</b>
+                    @if (project.tag) {
+                      <span class="sub">{{ project.tag }}</span>
+                    }
+                    @if (project.seedlings) {
+                      <span class="sub">{{ project.seedlings }}</span>
+                    }
                     @if (project.repeat) {
                       <span class="sub">{{ project.repeat }}</span>
                     }
                   </th>
-                  <td>{{ project.space }}</td>
-                  <td>{{ project.dates }}</td>
+                  <td>
+                    <ng-container
+                      [ngTemplateOutlet]="value"
+                      [ngTemplateOutletContext]="{
+                        $implicit: project.space,
+                        filled: project.filled?.has('space'),
+                      }" />
+                    @if (project.note) {
+                      <span class="sub">{{ project.note }}</span>
+                    }
+                  </td>
+                  <td>
+                    <ng-container
+                      [ngTemplateOutlet]="value"
+                      [ngTemplateOutletContext]="{
+                        $implicit: project.dates,
+                        filled: project.filled?.has('dates'),
+                      }" />
+                    @if (project.freeBy) {
+                      <span class="sub">{{ project.freeBy }}</span>
+                    }
+                  </td>
                   <td>
                     <span class="summary">
-                      <b>{{ project.entry }}</b>
+                      <b>
+                        <ng-container
+                          [ngTemplateOutlet]="value"
+                          [ngTemplateOutletContext]="{
+                            $implicit: project.entry,
+                            filled: project.filled?.has('entry'),
+                          }" />
+                      </b>
                       @if (project.estimate) {
                         &ngsp;
                         <span class="summary__estimate">{{ project.estimate }}</span>
@@ -106,6 +191,7 @@
                     @if (project.bar; as bar) {
                       <i
                         [class.sow]="project.sow"
+                        [class.green]="project.green"
                         [style.left.%]="bar.left"
                         [style.width.%]="bar.width"></i>
                     }
@@ -127,10 +213,19 @@
         @for (project of month.projects; track project.key) {
           <li class="project">
             <span class="picture" aria-hidden="true">
-              <mat-icon [svgIcon]="project.sow ? 'hortinis:sown' : 'hortinis:plant'" />
+              <mat-icon
+                [svgIcon]="
+                  project.green ? 'hortinis:leaf' : project.sow ? 'hortinis:sown' : 'hortinis:plant'
+                " />
             </span>
             <span class="project__text">
-              <span class="name">{{ project.name }}</span>
+              <span class="name">
+                {{ project.name }}
+                @if (project.tag) {
+                  &ngsp;
+                  <span class="tag">{{ project.tag }}</span>
+                }
+              </span>
               &ngsp;
               <span class="line">{{ project.dates }} · {{ project.space }}</span>
               &ngsp;
@@ -145,6 +240,23 @@
                   <span class="summary__estimate">{{ project.estimate }}</span>
                 }
               </span>
+              @for (line of [project.seedlings, project.freeBy]; track $index) {
+                @if (line) {
+                  &ngsp;
+                  <span class="quiet">{{ line }}</span>
+                }
+              }
+              @if (project.filledText) {
+                &ngsp;
+                <span class="mark">
+                  <mat-icon svgIcon="hortinis:fill" />
+                  <span>{{ project.filledText }}</span>
+                </span>
+              }
+              @if (project.note) {
+                &ngsp;
+                <span class="quiet">{{ project.note }}</span>
+              }
             </span>
           </li>
         }
@@ -159,11 +271,17 @@
       <span>{{ language.text(problem) }}</span>
     </p>
   }
+  @if (wide() && !problem() && toCheck(); as text) {
+    <p class="foot__note">
+      <mat-icon svgIcon="hortinis:fill" />
+      <span>{{ text }}</span>
+    </p>
+  }
   <button
     matButton="filled"
     type="button"
     class="create"
-    [disabled]="creating() || !count()"
+    [disabled]="creating() || !count() || !tasks()"
     (click)="create.emit()">
     @if (canRetry()) {
       <mat-icon svgIcon="hortinis:retry" />

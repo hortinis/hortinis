@@ -1,0 +1,40 @@
+<div class="sheet">
+  <div class="sheet__head">
+    @if (!wide()) {
+      <button
+        matIconButton
+        type="button"
+        [aria-label]="language.text('back')"
+        [matDialogClose]="undefined">
+        <mat-icon svgIcon="hortinis:back" />
+      </button>
+    }
+    <h2 mat-dialog-title tabindex="-1">{{ language.text('chooseASpace') }}</h2>
+  </div>
+  <mat-dialog-content class="sheet__body">
+    <p class="intro">{{ data.intro }}</p>
+    <ul>
+      @for (space of data.spaces; track space.id) {
+        <li>
+          <button type="button" class="space" [matDialogClose]="space.id">
+            <span class="space__text">
+              <b>{{ space.name }}</b>
+              &ngsp;
+              <span>{{ space.text }}</span>
+            </span>
+            <mat-icon svgIcon="hortinis:chevron-right" />
+          </button>
+        </li>
+      }
+    </ul>
+  </mat-dialog-content>
+  @if (wide()) {
+    <mat-dialog-actions class="sheet__foot">
+      <div class="sheet__buttons">
+        <button matButton type="button" [matDialogClose]="undefined">
+          {{ language.text('cancel') }}
+        </button>
+      </div>
+    </mat-dialog-actions>
+  }
+</div>

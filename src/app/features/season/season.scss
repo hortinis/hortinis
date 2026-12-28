@@ -40,7 +40,157 @@
   }
 }
 
-.no-spaces {
+.outcome {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 0 8px;
+  margin: 0 0 12px;
+  padding: 12px 8px 4px 14px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: season.$growing;
+  color: season.$on-ready;
+
+  @media #{season.$wide} {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 52px;
+    padding: 6px 8px 6px 16px;
+    border-radius: 12px;
+  }
+
+  > mat-icon {
+    flex: none;
+    width: 22px;
+    height: 22px;
+  }
+
+  h2,
+  p {
+    margin: 0;
+  }
+
+  h2 {
+    font: 600 1rem/1.375rem system-ui;
+  }
+
+  &__text {
+    flex: 1;
+    font: 400 0.875rem/1.25rem system-ui;
+
+    @media #{season.$wide} {
+      h2,
+      p {
+        display: inline;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+      }
+
+      h2::after {
+        content: ' · ';
+        font-weight: 400;
+      }
+    }
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    gap: 0 4px;
+    margin-left: 18px;
+
+    @media #{season.$wide} {
+      margin: 0;
+    }
+
+    button {
+      min-height: 44px;
+
+      --mat-button-text-label-text-color: currentColor;
+      --mat-button-outlined-label-text-color: currentColor;
+      --mat-button-outlined-outline-color: currentColor;
+    }
+  }
+
+  &--frost {
+    border-color: season.$fill-line;
+    background: season.$filled;
+    color: season.$on-filled;
+  }
+
+  &--frost &__actions {
+    gap: 8px 4px;
+    margin: 8px 0 8px 12px;
+
+    @media #{season.$wide} {
+      margin: 0;
+    }
+  }
+
+  &--plain {
+    padding-bottom: 12px;
+    background: var(--hortinis-field);
+    color: var(--mat-sys-on-surface);
+  }
+}
+
+.alert.outcome {
+  @include season.alert;
+
+  color: var(--mat-sys-on-surface);
+}
+
+.strip {
+  padding: 0 32px;
+}
+
+.busy {
+  opacity: 0.55;
+}
+
+.spin {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  border: 2.5px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  vertical-align: -4px;
+  animation: spin 1s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.foot > .foot__square {
+  flex: 0 0 52px;
+  min-width: 52px;
+  padding: 0;
+
+  mat-icon {
+    width: 24px;
+    height: 24px;
+    margin: 0;
+  }
+}
+
+.foot > .foot__whole {
+  flex: 1 1 100%;
+}
+
+.no-spaces,
+.no-catalog {
   display: flex;
   gap: 10px;
   align-items: flex-start;

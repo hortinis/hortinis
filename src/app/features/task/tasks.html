@@ -149,6 +149,7 @@
                       @let done = doneIds().has(task.id);
                       @let due = dueText(task);
                       @let target = targetText(task);
+                      @let until = untilText(task);
                       <li
                         class="task"
                         [class.task--done]="done"
@@ -169,17 +170,27 @@
                           <span class="task__text">
                             <span class="task__title">{{ task.title }}</span>
                             @if (wide) {
-                              @if (target) {
-                                <span class="task__meta">{{ target }}</span>
+                              @if (until || target) {
+                                <span class="task__meta">
+                                  {{ until }}
+                                  @if (until && target) {
+                                    ·
+                                  }
+                                  {{ target }}
+                                </span>
                               }
-                            } @else if (due || target) {
+                            } @else if (due || until || target) {
                               <span class="task__meta">
                                 @if (due) {
                                   <span class="task__due" [class.task__overdue]="overdue(task)">
                                     {{ due }}
                                   </span>
                                 }
-                                @if (due && target) {
+                                @if (due && (until || target)) {
+                                  ·
+                                }
+                                {{ until }}
+                                @if (until && target) {
                                   ·
                                 }
                                 {{ target }}
