@@ -113,6 +113,19 @@ describe('SunSheet', () => {
     expect(radio(1, 'Shade').ariaChecked).toBe('true');
   });
 
+  it('does not show an earlier failure when it opens again', async () => {
+    vi.spyOn(TestBed.inject(SpaceService), 'setSun').mockRejectedValueOnce(new Error('quota'));
+    await open();
+    radio(1, 'Shade').click();
+    await stable();
+    expect(dialog().querySelector('[role="alert"]')).not.toBeNull();
+
+    TestBed.inject(MatDialog).closeAll();
+    await stable();
+    await open();
+    expect(dialog().querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('has a Close button on a phone only', async () => {
     await open();
     expect(dialog().querySelector('button[aria-label="Close"]')).not.toBeNull();

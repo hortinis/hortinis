@@ -29,4 +29,8 @@ export class SunSheet {
   protected readonly data = inject<SunSheetData>(MAT_DIALOG_DATA);
   protected readonly spaces = inject(SpaceService).spaces(() => this.data.gardenId);
   protected readonly saving = inject(SunSaving);
+
+  constructor() {
+    this.saving.forget();
+  }
 }

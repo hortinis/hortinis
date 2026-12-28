@@ -81,6 +81,10 @@ export class SpaceSheet {
     );
   });
 
+  constructor() {
+    this.saving.forget();
+  }
+
   protected close(result: SpaceSheetResult): void {
     this.dialog.close(result);
   }

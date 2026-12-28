@@ -27,7 +27,7 @@ export class SunSaving {
     this.counts.update((all) => ({ ...all, [spaceId]: ok ? 0 : (all[spaceId] ?? 0) + 1 }));
   }
 
-  /** Forgets the failures of an earlier visit. */
+  /** Forgets earlier failures. The Plan page and each dialog start without any. */
   forget(): void {
     this.counts.set({});
   }
