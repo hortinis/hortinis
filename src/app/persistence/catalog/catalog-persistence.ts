@@ -1,6 +1,7 @@
 import { inject, Service } from '@angular/core';
 import {
   type CatalogEntry,
+  type CatalogRecord,
   type CatalogRecordKind,
   CatalogImportError,
 } from '../../features/catalog-preview/catalog-record';
@@ -9,6 +10,17 @@ import { HortinisDatabase } from '../hortinis-database';
 import type { CatalogImage, CatalogSnapshot, CatalogSnapshotState } from './catalog-records';
 
 const preview = 'preview';
+
+/** Reads the records of one snapshot, inside one transaction. */
+export interface CatalogReader {
+  byKind(kind: CatalogRecordKind): Promise<CatalogEntry[]>;
+  bySubject(subjectId: string): Promise<CatalogEntry[]>;
+  /**
+   * Records by ID, requested together and each once: some reviews are over 1 MB and shared by
+   * many facts. One that is not in the snapshot is missing from the map.
+   */
+  getMany(ids: Iterable<string>): Promise<Map<string, CatalogRecord>>;
+}
 
 @Service()
 export class CatalogPersistence {
@@ -165,45 +177,28 @@ export class CatalogPersistence {
     });
   }
 
-  async withSubject<T>(
-    snapshotId: string,
-    subjectId: string,
-    project: (
-      entries: CatalogEntry[],
-      get: (id: string) => Promise<CatalogEntry | undefined>,
-    ) => Promise<T>,
-  ): Promise<T | undefined> {
-    return await this.database.transaction('r', this.state, this.records, async () => {
-      if ((await this.state.get(preview))?.active?.id !== snapshotId) {
-        return undefined;
-      }
-      const entries = await this.records
-        .where('[snapshotId+subjectId]')
-        .equals([snapshotId, subjectId])
-        .toArray();
-      return await project(entries, (id) => this.records.get([snapshotId, id]));
-    });
-  }
-
   /**
-   * Reads records of the active snapshot in one transaction, by kind or by ID. `undefined`
-   * when the snapshot is no longer active.
+   * Reads records of the active snapshot in one transaction. `undefined` when the snapshot is no
+   * longer active.
    */
   async withSnapshot<T>(
     snapshotId: string,
-    project: (
-      byKind: (kind: CatalogRecordKind) => Promise<CatalogEntry[]>,
-      get: (id: string) => Promise<CatalogEntry | undefined>,
-    ) => Promise<T>,
+    project: (read: CatalogReader) => Promise<T>,
   ): Promise<T | undefined> {
     return await this.database.transaction('r', this.state, this.records, async () => {
       if ((await this.state.get(preview))?.active?.id !== snapshotId) {
         return undefined;
       }
-      return await project(
-        (kind) => this.byKind(snapshotId, kind),
-        (id) => this.records.get([snapshotId, id]),
-      );
+      return await project({
+        byKind: (kind) => this.byKind(snapshotId, kind),
+        bySubject: (subjectId) =>
+          this.records.where('[snapshotId+subjectId]').equals([snapshotId, subjectId]).toArray(),
+        getMany: async (ids) => {
+          const keys = Array.from(new Set(ids), (id): [string, string] => [snapshotId, id]);
+          const found = await this.records.bulkGet(keys);
+          return new Map(found.flatMap((entry) => (entry ? [[entry.id, entry.record]] : [])));
+        },
+      });
     });
   }
 

@@ -134,30 +134,28 @@ export class CropCatalog {
    * the live pointer then loads the crops again.
    */
   private async descriptions(snapshotId: string): Promise<Descriptions> {
-    const descriptions = await this.persistence.withSnapshot(snapshotId, async (byKind, get) => {
-      const facts = new Map<string, CatalogRecord[]>();
-      const reviews = new Map<string, CatalogRecord>();
-      for (const { subjectId, record } of await byKind('plant-fact')) {
-        if (subjectId && isDescriptionFact(record)) {
-          facts.set(subjectId, [...(facts.get(subjectId) ?? []), record]);
+    const descriptions = await this.persistence.withSnapshot(
+      snapshotId,
+      async ({ byKind, getMany }) => {
+        const facts = new Map<string, CatalogRecord[]>();
+        for (const { subjectId, record } of await byKind('plant-fact')) {
+          if (subjectId && isDescriptionFact(record)) {
+            facts.set(subjectId, [...(facts.get(subjectId) ?? []), record]);
+          }
         }
-      }
-      const reviewIds = [...facts.values()].flat().map((fact) => String(fact['reviewId']));
-      for (const id of new Set(reviewIds)) {
-        const review = await get(id);
-        if (review) {
-          reviews.set(id, review.record);
+        const reviews = await getMany(
+          [...facts.values()].flat().map((fact) => String(fact['reviewId'])),
+        );
+        const texts = new Map<string, CropDescription['text']>();
+        for (const [subjectId, subjectFacts] of facts) {
+          const description = cropDescription(subjectFacts, reviews);
+          if (description) {
+            texts.set(subjectId, description.text);
+          }
         }
-      }
-      const texts = new Map<string, CropDescription['text']>();
-      for (const [subjectId, subjectFacts] of facts) {
-        const description = cropDescription(subjectFacts, reviews);
-        if (description) {
-          texts.set(subjectId, description.text);
-        }
-      }
-      return texts;
-    });
+        return texts;
+      },
+    );
     return descriptions ?? new Map();
   }
 }

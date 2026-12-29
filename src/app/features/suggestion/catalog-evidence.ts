@@ -9,10 +9,14 @@ import {
   type Signal,
   untracked,
 } from '@angular/core';
-import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
+import {
+  CatalogPersistence,
+  type CatalogReader,
+} from '../../persistence/catalog/catalog-persistence';
 import { liveResource } from '../../persistence/live-resource';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { type HortinisUuid } from '../../utils/uuid-v7';
+import { type CatalogEntry } from '../catalog-preview/catalog-record';
 import { type Guide } from '../guide';
 import { growingGuide, guidePredicates } from '../guide/guide.rule';
 import { type PlantName } from '../planting';
@@ -154,6 +158,33 @@ function activeSnapshot(
 }
 
 /**
+ * What the shown rules and the facts of `predicates` in `entries` refer to, by ID: their reviews,
+ * contexts and evidence references, then the sources of these and the places of yields and rules.
+ */
+async function relatedRecords(
+  entries: readonly CatalogEntry[],
+  predicates: readonly string[],
+  getMany: CatalogReader['getMany'],
+): Promise<Map<string, CatalogRecord>> {
+  const facts = entries.filter(
+    ({ kind, record }) => kind === 'plant-fact' && predicates.includes(String(record['predicate'])),
+  );
+  const rules = entries.filter(({ kind, record }) => isShownRule(kind, record));
+  const related = await getMany([
+    ...facts.flatMap(({ record }) => factReferenceIds(record)),
+    ...rules.flatMap(({ record }) => ruleReferenceIds(record)),
+  ]);
+  const placed = [...facts.filter(({ record }) => record['predicate'] === 'yield'), ...rules];
+  const further = await getMany([
+    ...[...related.values()].flatMap((record) => sourceIdOf(record) ?? []),
+    ...placed.flatMap(({ record }) =>
+      geographicContextIds(related.get(String(record['contextId']))),
+    ),
+  ]);
+  return new Map([...related, ...further]);
+}
+
+/**
  * Watering evidence, sowing and planting windows, growing guides, season spacings and yields and
  * the facts of automatic planning from the active catalog snapshot, for a planting, a crop project or a season draft
  * (ADR-0025). The catalog only supplies what is read here; this service evaluates nothing in it.
@@ -289,18 +320,21 @@ export class CatalogEvidenceService {
         const before = untracked(loaded);
         const kept = before?.snapshotId === catalog?.id ? before?.rows : undefined;
         const read = new Map<HortinisUuid, { row: SeasonRow; facts: SeasonFacts }>();
+        const changed: SeasonRow[] = [];
         for (const row of rows) {
           const known = kept?.get(row.id);
-          const found =
-            known && sameEvidencePlanting(known.row, row)
-              ? known.facts
-              : await this.seasonFactsIn(catalog, row);
-          // Another snapshot became active during the read: the live pointer starts a new one.
-          if (!found) {
-            return undefined;
+          if (known && sameEvidencePlanting(known.row, row)) {
+            read.set(row.id, { row, facts: known.facts });
+          } else {
+            changed.push(row);
           }
-          read.set(row.id, { row, facts: found });
         }
+        const found = changed.length ? await this.seasonFactsIn(catalog, changed) : [];
+        // Another snapshot became active during the read: the live pointer starts a new one.
+        if (!found) {
+          return undefined;
+        }
+        changed.forEach((row, index) => read.set(row.id, { row, facts: found[index]! }));
         return { snapshotId: catalog?.id, rows: read };
       },
     });
@@ -348,34 +382,25 @@ export class CatalogEvidenceService {
   /** A plain read of the catalog spacings and yields for a crop and variety. */
   async readSeasonFacts(planting: EvidencePlanting): Promise<SeasonFacts> {
     for (;;) {
-      const facts = await this.seasonFactsIn(await this.snapshot(), planting);
+      const facts = await this.seasonFactsIn(await this.snapshot(), [planting]);
       // `undefined` means another snapshot became active during the read: read it instead.
       if (facts) {
-        return facts;
+        return facts[0]!;
       }
     }
   }
 
   private async seasonFactsIn(
     snapshot: CatalogSnapshotRef | null | undefined,
-    planting: EvidencePlanting,
-  ): Promise<SeasonFacts | undefined> {
-    if (planting.crop.source === 'own') {
-      return { status: 'own-crop' };
-    }
-    if (!snapshot) {
-      return { status: 'no-catalog' };
-    }
-    const subjects = await this.subjectChain(snapshot.id, planting, seasonPredicates);
-    return (
-      subjects && {
-        status: 'facts',
-        release: snapshot.release,
-        spacings: catalogSpacings(subjects, snapshot.release),
-        defaults: defaultSpacings(subjects, snapshot.release),
-        yields: catalogYields(subjects, snapshot.release),
-      }
-    );
+    plantings: readonly EvidencePlanting[],
+  ): Promise<SeasonFacts[] | undefined> {
+    return this.factsIn(snapshot, plantings, seasonPredicates, (subjects, release) => ({
+      status: 'facts',
+      release,
+      spacings: catalogSpacings(subjects, release),
+      defaults: defaultSpacings(subjects, release),
+      yields: catalogYields(subjects, release),
+    }));
   }
 
   /**
@@ -397,33 +422,25 @@ export class CatalogEvidenceService {
     plantings: readonly EvidencePlanting[],
   ): Promise<PlanningFacts[] | undefined> {
     const predicates = [...seasonPredicates, ...planningPredicates];
-    const read = new Map<string, PlanningFacts>();
-    const result: PlanningFacts[] = [];
-    for (const planting of plantings) {
-      if (planting.crop.source === 'own') {
-        result.push({ status: 'own-crop' });
-        continue;
+    return this.factsIn(snapshot, plantings, predicates, planningFacts);
+  }
+
+  /** The facts `project` finds for each planting, in the order given, all from one read. */
+  private async factsIn<T>(
+    snapshot: CatalogSnapshotRef | null | undefined,
+    plantings: readonly EvidencePlanting[],
+    predicates: readonly string[],
+    project: (subjects: SubjectRecords[], release: string) => T,
+  ): Promise<(T | { status: 'own-crop' } | { status: 'no-catalog' })[] | undefined> {
+    const chains = snapshot
+      ? await this.subjectChains(snapshot.id, plantings, predicates)
+      : plantings.map(() => []);
+    return chains?.map((subjects, index) => {
+      if (plantings[index]?.crop.source === 'own') {
+        return { status: 'own-crop' };
       }
-      if (!snapshot) {
-        result.push({ status: 'no-catalog' });
-        continue;
-      }
-      // The same crop often comes several times, as in last year's plantings.
-      const key = evidenceSubjects(planting.crop, planting.variety)
-        .map(({ subjectId }) => subjectId)
-        .join(' ');
-      let facts = read.get(key);
-      if (!facts) {
-        const subjects = await this.subjectChain(snapshot.id, planting, predicates);
-        if (!subjects) {
-          return undefined;
-        }
-        facts = planningFacts(subjects, snapshot.release);
-        read.set(key, facts);
-      }
-      result.push(facts);
-    }
-    return result;
+      return snapshot ? project(subjects, snapshot.release) : { status: 'no-catalog' };
+    });
   }
 
   /**
@@ -483,7 +500,7 @@ export class CatalogEvidenceService {
     if (!snapshot) {
       return { status: 'no-catalog' };
     }
-    const subjects = await this.subjectChain(snapshot.id, planting, guidePredicates);
+    const [subjects] = (await this.subjectChains(snapshot.id, [planting], guidePredicates)) ?? [];
     return subjects && growingGuide(subjects, planting.variety, snapshot.release);
   }
 
@@ -491,7 +508,7 @@ export class CatalogEvidenceService {
     snapshot: CatalogSnapshotRef,
     planting: EvidencePlanting,
   ): Promise<CatalogWindows | undefined> {
-    const subjects = await this.subjectChain(snapshot.id, planting);
+    const [subjects] = (await this.subjectChains(snapshot.id, [planting])) ?? [];
     if (!subjects) {
       return undefined;
     }
@@ -505,7 +522,7 @@ export class CatalogEvidenceService {
     snapshot: { id: string; release: string },
     planting: EvidencePlanting,
   ): Promise<CatalogEvidence | undefined> {
-    const subjects = await this.subjectChain(snapshot.id, planting);
+    const [subjects] = (await this.subjectChains(snapshot.id, [planting])) ?? [];
     if (!subjects) {
       return undefined;
     }
@@ -516,32 +533,45 @@ export class CatalogEvidenceService {
   }
 
   /**
-   * The records of a planting's catalog variety, crop and broader crop that are in the
-   * snapshot, with what the facts of `predicates` refer to; `undefined` when the snapshot is
-   * no longer active.
+   * For each planting, the records of its catalog variety, crop and broader crop that are in the
+   * snapshot, with what the facts of `predicates` refer to. All are read in one transaction, each
+   * record once, and share their related records. `undefined` when the snapshot is no longer
+   * active.
    */
-  private async subjectChain(
+  private subjectChains(
     snapshotId: string,
-    { crop, variety }: EvidencePlanting,
+    plantings: readonly EvidencePlanting[],
     predicates: readonly string[] = wateringPredicates,
-  ): Promise<SubjectRecords[] | undefined> {
-    const subjects: SubjectRecords[] = [];
-    const queue: EvidenceSubject[] = evidenceSubjects(crop, variety);
-    for (let next = queue.shift(); next; next = queue.shift()) {
-      const records = await this.subjectRecords(snapshotId, next, predicates);
-      if (records === undefined) {
-        return undefined;
+  ): Promise<SubjectRecords[][] | undefined> {
+    return this.persistence.withSnapshot(snapshotId, async ({ bySubject, getMany }) => {
+      const named = plantings.map(({ crop, variety }) => evidenceSubjects(crop, variety));
+      const subjects = await getMany(named.flat().map(({ subjectId }) => subjectId));
+      const chains = named.map((chain) => {
+        const crop = subjects.get(chain.find(({ scope }) => scope === 'crop')?.subjectId ?? '');
+        const broader = crop && broaderCropId(crop);
+        return broader
+          ? [...chain, { scope: 'broader-crop', subjectId: broader } satisfies EvidenceSubject]
+          : chain;
+      });
+      const parents = chains.flat().filter(({ subjectId }) => !subjects.has(subjectId));
+      for (const [id, record] of await getMany(parents.map(({ subjectId }) => subjectId))) {
+        subjects.set(id, record);
       }
-      if (!records) {
-        continue;
-      }
-      subjects.push(records);
-      const broader = next.scope === 'crop' ? broaderCropId(records.subject) : undefined;
-      if (broader) {
-        queue.push({ scope: 'broader-crop', subjectId: broader });
-      }
-    }
-    return subjects;
+      const entries = new Map(
+        await Promise.all(
+          Array.from(subjects.keys(), async (id) => [id, await bySubject(id)] as const),
+        ),
+      );
+      const related = await relatedRecords([...entries.values()].flat(), predicates, getMany);
+      return chains.map((chain) =>
+        chain.flatMap(({ scope, subjectId }) => {
+          const subject = subjects.get(subjectId);
+          return subject
+            ? [{ scope, subject, entries: entries.get(subjectId) ?? [], related }]
+            : [];
+        }),
+      );
+    });
   }
 
   /**
@@ -606,7 +636,7 @@ export class CatalogEvidenceService {
     snapshot: CatalogSnapshotRef,
     predicates: readonly EvidencePredicate[],
   ): Promise<SubjectFacts | undefined> {
-    return this.persistence.withSnapshot(snapshot.id, async (byKind, get) => {
+    return this.persistence.withSnapshot(snapshot.id, async ({ byKind, getMany }) => {
       const [facts, concepts, names] = await Promise.all([
         byKind('plant-fact'),
         byKind('plant-concept'),
@@ -622,25 +652,10 @@ export class CatalogEvidenceService {
       const selected = facts.filter(({ record }) =>
         predicates.includes(record['predicate'] as EvidencePredicate),
       );
-      const related = new Map<string, CatalogRecord>();
-      const load = async (id: string | undefined) => {
-        const record = id === undefined ? undefined : (related.get(id) ?? (await get(id))?.record);
-        if (id !== undefined && record) {
-          related.set(id, record);
-        }
-        return record;
-      };
-      for (const { record } of selected) {
-        for (const id of factReferenceIds(record)) {
-          await load(sourceIdOf(await load(id)));
-        }
-      }
+      const related = await relatedRecords(selected, predicates, getMany);
+      const subjects = await getMany(selected.flatMap(({ subjectId }) => subjectId ?? []));
       const items = new Map<string, EvidenceItem[]>();
-      for (const subjectId of new Set(selected.map(({ subjectId }) => subjectId))) {
-        const subject = subjectId && (await get(subjectId))?.record;
-        if (!subject) {
-          continue;
-        }
+      for (const [subjectId, subject] of subjects) {
         const entries = [
           ...selected.filter((entry) => entry.subjectId === subjectId),
           ...names.filter((entry) => entry.subjectId === subjectId),
@@ -655,52 +670,6 @@ export class CatalogEvidenceService {
         }
       }
       return { release: snapshot.release, items, broader };
-    });
-  }
-
-  /**
-   * One subject's records in one read: `null` when the subject is not in the snapshot,
-   * `undefined` when the snapshot is no longer active.
-   */
-  private subjectRecords(
-    snapshotId: string,
-    { scope, subjectId }: EvidenceSubject,
-    predicates: readonly string[],
-  ): Promise<SubjectRecords | null | undefined> {
-    return this.persistence.withSubject(snapshotId, subjectId, async (entries, get) => {
-      const subject = (await get(subjectId))?.record;
-      if (!subject) {
-        return null;
-      }
-      const related = new Map<string, CatalogRecord>();
-      const load = async (id: string | undefined) => {
-        const record = id === undefined ? undefined : (related.get(id) ?? (await get(id))?.record);
-        if (id !== undefined && record) {
-          related.set(id, record);
-        }
-        return record;
-      };
-      for (const { kind, record } of entries) {
-        if (kind === 'plant-fact' && predicates.includes(String(record['predicate']))) {
-          for (const id of factReferenceIds(record)) {
-            await load(sourceIdOf(await load(id)));
-          }
-          if (record['predicate'] === 'yield') {
-            for (const id of geographicContextIds(related.get(String(record['contextId'])))) {
-              await load(id);
-            }
-          }
-        }
-        if (isShownRule(kind, record)) {
-          for (const id of ruleReferenceIds(record)) {
-            await load(sourceIdOf(await load(id)));
-          }
-          for (const id of geographicContextIds(related.get(String(record['contextId'])))) {
-            await load(id);
-          }
-        }
-      }
-      return { scope, subject, entries, related };
     });
   }
 }

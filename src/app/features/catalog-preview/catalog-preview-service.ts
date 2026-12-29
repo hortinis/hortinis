@@ -199,7 +199,8 @@ export class CatalogPreviewService {
   }
 
   subject(snapshotId: string, subjectId: string) {
-    return this.persistence.withSubject(snapshotId, subjectId, async (entries, get) => {
+    return this.persistence.withSnapshot(snapshotId, async ({ bySubject, getMany }) => {
+      const entries = await bySubject(subjectId);
       const pending = new Map<string, Promise<CatalogRecord | undefined>>();
       const record = (id: unknown) => {
         if (typeof id !== 'string') {
@@ -207,7 +208,7 @@ export class CatalogPreviewService {
         }
         let lookup = pending.get(id);
         if (!lookup) {
-          lookup = get(id).then((value) => value?.record);
+          lookup = getMany([id]).then((found) => found.get(id));
           pending.set(id, lookup);
         }
         return lookup;
