@@ -15,8 +15,9 @@ export type CropKind = Extract<PlanningFacts, { status: 'facts' }>['kind'];
 const kindPredicates: readonly unknown[] = ['rotation_classification', 'care_guidance'];
 
 /**
- * The kind of every crop of the active catalog, for the crop picker. Reading the planning facts
- * crop by crop takes seconds for a whole catalog, so this reads the few that matter in one go.
+ * The kind of every crop of the active catalog, for the crop picker. Reading all the planning
+ * facts of a whole catalog makes the picker open twice as slowly, so this reads the few that
+ * matter.
  */
 @Service()
 export class CropKinds {
@@ -27,24 +28,21 @@ export class CropKinds {
     const active = await this.persistence.activeSnapshot();
     const kinds =
       active &&
-      (await this.persistence.withSnapshot(active.id, async (byKind, get) => {
+      (await this.persistence.withSnapshot(active.id, async ({ byKind, getMany }) => {
         const [facts, concepts] = await Promise.all([
           byKind('plant-fact'),
           byKind('plant-concept'),
         ]);
         const entries = new Map<string, SubjectRecords['entries'][number][]>();
-        const reviews = new Map<string, CatalogRecord>();
         for (const { kind, subjectId, record } of facts) {
           if (!subjectId || !kindPredicates.includes(record['predicate'])) {
             continue;
           }
           entries.set(subjectId, [...(entries.get(subjectId) ?? []), { kind, record }]);
-          const reviewId = String(record['reviewId']);
-          const review = reviews.has(reviewId) ? undefined : await get(reviewId);
-          if (review) {
-            reviews.set(reviewId, review.record);
-          }
         }
+        const reviews = await getMany(
+          [...entries.values()].flat().map(({ record }) => String(record['reviewId'])),
+        );
         const crops = new Map(concepts.map(({ record }) => [record.id, record]));
         const records = (
           subject: CatalogRecord | undefined,

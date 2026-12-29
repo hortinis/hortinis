@@ -46,6 +46,25 @@ describe('CatalogEvidenceService', () => {
     );
   }
 
+  /** The subjects read from now on, one entry per read. */
+  function subjectsRead(): string[] {
+    const persistence = TestBed.inject(CatalogPersistence);
+    const withSnapshot = persistence.withSnapshot.bind(persistence);
+    const subjects: string[] = [];
+    vi.spyOn(persistence, 'withSnapshot').mockImplementation((id, project) =>
+      withSnapshot(id, (read) =>
+        project({
+          ...read,
+          bySubject: (subjectId) => {
+            subjects.push(subjectId);
+            return read.bySubject(subjectId);
+          },
+        }),
+      ),
+    );
+    return subjects;
+  }
+
   async function settled(read: () => boolean): Promise<void> {
     for (let attempt = 0; attempt < 100 && !read(); attempt++) {
       await TestBed.inject(ApplicationRef).whenStable();
@@ -513,7 +532,7 @@ describe('CatalogEvidenceService', () => {
         );
         await settled(() => guide.value()?.status === 'guide');
         const shown = guide.value();
-        const read = vi.spyOn(TestBed.inject(CatalogPersistence), 'withSubject');
+        const read = vi.spyOn(TestBed.inject(CatalogPersistence), 'withSnapshot');
         const active = vi.spyOn(TestBed.inject(CatalogPersistence), 'activeSnapshot');
 
         // Starts staging another release, which writes the catalog state only.
@@ -582,7 +601,8 @@ describe('CatalogEvidenceService', () => {
       });
 
       it('reads many crops in order, each once, with the season facts', async () => {
-        const reads = vi.spyOn(TestBed.inject(CatalogPersistence), 'withSubject');
+        const reads = subjectsRead();
+        const { withSnapshot: transactions } = TestBed.inject(CatalogPersistence);
         const [tomato, carrot, again, gone] = await read(
           ['planning_tomato'],
           ['planning_carrot'],
@@ -590,11 +610,8 @@ describe('CatalogEvidenceService', () => {
           ['gone_crop'],
         );
 
-        expect(reads.mock.calls.map(([, subjectId]) => subjectId)).toEqual([
-          'planning_tomato',
-          'planning_carrot',
-          'gone_crop',
-        ]);
+        expect(reads).toEqual(['planning_tomato', 'planning_carrot']);
+        expect(transactions).toHaveBeenCalledTimes(1);
         expect(again).toEqual(tomato);
         expect(gone).toMatchObject({ kind: 'missing', harvest: {} });
         expect(carrot).toMatchObject({ kind: 'crop', family: { family: 'carrot' } });
@@ -664,20 +681,30 @@ describe('CatalogEvidenceService', () => {
         ]);
       });
 
-      it('reads every crop again when the catalog is replaced during the read', async () => {
+      it.each([
+        ['one crop', ['planning_tomato']],
+        ['many crops', ['planning_tomato', 'planning_carrot']],
+      ])('reads %s again when the catalog changes during the read', async (_, crops) => {
         const persistence = TestBed.inject(CatalogPersistence);
-        const withSubject = persistence.withSubject.bind(persistence);
-        let calls = 0;
-        vi.spyOn(persistence, 'withSubject').mockImplementation(async (...args) => {
-          if (++calls === 2) {
-            await install(previewFixture({ gardenPlanning: true, version: '2.0.0' }));
-          }
-          return withSubject(...args);
+        const withSnapshot = persistence.withSnapshot.bind(persistence);
+        const results: unknown[] = [];
+        let change: (() => Promise<void>) | undefined;
+        vi.spyOn(persistence, 'withSnapshot').mockImplementation(async (id, project) => {
+          const now = change;
+          change = undefined;
+          await now?.();
+          const result = await withSnapshot(id, project);
+          results.push(result);
+          return result;
         });
+        const releases = async () =>
+          (await read(...crops.map((crop): [string] => [crop]))).map((item) => item?.release);
 
-        const facts = await read(['planning_tomato'], ['planning_carrot']);
-
-        expect(facts.map((item) => item?.release)).toEqual(['2.0.0', '2.0.0']);
+        change = () => install(previewFixture({ gardenPlanning: true, version: '2.0.0' }));
+        await expect(releases()).resolves.toEqual(crops.map(() => '2.0.0'));
+        change = () => persistence.rollback();
+        await expect(releases()).resolves.toEqual(crops.map(() => '1.0.0'));
+        expect(results.map((result) => result !== undefined)).toEqual([false, true, false, true]);
       });
     });
   });
@@ -785,6 +812,23 @@ describe('CatalogEvidenceService', () => {
         expect((await facts('twin_crop'))?.yields).toHaveLength(2);
       });
 
+      it('keeps a yield whose review, source or place is not in the snapshot', async () => {
+        const crop = (await facts('season_crop'))?.yields[0];
+        expect(crop).toHaveProperty('source');
+        const yields = async () => (await facts('season_crop'))?.yields[0];
+        const remove = (kind: string) =>
+          database.catalogRecords.filter((entry) => entry.kind === kind).delete();
+
+        await remove('geographic-context');
+        const unplaced = { ...crop, places: [] };
+        await expect(yields()).resolves.toEqual(unplaced);
+        await remove('source');
+        const unsourced = { ...unplaced, source: undefined };
+        await expect(yields()).resolves.toEqual(unsourced);
+        await remove('review');
+        await expect(yields()).resolves.toEqual({ ...unsourced, reviewStatus: undefined });
+      });
+
       it('finds nothing for a silent or missing crop', async () => {
         const nothing = {
           status: 'facts',
@@ -819,7 +863,7 @@ describe('CatalogEvidenceService', () => {
           await settled(() => facts.status() === 'resolved');
           const first = read('a');
           expect(first?.yields).toHaveLength(1);
-          const reads = vi.spyOn(TestBed.inject(CatalogPersistence), 'withSubject');
+          const reads = subjectsRead();
 
           rows.set([row('a', 'season_crop'), row('b', 'twin_crop')]);
           expect(read('a')).toBe(first);
@@ -836,10 +880,7 @@ describe('CatalogEvidenceService', () => {
           rows.set([row('b', 'chamber_crop')]);
           expect(read('b')?.yields).toHaveLength(1);
           expect(facts.value()?.size).toBe(1);
-          expect(reads.mock.calls.map(([, subjectId]) => subjectId)).toEqual([
-            'twin_crop',
-            'chamber_crop',
-          ]);
+          expect(reads).toEqual(['twin_crop', 'chamber_crop']);
         });
 
         it('reads nothing again when another field or the same snapshot is written', async () => {
@@ -847,7 +888,7 @@ describe('CatalogEvidenceService', () => {
           await settled(() => facts.status() === 'resolved');
           const before = facts.value();
           const catalogRecords = TestBed.inject(CatalogPersistence);
-          const reads = vi.spyOn(catalogRecords, 'withSubject');
+          const reads = vi.spyOn(catalogRecords, 'withSnapshot');
           const pointer = vi.spyOn(catalogRecords, 'activeSnapshot');
 
           rows.set([{ ...row('a', 'season_crop'), entry: { kind: 'count', amount: 6 } }]);
@@ -866,12 +907,12 @@ describe('CatalogEvidenceService', () => {
           const { facts, read } = live(row('a', 'season_crop'));
           await settled(() => read('a')?.release === '1.0.0');
           const persistence = TestBed.inject(CatalogPersistence);
-          const withSubject = persistence.withSubject.bind(persistence);
+          const withSnapshot = persistence.withSnapshot.bind(persistence);
           const gate = new EventTarget();
           const held = new Promise((resolve) => gate.addEventListener('open', resolve));
-          vi.spyOn(persistence, 'withSubject').mockImplementation(async (...args) => {
+          vi.spyOn(persistence, 'withSnapshot').mockImplementation(async (...args) => {
             await held;
-            return withSubject(...args);
+            return withSnapshot(...args);
           });
 
           await install(previewFixture({ version: '2.0.0' }));

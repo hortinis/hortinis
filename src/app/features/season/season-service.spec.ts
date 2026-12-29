@@ -3,8 +3,10 @@ import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { SeasonService } from './season-service';
 import { previewFixture } from '../../../../test/catalog-preview-fixture';
+import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { CropProjectPersistence } from '../../persistence/features/crop-project-persistence';
 import { GardenPersistence } from '../../persistence/features/garden-persistence';
+import { PlantingPersistence } from '../../persistence/features/planting-persistence';
 import { SeasonDraftPersistence } from '../../persistence/features/season-draft-persistence';
 import { SpacePersistence } from '../../persistence/features/space-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
@@ -553,8 +555,50 @@ describe('SeasonService', () => {
       expect(input()?.facts.get(bean.id)).toMatchObject({ status: 'facts', kind: 'crop' });
       expect(input()).toMatchObject({ today: '2027-01-19', lastFrost: { month: 3, day: 6 } });
 
-      await add(empty('planning_carrot'));
+      // Edits that change no crop read nothing from the catalog.
+      const reads = vi.spyOn(TestBed.inject(CatalogPersistence), 'withSnapshot');
+      const { facts } = input()!;
+      const edited: SeasonRow = {
+        ...bean,
+        start: 'sown',
+        spaceId: bed,
+        dates,
+        entry: { kind: 'count', amount: 6 },
+      };
+      await expect(service.changeRow(gardenId, edited)).resolves.toEqual({ ok: true });
+      await settled(() => input()?.rows[0]?.entry !== undefined);
+      expect(input()?.rows).toEqual([edited]);
+      expect(input()?.facts).toBe(facts);
+      expect(reads).not.toHaveBeenCalled();
+
+      const carrot = empty('planning_carrot');
+      await add(carrot);
       await settled(() => input()?.rows.length === 2);
+      expect(input()?.facts.get(carrot.id)).toMatchObject({ status: 'facts' });
+      expect(reads).toHaveBeenCalledTimes(1);
+
+      const onion = { ...carrot, crop: catalog('planning_onion') };
+      await expect(service.changeRow(gardenId, onion)).resolves.toEqual({ ok: true });
+      await settled(
+        () => input()?.rows[1]?.crop.source === 'catalog' && reads.mock.calls.length === 2,
+      );
+
+      const planting = generateUuidV7();
+      await TestBed.inject(PlantingPersistence).add(gardenId, planting, {
+        spaceId: bed,
+        crop: catalog('planning_tomato'),
+        start: 'planted',
+        date: day('2026-05-10'),
+      });
+      await settled(() => input()?.facts.get(planting)?.status === 'facts');
+      expect(reads).toHaveBeenCalledTimes(3);
+
+      await install(previewFixture({ gardenPlanning: true, version: '2.0.0' }));
+      await settled(() => {
+        const read = input()?.facts.get(bean.id);
+        return read?.status === 'facts' && read.release === '2.0.0';
+      });
+      expect(input()?.facts.size).toBe(3);
     });
   });
 

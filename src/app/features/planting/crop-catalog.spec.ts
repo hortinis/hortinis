@@ -289,7 +289,7 @@ describe('CropCatalog', () => {
         }),
       ]);
       await database.catalogState.put({ id: 'preview', active });
-      const get = vi.spyOn(database.catalogRecords, 'get');
+      const get = vi.spyOn(database.catalogRecords, 'bulkGet');
       const crops = TestBed.runInInjectionContext(() => TestBed.inject(CropCatalog).crops());
 
       await settled(() => !!described(crops.value())?.['bean']);
@@ -300,7 +300,7 @@ describe('CropCatalog', () => {
         plain: undefined,
       });
       // Only the reviews of description facts are read, each once though two facts share one.
-      const read = get.mock.calls.map(([key]) => (key as unknown as string[])[1]);
+      const read = get.mock.calls.flatMap(([keys]) => keys.map(([, id]) => id));
       expect(read.sort()).toEqual(['accepted', 'rejected']);
     });
 

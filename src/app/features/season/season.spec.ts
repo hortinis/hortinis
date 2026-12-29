@@ -1170,10 +1170,10 @@ describe('Season', () => {
         let release: () => void = () => undefined;
         const facts = new Promise<void>((resolve) => (release = resolve));
         const persistence = TestBed.inject(CatalogPersistence);
-        const withSubject = persistence.withSubject.bind(persistence);
-        vi.spyOn(persistence, 'withSubject').mockImplementation(async (...read) => {
+        const withSnapshot = persistence.withSnapshot.bind(persistence);
+        vi.spyOn(persistence, 'withSnapshot').mockImplementation(async (...read) => {
           await facts;
-          return withSubject(...read);
+          return withSnapshot(...read);
         });
         await openEarly(false, ready('season_crop'));
         await enter('Twin crop');

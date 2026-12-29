@@ -1,4 +1,4 @@
-import { inject, resource, type ResourceRef, Service } from '@angular/core';
+import { computed, inject, resource, type ResourceRef, Service } from '@angular/core';
 import {
   DraftChanged,
   ProjectsChanged,
@@ -11,7 +11,6 @@ import { GardenUnavailable, SpaceUnavailable } from '../../persistence/features/
 import { liveResource } from '../../persistence/live-resource';
 import { CLOCK } from '../../utils/clock';
 import { type CommandResult } from '../../utils/command-result';
-import { type LocalDate } from '../../utils/local-date.rule';
 import { Today } from '../../utils/today';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
 import { type EstimateBasis } from '../crop-project';
@@ -24,7 +23,8 @@ import {
   type SeedlingsTask,
   type UndoneTasks,
 } from '../season-draft';
-import { CatalogEvidenceService } from '../suggestion/catalog-evidence';
+import { CatalogEvidenceService, type FactsRead } from '../suggestion/catalog-evidence';
+import { sameEvidencePlanting } from '../suggestion/catalog-evidence.rule';
 import { type PlanningInput } from './planning-space.rule';
 import { checkRow, projectWindows, sameValue, type SeasonRowProblem } from './season-draft.rule';
 import { estimateBasis } from './season-estimate.rule';
@@ -44,6 +44,15 @@ export type SeasonFailure =
 
 /** What a run plans with but for the catalog and the day. */
 type GardenInput = Omit<PlanningInput, 'facts' | 'today' | 'rows'> & { rows: SeasonRow[] };
+
+/** A crop a run reads the catalog for: a draft row, a planting or a project. */
+type GardenCrop = Pick<SeasonRow, 'id' | 'crop' | 'variety'>;
+
+const cropsOf = ({ rows, plantings, projects }: GardenInput): GardenCrop[] => [
+  ...rows,
+  ...plantings,
+  ...projects,
+];
 
 /** Maps an expected persistence error to its failure; anything else is a bug and rethrown. */
 function failureOf(error: unknown): SeasonFailure {
@@ -159,11 +168,12 @@ export class SeasonService {
     if (!garden) {
       return { ok: false, failure: 'garden-unavailable' };
     }
-    const input = await this.withFacts(garden, this.clock.today());
+    const today = this.clock.today();
+    const facts = await this.readFacts(cropsOf(garden));
     const run: SeasonRun = {
       id: generateUuidV7(),
       before: garden.rows,
-      after: planSeason(input),
+      after: planSeason({ ...garden, today, facts }),
     };
     const result = sameValue(run.before, run.after)
       ? ({ ok: true } as const)
@@ -187,23 +197,58 @@ export class SeasonService {
   }
 
   /**
-   * Live, what a run would plan a garden with, for the reasons and problems the screens show.
-   * It loads again after a change of the garden, its crops, the draft or the catalog.
+   * Live, what a run would plan a garden with, for the reasons and problems the screens show. The
+   * catalog is read again only when a crop or the snapshot changes (ADR-0024).
    */
-  planning(gardenId: () => HortinisUuid | undefined): ResourceRef<PlanningInput | undefined> {
+  planning(gardenId: () => HortinisUuid | undefined): FactsRead<PlanningInput> {
     const garden = liveResource({ params: gardenId, query: (id) => this.readGarden(id) });
     const snapshot = liveResource({
       query: async () => (await this.evidence.snapshot())?.id ?? null,
     });
-    return resource({
-      params: ({ chain }) => ({
-        garden: chain(garden),
-        snapshotId: chain(snapshot),
-        today: this.today.date(),
-      }),
-      loader: async ({ params }) =>
-        params.garden ? this.withFacts(params.garden, params.today) : undefined,
+    const input = computed(() => (garden.hasValue() ? garden.value() : undefined));
+    const crops = computed(
+      () => {
+        const read = input();
+        return read ? cropsOf(read) : undefined;
+      },
+      {
+        equal: (a, b) =>
+          a === b ||
+          (!!a &&
+            !!b &&
+            a.length === b.length &&
+            a.every(
+              (crop, index) => crop.id === b[index]?.id && sameEvidencePlanting(crop, b[index]),
+            )),
+      },
+    );
+    const facts = resource({
+      params: ({ chain }) => {
+        const snapshotId = chain(snapshot);
+        const shown = crops();
+        return shown && { snapshotId, crops: shown };
+      },
+      loader: ({ params }) => this.readFacts(params.crops),
     });
+    const value = computed(() => {
+      const read = input();
+      return read && facts.hasValue()
+        ? { ...read, today: this.today.date(), facts: facts.value() }
+        : undefined;
+    });
+    return {
+      value,
+      status: computed(() => (garden.status() === 'resolved' ? facts.status() : garden.status())),
+      error: computed(() => garden.error() ?? facts.error()),
+      hasValue: () => value() !== undefined,
+      reload: () => {
+        for (const read of [garden, snapshot, facts]) {
+          if (read.error()) {
+            read.reload();
+          }
+        }
+      },
+    };
   }
 
   /** The garden's part of what a run plans with; `null` when the garden is gone. */
@@ -220,16 +265,10 @@ export class SeasonService {
     };
   }
 
-  private async withFacts(garden: GardenInput, today: LocalDate): Promise<PlanningInput> {
-    const crops = [...garden.rows, ...garden.plantings, ...garden.projects];
+  /** What the catalog says of each crop, by the ID of the row, planting or project. */
+  private async readFacts(crops: readonly GardenCrop[]): Promise<PlanningInput['facts']> {
     const facts = await this.evidence.readPlanningFacts(crops);
-    return {
-      ...garden,
-      today,
-      facts: new Map(
-        crops.map(({ id }, index) => [id, facts[index] ?? { status: 'no-catalog' as const }]),
-      ),
-    };
+    return new Map(crops.map(({ id }, index) => [id, facts[index]!]));
   }
 
   /**
