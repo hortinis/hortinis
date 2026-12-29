@@ -584,7 +584,16 @@ export class Season {
   private sowOnce(row: SeasonRow): void {
     const once: SeasonRow = { ...row, start: 'sown' };
     delete once.repeat;
-    this.saving.save(keepReasons(once, row));
+    this.saveEdited(once, row);
+  }
+
+  /** Saves a row the page edited; only the values that are still the same keep their reasons. */
+  private saveEdited(row: SeasonRow, saved: SeasonRow): void {
+    const edited = { ...row };
+    delete edited.filled;
+    delete edited.left;
+    delete edited.reasonsFor;
+    this.saving.save(keepReasons(edited, saved));
   }
 
   /** Several crops at once from the catalog. */
@@ -641,7 +650,8 @@ export class Season {
   /** Fills the draft in. The first run says before what would help. */
   protected async fill(): Promise<void> {
     const gardenId = this.gardenId();
-    if (!gardenId || this.filling.running()) {
+    // The button stays reachable without a catalog, but does nothing.
+    if (!gardenId || this.filling.running() || this.noCatalog()) {
       return;
     }
     this.saveOpenCrop();
@@ -729,7 +739,7 @@ export class Season {
     if (!spaceId || !current) {
       return;
     }
-    this.saving.save(keepReasons({ ...current, spaceId }, current));
+    this.saveEdited({ ...current, spaceId }, current);
     this.focusLater(fieldSelectors.space);
   }
 

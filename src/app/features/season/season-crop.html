@@ -276,6 +276,12 @@
         [name]="language.text(start() === 'planted' ? 'repeatPlanting' : 'repeatSowing')"
         [reason]="reasons().repeat"
         [kept]="kept()" />
+      @if (repeatNote(); as note) {
+        <p class="info">
+          <mat-icon svgIcon="hortinis:info" />
+          <span>{{ note }}</span>
+        </p>
+      }
       <ol class="repeats">
         @for (repeat of repeats(); track repeat.name) {
           <li>

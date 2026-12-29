@@ -191,6 +191,7 @@ export class SeasonCrop {
   protected readonly unplanned = computed(() => this.why().unplanned(this.row()));
   protected readonly usualMethod = computed(() => this.why().usualMethod(this.row()));
   protected readonly placedNote = computed(() => this.why().placedNote(this.row()));
+  protected readonly repeatNote = computed(() => this.why().repeatNote(this.row()));
   protected readonly amountNote = computed(() => this.why().amountNote(this.row()));
 
   /** The seedlings of a planted crop with indoor sowing dates in the catalog. */

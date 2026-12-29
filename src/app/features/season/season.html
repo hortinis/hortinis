@@ -37,9 +37,11 @@
         <p>{{ notice.text }}</p>
       </div>
       <div class="outcome__actions">
-        <button matButton="outlined" type="button" (click)="fill()">
-          {{ language.text('fillAgain') }}
-        </button>
+        @if (!noCatalog()) {
+          <button matButton="outlined" type="button" (click)="fill()">
+            {{ language.text('fillAgain') }}
+          </button>
+        }
         <button matButton type="button" (click)="keepDates()">
           {{ language.text('keepAsTheyAre') }}
         </button>
@@ -58,6 +60,8 @@
         </span>
       </div>
     }
+  } @else if (!views().length) {
+    <!-- A run has nothing to say about a draft without crops. -->
   } @else if (summary(); as summary) {
     <section class="outcome" role="status" tabindex="-1">
       <mat-icon svgIcon="hortinis:check" />

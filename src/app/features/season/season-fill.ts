@@ -53,7 +53,13 @@ export class SeasonFill {
       const run = result.value;
       const changes = runChanges(run);
       if (changes.length) {
-        const again = changes.some(({ before }) => before !== undefined);
+        // The numbers a repeat starts with are no value of an earlier run.
+        const again = changes.some(
+          ({ rowId, value, before }) =>
+            before !== undefined &&
+            (value !== 'repeat' ||
+              !!run.before.find(({ id }) => id === rowId)?.filled?.repeat?.factId),
+        );
         this.shown.set({ kind: again ? 'again' : 'done', run, changes });
         return true;
       }

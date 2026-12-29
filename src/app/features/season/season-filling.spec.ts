@@ -465,6 +465,48 @@ describe('Filling in a season draft', () => {
       await until(() => url() === '/catalog-preview');
     });
 
+    it('does nothing when Fill in is tapped without a catalog', async () => {
+      await setFrost(undefined);
+      await service().addRow(gardenId, row('Purple pod'));
+      const run = vi.spyOn(service(), 'fill');
+      for (const wider of [false, true]) {
+        wide.set(wider);
+        await open();
+        await click(query('.fill-in'));
+        expect(dialog()).toBeUndefined();
+        fixture.destroy();
+      }
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    it('is a first run although it changes the numbers a repeat starts with', async () => {
+      const dates = { start: day('2027-04-15'), end: day('2027-05-05') };
+      await render(row('bean', { dates }));
+      await openCrop();
+      await click(query('#season-repeat-label')!.closest('.repeat')!.querySelector('button'));
+      await until(async () => !!(await saved())?.repeat);
+      await click(button('Done'));
+      await fill();
+      expect((await saved())?.repeat).toEqual({ count: 2, weeksApart: 3 });
+      expect(text(query('.outcome'))).toContain('1 of 1 crop is ready to review');
+      expect(query('.mark--moved')).toBeNull();
+    });
+
+    it.each([false, true])(
+      'has no summary for an empty draft, and again once its crop is back (desktop: %s)',
+      async (wider) => {
+        wide.set(wider);
+        await render(row('bean'));
+        await fill();
+        await click(button('More for Planning bean'));
+        await click(button('Remove from the draft', document.body));
+        await until(() => all('[data-row]').length === 0);
+        expect(query('.outcome')).toBeNull();
+        await click(button('Undo', document.body));
+        await until(() => text(query('.outcome')).startsWith('1 of 1 crop'));
+      },
+    );
+
     it('removes every filled value from the menu, with Undo', async () => {
       await render(row('bean'), row('carrot', { entry: { kind: 'area', squareMetres: 1 } }));
       await fill();
@@ -614,6 +656,17 @@ describe('Filling in a season draft', () => {
       expect((await saved())?.spaceId).toBe(north);
     });
 
+    it('drops the reason the space was empty once one is chosen anyway', async () => {
+      await render(big());
+      await fill();
+      expect((await saved())?.left).toHaveProperty('space', 'none-fits');
+      await openCrop();
+      await click(button('Choose a space anyway'));
+      await click(query('.space', dialog()));
+      await until(async () => (await saved())?.spaceId === west);
+      expect((await saved())?.left ?? {}).not.toHaveProperty('space');
+    });
+
     it('leaves the amount empty where nothing is left to share', async () => {
       await render(
         row('tomato', { spaceId: west, entry: { kind: 'whole-space' } }),
@@ -739,6 +792,66 @@ describe('Filling in a season draft', () => {
       await service().changeRow(gardenId, { ...once, repeat, crop: crop('rye') });
       await until(async () => !(await saved())?.repeat);
       expect(await saved()).toMatchObject({ dates, start: 'sown' });
+    });
+
+    it('leaves no reason of what a crop lost when it became a green manure', async () => {
+      const dates = { start: day('2027-05-15'), end: day('2027-05-29') };
+      await render(row('tomato', { dates, repeat: { count: 2, weeksApart: 2 } }));
+      const typed = (await saved())!;
+      const filled: SeasonRow = {
+        ...typed,
+        start: 'planted',
+        filled: {
+          start: { factId: 'planning_tomato_default_spacing_4' },
+          repeat: { factId: 'picking' },
+        },
+        left: { repeat: 'too-short' },
+      };
+      await service().changeRow(gardenId, {
+        ...filled,
+        crop: crop('rye'),
+        reasonsFor: { crop: crop('tomato') },
+      });
+      await until(async () => (await saved())?.start === 'sown');
+      expect(await saved()).toEqual({ id: typed.id, crop: crop('rye'), start: 'sown', dates });
+      expect(text(query('.row .text'))).not.toContain('Filled in');
+    });
+
+    it.each([
+      ['bean', { count: 5, weeksApart: 2 }, '5 sowings, 2 weeks apart, don’t fit in these dates.'],
+      [
+        'tomato',
+        { count: 4, weeksApart: 2 },
+        '4 plantings, 2 weeks apart, don’t fit in these dates.',
+      ],
+      ['bean', { count: 2, weeksApart: 12 }, 'Fewer than two sowings fit in these dates.'],
+    ])('says which numbers of the gardener do not fit, for %s: %o', async (key, repeat, wanted) => {
+      await render(row(key));
+      await fill();
+      // The gardener's own numbers, for dates that stay filled in.
+      await service().changeRow(gardenId, { ...(await saved())!, repeat });
+      await fill();
+      await openCrop();
+      expect((await saved())?.left).toEqual({ repeat: 'too-short' });
+      const box = () => text(query('#season-repeat-label')!.closest('section'));
+      expect(box()).toContain(wanted);
+      expect(box()).toContain('You entered');
+      expect(box()).not.toContain('Left empty');
+    });
+
+    it('says the same in French', async () => {
+      TestBed.inject(AppLanguage).select('fr');
+      const repeat = { count: 5, weeksApart: 2 };
+      await render(row('bean'));
+      await click(query('.fill-in'));
+      await until(() => !!query('.outcome'));
+      await service().changeRow(gardenId, { ...(await saved())!, repeat });
+      await click(query('.fill-in'));
+      await until(async () => (await saved())?.left?.repeat === 'too-short');
+      await openCrop();
+      expect(text(query('#season-repeat-label')!.closest('section'))).toContain(
+        '5 semis, à 2 semaines d’intervalle : trop long pour ces dates.',
+      );
     });
 
     it('says why perennials and own names are not filled in', async () => {

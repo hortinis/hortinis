@@ -136,7 +136,20 @@ export function modelRow(
     ...(saved.spacing ? { spacing: saved.spacing } : {}),
     ...(model.seedlings && model.start !== 'sown' ? { seedlings: true } : {}),
   };
-  return keepReasons(row, saved);
+  return keepReasons(row, withoutStaleRepeat(row, saved));
+}
+
+/** Whether a repeat fits depends on its dates and method, so an edit of either ends that reason. */
+function withoutStaleRepeat({ start, dates }: SeasonRow, saved: SeasonRow): SeasonRow {
+  if (
+    saved.left?.repeat !== 'too-short' ||
+    (start === saved.start && sameValue(dates, saved.dates))
+  ) {
+    return saved;
+  }
+  const left = { ...saved.left };
+  delete left.repeat;
+  return { ...saved, left };
 }
 
 const own = (name: string): PlantName => ({ source: 'own', name: name.trim() });

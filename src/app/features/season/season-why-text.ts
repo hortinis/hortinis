@@ -40,7 +40,7 @@ import {
 } from './planning-space.rule';
 import { type FilledValue, projectWindows } from './season-draft.rule';
 import { calendarBar } from './season-review.rule';
-import { rangeText, type RowMarks } from './season-text';
+import { rangeText, repeatsText, type RowMarks } from './season-text';
 import {
   type DateBar,
   dateBars,
@@ -434,9 +434,7 @@ export class SeasonWhy {
         ]
       : [];
     if (!row.filled?.repeat) {
-      return problem.length
-        ? { kind: 'left', title: problem[0]!.text, origins: [], lines: [] }
-        : undefined;
+      return undefined;
     }
     const lost = this.lostReason(row, 'repeat');
     if (lost) {
@@ -472,6 +470,18 @@ export class SeasonWhy {
       },
       ...problem,
     ]);
+  }
+
+  /** The gardener's own numbers of a repeat, when they do not fit in the dates filled in. */
+  repeatNote(row: SeasonRow): string | undefined {
+    if (!row.repeat || row.filled?.repeat || leftReason(row, 'repeat') !== 'too-short') {
+      return undefined;
+    }
+    return row.repeat.count > 2
+      ? this.text('repeatDoesNotFit', {
+          repeats: repeatsText(row.start, row.repeat, this.language),
+        })
+      : this.text(row.start === 'planted' ? 'repeatTooShortPlant' : 'repeatTooShort');
   }
 
   amount(row: SeasonRow): Reason | undefined {
@@ -673,7 +683,10 @@ export class SeasonWhy {
     if (area === undefined) {
       return this.text('noSpaceRoom', { date });
     }
-    const sunny = facts.sun?.accepts.length === 1 && facts.sun.accepts[0] === 'full-sun';
+    if (!facts.sun) {
+      return this.text('noSpaceFree', { area: this.area(area), date });
+    }
+    const sunny = facts.sun.accepts.length === 1 && facts.sun.accepts[0] === 'full-sun';
     return this.text(sunny ? 'noSunnySpace' : 'noSpaceWithSun', { area: this.area(area), date });
   }
 
