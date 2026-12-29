@@ -198,7 +198,8 @@ export class SeasonService {
 
   /**
    * Live, what a run would plan a garden with, for the reasons and problems the screens show. The
-   * catalog is read again only when a crop or the snapshot changes (ADR-0024).
+   * catalog is read again only when a crop or the snapshot changes (ADR-0024), or at the next
+   * change of the garden or the draft after a failed read.
    */
   planning(gardenId: () => HortinisUuid | undefined): FactsRead<PlanningInput> {
     const garden = liveResource({ params: gardenId, query: (id) => this.readGarden(id) });
@@ -206,6 +207,7 @@ export class SeasonService {
       query: async () => (await this.evidence.snapshot())?.id ?? null,
     });
     const input = computed(() => (garden.hasValue() ? garden.value() : undefined));
+    let failed = false;
     const crops = computed(
       () => {
         const read = input();
@@ -213,13 +215,13 @@ export class SeasonService {
       },
       {
         equal: (a, b) =>
-          a === b ||
-          (!!a &&
-            !!b &&
-            a.length === b.length &&
-            a.every(
-              (crop, index) => crop.id === b[index]?.id && sameEvidencePlanting(crop, b[index]),
-            )),
+          !failed &&
+          !!a &&
+          !!b &&
+          a.length === b.length &&
+          a.every(
+            (crop, index) => crop.id === b[index]?.id && sameEvidencePlanting(crop, b[index]),
+          ),
       },
     );
     const facts = resource({
@@ -228,7 +230,16 @@ export class SeasonService {
         const shown = crops();
         return shown && { snapshotId, crops: shown };
       },
-      loader: ({ params }) => this.readFacts(params.crops),
+      loader: async ({ params, abortSignal }) => {
+        failed = false;
+        try {
+          return await this.readFacts(params.crops);
+        } catch (error) {
+          // A read already replaced by another one does not count.
+          failed = !abortSignal.aborted;
+          throw error;
+        }
+      },
     });
     const value = computed(() => {
       const read = input();

@@ -81,6 +81,14 @@ describe('SeasonService', () => {
     }
   }
 
+  async function settled(read: () => boolean): Promise<void> {
+    for (let attempt = 0; attempt < 100 && !read(); attempt++) {
+      await TestBed.inject(ApplicationRef).whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(read()).toBe(true);
+  }
+
   /** The same service on its own connection, as a second tab has. */
   function secondTab(): { service: SeasonService; close: () => void } {
     const other = new HortinisDatabase(name);
@@ -108,13 +116,6 @@ describe('SeasonService', () => {
   describe('the draft', () => {
     it('starts with its first row, follows writes and goes with its last', async () => {
       const live = TestBed.runInInjectionContext(() => service.draft(() => gardenId));
-      const settled = async (read: () => boolean) => {
-        for (let attempt = 0; attempt < 100 && !read(); attempt++) {
-          await TestBed.inject(ApplicationRef).whenStable();
-          await new Promise((resolve) => setTimeout(resolve, 5));
-        }
-        expect(read()).toBe(true);
-      };
       await settled(() => live.value() === null);
 
       const radish = row({ crop: { source: 'own', name: ' Radish ' } });
@@ -543,13 +544,6 @@ describe('SeasonService', () => {
       const bean = empty('planning_bean');
       await add(bean);
       const live = TestBed.runInInjectionContext(() => service.planning(() => gardenId));
-      const settled = async (read: () => boolean) => {
-        for (let attempt = 0; attempt < 100 && !read(); attempt++) {
-          await TestBed.inject(ApplicationRef).whenStable();
-          await new Promise((resolve) => setTimeout(resolve, 5));
-        }
-        expect(read()).toBe(true);
-      };
       const input = () => (live.hasValue() ? live.value() : undefined);
       await settled(() => input()?.rows.length === 1);
       expect(input()?.facts.get(bean.id)).toMatchObject({ status: 'facts', kind: 'crop' });
@@ -599,6 +593,32 @@ describe('SeasonService', () => {
         return read?.status === 'facts' && read.release === '2.0.0';
       });
       expect(input()?.facts.size).toBe(3);
+    });
+
+    it('reads the facts again at the next change after a failed read, and only then', async () => {
+      const bean = empty('planning_bean');
+      await add(bean);
+      const reads = vi
+        .spyOn(TestBed.inject(CatalogPersistence), 'withSnapshot')
+        .mockRejectedValueOnce(new Error('Read failed'));
+      const live = TestBed.runInInjectionContext(() => service.planning(() => gardenId));
+      const input = () => (live.hasValue() ? live.value() : undefined);
+      await settled(() => live.error()?.message === 'Read failed');
+      // Nothing changed, so nothing is read again.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await TestBed.inject(ApplicationRef).whenStable();
+      expect(reads).toHaveBeenCalledTimes(1);
+
+      const edit = async (amount: number) => {
+        const edited: SeasonRow = { ...bean, start: 'sown', entry: { kind: 'count', amount } };
+        await expect(service.changeRow(gardenId, edited)).resolves.toEqual({ ok: true });
+        await settled(() => JSON.stringify(input()?.rows) === JSON.stringify([edited]));
+      };
+      await edit(6);
+      expect(input()?.facts.get(bean.id)).toMatchObject({ status: 'facts' });
+      expect(live.error()).toBeUndefined();
+      await edit(7);
+      expect(reads).toHaveBeenCalledTimes(2);
     });
   });
 
