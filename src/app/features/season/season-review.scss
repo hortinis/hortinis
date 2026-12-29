@@ -3,6 +3,8 @@
 @include season.bars;
 @include season.summary;
 @include season.table;
+@include season.filled;
+@include season.marks;
 
 :host {
   display: flex;
@@ -36,6 +38,99 @@
   @media #{season.$wide} {
     flex: 1;
     margin: 0;
+  }
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--hortinis-field);
+  font: 400 0.875rem/1.25rem system-ui;
+
+  &--filled {
+    background: season.$filled;
+    color: season.$on-filled;
+  }
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.foot__note {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font: 400 0.875rem/1.25rem system-ui;
+
+  mat-icon {
+    flex: none;
+  }
+}
+
+.tasks {
+  margin: 0 0 16px;
+
+  h2 {
+    margin: 0 2px 6px;
+    font: 600 1rem/1.375rem system-ui;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    border-radius: 12px;
+    background: var(--hortinis-field);
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    font: 400 0.875rem/1.25rem system-ui;
+  }
+
+  mat-icon {
+    flex: none;
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  b {
+    display: block;
+    font: 600 0.9375rem/1.25rem system-ui;
+  }
+
+  @media #{season.$wide} {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+
+    h2 {
+      margin: 0 2px;
+    }
+
+    ul {
+      flex: 1;
+    }
+
+    li {
+      padding: 8px 12px;
+    }
+
+    b {
+      display: inline;
+      margin-right: 10px;
+    }
   }
 }
 
@@ -83,6 +178,28 @@
 
   li button {
     flex: none;
+  }
+
+  @media #{season.$wide} {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 0 14px;
+
+    ul {
+      display: grid;
+      grid-row: 1 / 3;
+      grid-column: 2;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    }
+
+    li,
+    li + li {
+      align-items: flex-start;
+      padding: 0 8px 8px 14px;
+      border-top: 0;
+      border-left: 1px solid var(--mat-sys-outline-variant);
+    }
   }
 
   &__text {
@@ -216,6 +333,10 @@ table {
     border: 1.5px solid season.$on-planned;
     border-radius: 8px;
     background: season.$planned;
+
+    &.green {
+      border-style: dashed;
+    }
 
     &.sow {
       border-color: season.$on-growing;

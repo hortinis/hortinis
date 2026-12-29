@@ -1,4 +1,5 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, inject, input, output, type TemplateRef } from '@angular/core';
 import { type FieldTree, FormField } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
@@ -21,7 +22,13 @@ import { joinedText } from '../suggestion/catalog-text';
 import { type EntryKind, type SeasonCropModel } from './season-crop-model';
 import { spaceArea } from './season-draft.rule';
 import { estimateBasis, estimateSeason } from './season-estimate.rule';
-import { estimateText, seasonCountText, spaceAreaText, spacingText } from './season-text';
+import {
+  entryText,
+  estimateText,
+  seasonCountText,
+  spaceAreaText,
+  spacingText,
+} from './season-text';
 
 /** One of the three values: entered, estimated or without a number, with the reason. */
 interface ResultLine {
@@ -37,7 +44,7 @@ const kinds: readonly EntryKind[] = ['count', 'area', 'harvest'];
 /**
  * How much of a season crop: one entry as seeds or plants, an area or a harvest, the spacing
  * used, and the three values with "How this is estimated" (ADR-0025). A crop of the gardener's
- * own, or no catalog, leaves one number field.
+ * own, or no catalog, leaves one number field, and a green manure its area.
  */
 @Component({
   imports: [
@@ -51,6 +58,7 @@ const kinds: readonly EntryKind[] = ['count', 'area', 'harvest'];
     MatIcon,
     MatInput,
     MatLabel,
+    NgTemplateOutlet,
     ProjectEstimate,
   ],
   selector: 'hortinis-season-amount',
@@ -68,6 +76,12 @@ export class SeasonAmount {
   readonly facts = input<SeasonFacts>();
   readonly factsFailed = input(false);
   readonly cropName = input('');
+  /** A green manure is planned by its area only. */
+  readonly green = input(false);
+  /** Hortinis filled the area in. */
+  readonly filled = input(false);
+  /** Where the value comes from, shown under its field. */
+  readonly origin = input<TemplateRef<unknown>>();
   readonly chooseSpacing = output();
 
   protected readonly sow = computed(() => this.row().start === 'sown');
@@ -104,12 +118,22 @@ export class SeasonAmount {
       : goalText(entry, this.language);
   });
 
+  /** What a green manure had for an amount before it was one. */
+  protected readonly keptOther = computed(() => {
+    const row = this.row();
+    return row.entry && row.entry.kind !== 'area' && row.entry.kind !== 'whole-space'
+      ? entryText(row, this.space(), this.language)
+      : undefined;
+  });
+
   protected readonly heading = computed<MessageKey>(() =>
-    this.row().repeat
-      ? this.row().start === 'planted'
-        ? 'howMuchEachPlanting'
-        : 'howMuchEachSowing'
-      : 'howMuch',
+    this.green()
+      ? 'greenAmount'
+      : this.row().repeat
+        ? this.row().start === 'planted'
+          ? 'howMuchEachPlanting'
+          : 'howMuchEachSowing'
+        : 'howMuch',
   );
   protected readonly choices = computed(() =>
     kinds.map((kind) => ({
@@ -211,6 +235,11 @@ export class SeasonAmount {
   /** A number typed for a crop without estimates replaces an area or a harvest. */
   protected typedCount(): void {
     this.fields().kind().value.set('count');
+  }
+
+  protected typedArea(): void {
+    this.fields().whole().value.set(false);
+    this.fields().kind().value.set('area');
   }
 
   private label(kind: EntryKind, entered: boolean): MessageKey {

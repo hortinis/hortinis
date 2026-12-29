@@ -1,5 +1,5 @@
 @let who = subject();
-@if (part() !== 'source') {
+@if (part() === 'all' || part() === 'scope') {
   <p class="scope">
     <mat-icon [svgIcon]="item().scope === 'variety' ? 'hortinis:tag' : 'hortinis:book'" />
     <b>{{ scope() }}</b>
@@ -19,6 +19,15 @@
       } @else {
         <b>{{ source.label }}</b>
       }
+    }
+    @if (part() === 'line') {
+      <span>
+        {{ scope() }}
+        @if (places(); as places) {
+          ·
+          <span [attr.lang]="places.language">{{ places.text }}</span>
+        }
+      </span>
     }
     @if (item().reviewStatus === 'accepted') {
       <span class="badge">

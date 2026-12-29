@@ -40,6 +40,9 @@ import {
 } from './season-crop-model';
 import { projectWindows, spaceArea } from './season-draft.rule';
 import { repeatOfText } from './season-text';
+import { type ReasonAction, type SeasonWhy } from './season-why-text';
+import { filledIn, wasFilled } from './season-why.rule';
+import { ValueReason } from './value-reason';
 
 const from = (first: number, last: number) =>
   Array.from({ length: last - first + 1 }, (_, index) => first + index);
@@ -47,7 +50,8 @@ const from = (first: number, last: number) =>
 /**
  * One crop of the season draft: crop, space, Sow or Plant, dates, repeats and the amount. Every
  * valid change is handed over at once for the page to save; a field with an error keeps its last
- * saved value. A phone shows it full screen, a larger screen beside the table.
+ * saved value. Under each value stands where it comes from. A phone shows it full screen, a
+ * larger screen beside the table.
  */
 @Component({
   imports: [
@@ -65,6 +69,7 @@ const from = (first: number, last: number) =>
     MatSelect,
     MatSlideToggle,
     SeasonAmount,
+    ValueReason,
     WindowDateField,
   ],
   selector: 'hortinis-season-crop',
@@ -83,9 +88,14 @@ export class SeasonCrop {
   readonly windowsFailed = input(false);
   readonly facts = input<SeasonFacts>();
   readonly factsFailed = input(false);
+  /** The reasons of the draft in words. */
+  readonly why = input.required<SeasonWhy>();
   readonly changeRow = output<SeasonRow>();
   readonly chooseSpacing = output();
   readonly addSpace = output();
+  readonly placeAnyway = output();
+  /** What a reason offers, such as setting the sun of a space. */
+  readonly act = output<ReasonAction>();
 
   protected readonly repeatCounts = from(2, 12);
   protected readonly weeks = from(1, 12);
@@ -158,6 +168,46 @@ export class SeasonCrop {
       name: repeatOfText(row.start, index + 1, windows.length, this.language),
       window: windowText(window, this.language, this.today()),
     }));
+  });
+
+  /** Where each value comes from, or why it is empty. */
+  protected readonly reasons = computed(() => {
+    const [why, row] = [this.why(), this.row()];
+    return {
+      space: why.space(row),
+      start: why.method(row),
+      dates: why.dates(row),
+      repeat: why.repeat(row),
+      entry: why.amount(row),
+    };
+  });
+  protected readonly filled = computed(() => new Set(filledIn(this.row())));
+  /** A run keeps what the gardener entered. */
+  protected readonly kept = computed(() => wasFilled(this.row()));
+  protected readonly green = computed(() => this.why().isGreen(this.row()));
+  protected readonly between = computed(() =>
+    this.green() ? this.why().between(this.row()) : undefined,
+  );
+  protected readonly unplanned = computed(() => this.why().unplanned(this.row()));
+  protected readonly usualMethod = computed(() => this.why().usualMethod(this.row()));
+  protected readonly placedNote = computed(() => this.why().placedNote(this.row()));
+  protected readonly repeatNote = computed(() => this.why().repeatNote(this.row()));
+  protected readonly amountNote = computed(() => this.why().amountNote(this.row()));
+
+  /** The seedlings of a planted crop with indoor sowing dates in the catalog. */
+  protected readonly seedlings = computed(() => {
+    const [why, row] = [this.why(), this.row()];
+    const indoors = why.indoors(row);
+    if (!indoors) {
+      return undefined;
+    }
+    return indoors === 'over'
+      ? { over: this.language.text('seedlingsOver', { crop: this.cropName() }) }
+      : {
+          task: why.seedlingsTitle(row),
+          due: why.dueText(indoors),
+          reason: why.seedlings(row, indoors),
+        };
   });
 
   constructor() {

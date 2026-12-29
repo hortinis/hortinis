@@ -172,7 +172,19 @@ describe('indoorWindow', () => {
     ],
     ['for a sown crop', { start: 'sown', dates: 'no-date' }, '2027-01-19', undefined],
   ])('gives the seedlings of tomato %s', (_, row, on, expected) => {
-    expect(indoorWindow(row, tomato, march, day(on))).toEqual(expected);
+    const found = indoorWindow(row, tomato, march, day(on));
+    if (typeof expected === 'object') {
+      expect(found).toMatchObject(expected as object);
+    } else {
+      expect(found).toEqual(expected);
+    }
+  });
+
+  it('gives the whole window and its reason while it is open', () => {
+    expect(indoorWindow(planted('2027-05-15'), tomato, march, day('2027-04-10'))).toMatchObject({
+      dates: { start: '2027-03-01', end: '2027-04-15' },
+      reason: { rule: 'later', lastFrost: march },
+    });
   });
 
   it('closes a window without an end when planting starts', () => {
@@ -182,7 +194,7 @@ describe('indoorWindow', () => {
       dates: { start: day('2027-05-15'), end: day('2027-05-29') },
     };
     const on = (date: string) => indoorWindow(planted, item, march, day(date));
-    expect(on('2027-05-15')).toEqual({ due: '2027-05-15', until: '2027-05-15' });
+    expect(on('2027-05-15')).toMatchObject({ due: '2027-05-15', until: '2027-05-15' });
     expect(on('2027-05-16')).toBe('over');
   });
 

@@ -1,3 +1,25 @@
+<ng-template #filledValue let-text>
+  <span class="filled">
+    <mat-icon svgIcon="hortinis:fill" />
+    <span>
+      <span class="cdk-visually-hidden">{{ language.text('filledIn') }}:</span>
+      &ngsp;
+      <span class="filled__value">{{ text }}</span>
+    </span>
+  </span>
+  &ngsp;
+</ng-template>
+<ng-template #missing let-fresh>
+  @if (fresh) {
+    <span aria-hidden="true">–</span>
+    <span class="cdk-visually-hidden">{{ language.text('missingValue') }}</span>
+  } @else {
+    <span class="missing">
+      <mat-icon svgIcon="hortinis:error" />
+      {{ language.text('missingValue') }}
+    </span>
+  }
+</ng-template>
 <table>
   <colgroup>
     <col style="width: 20%" />
@@ -40,32 +62,63 @@
         </th>
         <td (click)="editRow.emit({ row: item.row, field: 'space' })">
           @if (item.space) {
-            {{ item.space }}
-            <span class="sub">{{ item.spaceSub }}</span>
+            @if (item.marks.filled.has('space')) {
+              <ng-container
+                [ngTemplateOutlet]="filledValue"
+                [ngTemplateOutletContext]="{ $implicit: item.space }" />
+            } @else {
+              {{ item.space }}
+            }
+            &ngsp;
+            <span class="sub">{{ item.marks.note ?? item.spaceSub }}</span>
           } @else {
-            <span class="missing">
-              <mat-icon svgIcon="hortinis:error" />
-              {{ language.text('missingValue') }}
-            </span>
+            <ng-container
+              [ngTemplateOutlet]="missing"
+              [ngTemplateOutletContext]="{ $implicit: item.marks.fresh }" />
+            @if (item.marks.left) {
+              &ngsp;
+              <span class="reason">{{ item.marks.left }}</span>
+            }
+          }
+          @if (item.changed) {
+            <span class="mark mark--moved">{{ item.changed }}</span>
           }
         </td>
         <td (click)="editRow.emit({ row: item.row, field: 'dates' })">
           @if (item.dates) {
-            {{ item.dates }}
+            @if (item.marks.filled.has('dates')) {
+              <ng-container
+                [ngTemplateOutlet]="filledValue"
+                [ngTemplateOutletContext]="{ $implicit: item.dates }" />
+            } @else {
+              {{ item.dates }}
+            }
           } @else {
-            <span class="missing">
-              <mat-icon svgIcon="hortinis:error" />
-              {{ language.text('missingValue') }}
-            </span>
+            <ng-container
+              [ngTemplateOutlet]="missing"
+              [ngTemplateOutletContext]="{ $implicit: item.marks.fresh }" />
+            @if (item.space && item.marks.left) {
+              &ngsp;
+              <span class="reason">{{ item.marks.left }}</span>
+            }
           }
+          &ngsp;
           <span class="sub">{{ item.datesSub }}</span>
+          @if (item.marks.freeBy) {
+            <span class="sub">{{ item.marks.freeBy }}</span>
+          }
+          @if (item.marks.oldFrost) {
+            <span class="mark mark--moved">{{ language.text('datesOldFrost') }}</span>
+          }
           @if (!item.row.start) {
             <button
               type="button"
               class="missing"
               tabindex="-1"
               (click)="$event.stopPropagation(); editRow.emit({ row: item.row, field: 'start' })">
-              <mat-icon svgIcon="hortinis:error" />
+              @if (!item.marks.fresh) {
+                <mat-icon svgIcon="hortinis:error" />
+              }
               {{ language.text('needStart') }}
             </button>
           }
@@ -73,10 +126,18 @@
         @for (value of item.values; track value.kind) {
           <td (click)="editRow.emit({ row: item.row, field: 'amount' })">
             <span class="cdk-visually-hidden">{{ value.label }}</span>
-            <span aria-hidden="true" [class]="value.state">
-              {{ value.state === 'estimated' ? '≈ ' : '' }}{{ value.text }}
-            </span>
+            @if (value.state === 'filled') {
+              <span class="filled" aria-hidden="true">
+                <mat-icon svgIcon="hortinis:fill" />
+                <span class="filled__value">{{ value.text }}</span>
+              </span>
+            } @else {
+              <span aria-hidden="true" [class]="value.state">
+                {{ value.state === 'estimated' ? '≈ ' : '' }}{{ value.text }}
+              </span>
+            }
             @if (value.sub) {
+              &ngsp;
               <span class="sub">{{ value.sub }}</span>
             }
           </td>
@@ -100,17 +161,29 @@
     }
     <tr>
       <td colspan="7">
-        <div class="add">
-          <mat-icon svgIcon="hortinis:plus" />
-          <input
-            id="season-add"
-            type="text"
-            autocomplete="off"
-            [attr.aria-label]="language.text('typeCrop')"
-            [placeholder]="language.text('typeCrop')"
-            [formField]="typed"
-            [matAutocomplete]="panel"
-            (keydown.enter)="enter($event)" />
+        <div class="last">
+          <div class="add">
+            <mat-icon svgIcon="hortinis:plus" />
+            <input
+              id="season-add"
+              type="text"
+              autocomplete="off"
+              [attr.aria-label]="language.text('typeCrop')"
+              [placeholder]="language.text('typeCrop')"
+              [formField]="typed"
+              [matAutocomplete]="panel"
+              (keydown.enter)="enter($event)" />
+          </div>
+          @if (catalog()?.status === 'installed') {
+            <button
+              [matButton]="rows().length ? 'outlined' : 'filled'"
+              type="button"
+              class="choose"
+              (click)="chooseCrops.emit()">
+              <mat-icon svgIcon="hortinis:list" />
+              {{ language.text('chooseCrops') }}
+            </button>
+          }
         </div>
         <mat-autocomplete
           #panel="matAutocomplete"
@@ -132,6 +205,13 @@
     <span>
       <span class="entered">10&nbsp;kg</span>
       {{ language.text('youEntered') }}
+    </span>
+    <span class="filled">
+      <mat-icon svgIcon="hortinis:fill" />
+      <span>
+        <span class="filled__value">6&nbsp;m²</span>
+        {{ language.text('filledIn') }}
+      </span>
     </span>
     <span class="estimated">
       ≈ {{ language.number(1.3) }}–2&nbsp;m² {{ language.text('estimateWord') }}

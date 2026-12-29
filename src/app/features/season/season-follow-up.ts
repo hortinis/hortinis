@@ -3,7 +3,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import { AppLanguage } from '../../localization/app-language';
 import { type HortinisUuid } from '../../utils/uuid-v7';
-import { type SeasonCreation } from '../season-draft';
+import { type SeasonCreation, type UndoneTasks } from '../season-draft';
 import { SeasonService } from './season-service';
 import { countedText } from './season-text';
 
@@ -29,8 +29,11 @@ export class SeasonFollowUp {
   /** "8 crop projects created. 1 crop stays in the draft.", with Undo. */
   created(gardenId: HortinisUuid, creation: SeasonCreation, left: number): void {
     const count = this.count(creation);
+    const tasks = creation.rows.filter(({ task }) => task).length;
     const text = [
-      countedText(count, 'projectsCreatedOne', 'projectsCreatedOther', this.language),
+      tasks
+        ? this.language.text('projectsAndTasksCreated', this.counts(count, tasks))
+        : countedText(count, 'projectsCreatedOne', 'projectsCreatedOther', this.language),
       ...(left ? [countedText(left, 'cropsStayOne', 'cropsStayOther', this.language)] : []),
     ].join(' ');
     this.focus.set(left ? 'draft' : 'projects');
@@ -53,9 +56,14 @@ export class SeasonFollowUp {
 
   private async undo(gardenId: HortinisUuid, creation: SeasonCreation): Promise<void> {
     let failure: string | undefined;
+    let tasks: UndoneTasks = { removed: 0, kept: 0 };
     try {
       const result = await this.service.undoCreate(gardenId, creation);
-      failure = result.ok ? undefined : result.failure;
+      if (result.ok) {
+        tasks = result.value;
+      } else {
+        failure = result.failure;
+      }
     } catch {
       failure = 'unexpected';
     }
@@ -65,13 +73,34 @@ export class SeasonFollowUp {
     this.show(
       failure
         ? this.language.text(failure === 'projects-changed' ? 'createUndoRefused' : 'undoFailed')
-        : countedText(
-            this.count(creation),
-            'projectsRemovedOne',
-            'projectsRemovedOther',
-            this.language,
-          ),
+        : [
+            tasks.removed
+              ? this.language.text(
+                  'projectsAndTasksRemoved',
+                  this.counts(this.count(creation), tasks.removed),
+                )
+              : countedText(
+                  this.count(creation),
+                  'projectsRemovedOne',
+                  'projectsRemovedOther',
+                  this.language,
+                ),
+            ...(tasks.kept
+              ? [
+                  this.language.text(
+                    this.language.plural(tasks.kept, 'taskKeptOne', 'taskKeptOther'),
+                  ),
+                ]
+              : []),
+          ].join(' '),
     );
+  }
+
+  private counts(projects: number, tasks: number) {
+    return {
+      projects: countedText(projects, 'projectCountOne', 'projectCountOther', this.language),
+      tasks: countedText(tasks, 'taskCountOne', 'taskCountOther', this.language),
+    };
   }
 
   private count({ rows }: SeasonCreation): number {

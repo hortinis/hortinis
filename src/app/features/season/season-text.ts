@@ -11,6 +11,7 @@ import {
 import { countText, goalText } from '../plan/project-text';
 import { type PlantingStart } from '../planting';
 import {
+  type PlanningFacts,
   type SeasonEstimate,
   type SeasonFacts,
   type SeasonNeed,
@@ -18,10 +19,32 @@ import {
 } from '../season-draft';
 import { type Space } from '../space';
 import { contextText, joinedText, type Shown, shownText } from '../suggestion/catalog-text';
-import { rowNeeds, spaceArea } from './season-draft.rule';
+import { type FilledValue, rowNeeds, spaceArea } from './season-draft.rule';
 import { estimateBasis, estimateSeason, plantsPerSquareMetre } from './season-estimate.rule';
 
 type Spacing = NonNullable<EstimateBasis['spacing']>;
+
+/** What the list, the table and the review show of a row's filled and empty values. */
+export interface RowMarks {
+  facts?: PlanningFacts;
+  green: boolean;
+  /** "Yours to plan" or "Green manure". */
+  tag?: string;
+  filled: ReadonlySet<FilledValue>;
+  /** "Filled in: space, dates". */
+  filledText?: string;
+  /** No run has looked at the row yet, so what is missing is not a problem. */
+  fresh: boolean;
+  /** Why something is still missing. */
+  left?: string;
+  /** What to know about its space: the earlier crop, or a problem of the one chosen. */
+  note?: string;
+  oldFrost: boolean;
+  /** "Must be free again by 31 May 2028", for a green manure. */
+  freeBy?: string;
+  /** "Own seedlings: sow indoors 1 March – 15 April". */
+  seedlings?: string;
+}
 
 /** A row with what the list, the table and the review show of it. */
 export interface SeasonRowView {
@@ -30,18 +53,25 @@ export interface SeasonRowView {
   needs: SeasonNeed[];
   /** Missing without an entry, and while the catalog is read. */
   estimate?: SeasonEstimate;
+  marks: RowMarks;
+  /** "Changed just now: area 6 → 1.2 m²", until the message of the run goes. */
+  changed?: string;
+  /** The area before that run, for the table. */
+  areaBefore?: string;
 }
 
 export function rowView(
   row: SeasonRow,
   spaces: readonly Space[],
   facts: SeasonFacts | undefined,
+  marks: RowMarks,
 ): SeasonRowView {
   const space = spaces.find(({ id }) => id === row.spaceId);
   return {
     row,
     space,
     needs: rowNeeds(row, spaces),
+    marks,
     ...(row.entry && facts
       ? { estimate: estimateSeason(row.entry, estimateBasis(row, facts), spaceArea(space)) }
       : {}),

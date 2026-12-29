@@ -75,7 +75,7 @@ import { forecastWhy, taskWhy } from '../suggestion/why-task';
 import { type Task, type TaskInput } from '../task';
 import { TaskDialog, type TaskDialogData, type TaskDialogResult } from './task-dialog';
 import { type SaveTask, TaskForm } from './task-form';
-import { groupTasks, type TaskGroups } from './task-groups.rule';
+import { groupTasks, isOverdue, type TaskGroups } from './task-groups.rule';
 import { TaskService } from './task-service';
 
 type TasksState = 'loading' | 'error' | 'no-garden' | 'empty' | 'tasks';
@@ -469,7 +469,16 @@ export class Tasks {
   }
 
   protected overdue(task: Task): boolean {
-    return !!task.due && task.due < this.today();
+    return isOverdue(task, this.today());
+  }
+
+  /** "until 15 April", for a task with a last day. */
+  protected untilText({ until }: Task): string {
+    return until
+      ? this.language.text('untilDate', {
+          date: dayText(until, dateLocale(this.language.language()), this.today()),
+        })
+      : '';
   }
 
   protected targetText(task: Task): string {

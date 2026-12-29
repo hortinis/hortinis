@@ -577,7 +577,10 @@ describe('SeasonService', () => {
       await add(radish, leek, bean);
       const first = service.prepare([leek]);
       await service.create(gardenId, first);
-      await expect(service.undoCreate(gardenId, first)).resolves.toEqual({ ok: true });
+      await expect(service.undoCreate(gardenId, first)).resolves.toEqual({
+        ok: true,
+        value: { removed: 0, kept: 0 },
+      });
       await expect(rowIds()).resolves.toEqual([radish.id, leek.id, bean.id]);
 
       const all = service.prepare([radish, leek, bean]);

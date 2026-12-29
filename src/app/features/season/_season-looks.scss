@@ -6,6 +6,88 @@ $planned: light-dark(#f6e8cc, #4f412a);
 $on-planned: light-dark(#573d0f, #f4dfba);
 $growing: light-dark(#dcebd6, #2f4a33);
 $on-growing: light-dark(#76966f, #8fb287);
+$filled: light-dark(#fbf3e1, #423a2b);
+$on-filled: light-dark(#573d0f, #f4dfba);
+$fill-line: light-dark(#a47a2c, #c79c55);
+$on-ready: light-dark(#21512a, #c4e6c3);
+
+// A value Hortinis filled in: its icon and a dotted line, always with the words nearby.
+@mixin filled {
+  .filled {
+    display: inline-flex;
+    gap: 5px;
+    align-items: flex-start;
+
+    mat-icon {
+      flex: none;
+      width: 17px;
+      height: 17px;
+      margin-top: 2px;
+      color: $fill-line;
+    }
+
+    &__value {
+      text-decoration: underline dotted 1.5px $fill-line;
+      text-underline-offset: 4px;
+    }
+  }
+}
+
+// A form field with a value Hortinis filled in: a dotted line under it.
+@mixin filled-field {
+  .is-filled {
+    --mat-form-field-filled-active-indicator-color: #{$fill-line};
+    --mat-form-field-filled-hover-active-indicator-color: #{$fill-line};
+
+    ::ng-deep .mdc-line-ripple::before {
+      border-bottom-style: dotted;
+      border-bottom-width: 2px;
+    }
+  }
+}
+
+// The lines under a row: what was filled in, what changed and why something is missing.
+@mixin marks {
+  .mark {
+    display: inline-flex;
+    gap: 5px;
+    align-items: flex-start;
+    margin-top: 4px;
+    color: $on-filled;
+    font: 500 0.8125rem/1.125rem system-ui;
+
+    mat-icon {
+      flex: none;
+      width: 17px;
+      height: 17px;
+      margin-top: 1px;
+    }
+
+    &--moved {
+      padding: 1px 8px 1px 6px;
+      border: 1px dashed $fill-line;
+      border-radius: 8px;
+      background: $filled;
+      color: var(--mat-sys-on-surface);
+    }
+  }
+
+  .quiet {
+    display: block;
+    margin-top: 3px;
+    color: var(--mat-sys-on-surface-variant);
+    font: 400 0.8125rem/1.125rem system-ui;
+  }
+
+  .tag {
+    padding: 1px 8px;
+    border-radius: 8px;
+    background: var(--mat-sys-surface-container-highest);
+    color: var(--mat-sys-on-surface);
+    font: 500 0.75rem/1rem system-ui;
+    white-space: nowrap;
+  }
+}
 
 @mixin alert {
   display: flex;

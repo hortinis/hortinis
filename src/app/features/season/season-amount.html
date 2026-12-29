@@ -1,12 +1,32 @@
 @let f = fields();
 <h2 class="heading" id="season-amount-heading">{{ language.text(heading()) }}</h2>
-@if (plain()) {
+@if (green()) {
+  <mat-form-field class="field" [class.is-filled]="filled()" subscriptSizing="dynamic">
+    <mat-label>{{ language.text('areaField') }}</mat-label>
+    <input
+      matInput
+      inputmode="decimal"
+      autocomplete="off"
+      aria-describedby="season-amount-line"
+      [formField]="f.area"
+      (input)="typedArea()" />
+    @if (keptOther(); as goal) {
+      <mat-hint>{{ language.text('goalKept', { goal }) }}</mat-hint>
+    }
+    @for (error of f.area().errors(); track $index) {
+      <mat-error>{{ error.message }}</mat-error>
+    }
+  </mat-form-field>
+  <ng-container [ngTemplateOutlet]="origin() ?? null" />
+  <p class="note">{{ language.text('greenNoCount') }}</p>
+} @else if (plain()) {
   <mat-form-field class="field" subscriptSizing="dynamic">
     <mat-label>{{ language.text(countWord()) }}</mat-label>
     <input
       matInput
       inputmode="numeric"
       autocomplete="off"
+      aria-describedby="season-amount-line"
       [formField]="f.count"
       (input)="typedCount()" />
     @if (keptGoal(); as goal) {
@@ -16,6 +36,7 @@
       <mat-error>{{ error.message }}</mat-error>
     }
   </mat-form-field>
+  <ng-container [ngTemplateOutlet]="origin() ?? null" />
   @if (total(); as total) {
     <p class="note">{{ total }}</p>
   }
@@ -46,19 +67,25 @@
     @case ('count') {
       <mat-form-field class="field" subscriptSizing="dynamic">
         <mat-label>{{ language.text(countWord()) }}</mat-label>
-        <input matInput inputmode="numeric" autocomplete="off" [formField]="f.count" />
+        <input
+          matInput
+          inputmode="numeric"
+          autocomplete="off"
+          aria-describedby="season-amount-line"
+          [formField]="f.count" />
         @for (error of f.count().errors(); track $index) {
           <mat-error>{{ error.message }}</mat-error>
         }
       </mat-form-field>
     }
     @case ('area') {
-      <mat-form-field class="field" subscriptSizing="dynamic">
+      <mat-form-field class="field" [class.is-filled]="filled()" subscriptSizing="dynamic">
         <mat-label>{{ language.text('areaField') }}</mat-label>
         <input
           matInput
           inputmode="decimal"
           autocomplete="off"
+          aria-describedby="season-amount-line"
           [formField]="f.area"
           (input)="f.whole().value.set(false)" />
         @for (error of f.area().errors(); track $index) {
@@ -69,13 +96,19 @@
     @default {
       <mat-form-field class="field" subscriptSizing="dynamic">
         <mat-label>{{ language.text('harvestField') }}</mat-label>
-        <input matInput inputmode="decimal" autocomplete="off" [formField]="f.harvest" />
+        <input
+          matInput
+          inputmode="decimal"
+          autocomplete="off"
+          aria-describedby="season-amount-line"
+          [formField]="f.harvest" />
         @for (error of f.harvest().errors(); track $index) {
           <mat-error>{{ error.message }}</mat-error>
         }
       </mat-form-field>
     }
   }
+  <ng-container [ngTemplateOutlet]="origin() ?? null" />
   @if (total(); as total) {
     <p class="note">{{ total }}</p>
   }
@@ -133,8 +166,8 @@
             &ngsp;
             <span class="line__kind">
               @if (line.state === 'entered') {
-                <mat-icon svgIcon="hortinis:edit" />
-                {{ language.text('youEntered') }}
+                <mat-icon [svgIcon]="filled() ? 'hortinis:fill' : 'hortinis:edit'" />
+                {{ language.text(filled() ? 'filledIn' : 'youEntered') }}
               } @else if (line.state === 'estimated') {
                 {{ language.text('estimateWord') }}
               }

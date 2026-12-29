@@ -297,7 +297,7 @@ since its size is not known. Then Hortinis prefers, in this order and never as a
 1. no crop of the same family within its years: onion 5; cabbage, nightshade and carrot 4; squash, pea,
    beet, lettuce and grass 3; "Other" none. The repeats of one row do not count against each other;
 2. the rotation beans → leaves → roots → fruits → beans;
-3. the smallest space that fits.
+3. the smallest space that fits, or for a green manure the largest empty area.
 
 The family and the step come from the catalog's `rotation_classification`, matched on `scheme.field`
 (`Hortinis rotation group`, `Hortinis rotation step`) and never on `scheme.sourceId`. The years and the
@@ -333,6 +333,8 @@ takes its repeat away.
 - The sowing dates must leave room for the longest time in the ground and the longest wait before the
   next crop there. The last day to dig it in is the longest time in the ground, but no later than the
   end of the last month it is cut in.
+- It is there to cover the soil, so between equal spaces it takes the largest empty area, while other
+  crops take the smallest space and leave the large ones free.
 - Crimson clover has two sowing seasons. The context's `plantingSeason` pairs each window with its time
   in the ground.
 

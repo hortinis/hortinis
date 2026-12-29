@@ -142,6 +142,12 @@ export function nextDates(
   );
 }
 
+/** When to sow seedlings indoors, from today on, with the whole window and where it comes from. */
+export interface IndoorSowing extends Omit<PlannedDates, 'openUntil'> {
+  due: LocalDate;
+  until: LocalDate;
+}
+
 /**
  * When to sow a planted crop's seedlings indoors: the last indoor window that opens by its first
  * planting day, or the next one while it has no dates. `over` once it has passed; `undefined`
@@ -152,14 +158,21 @@ export function indoorWindow(
   facts: PlanningFacts,
   lastFrost: LastFrost | undefined,
   today: LocalDate,
-): { due: LocalDate; until: LocalDate } | 'over' | undefined {
+): IndoorSowing | 'over' | undefined {
   if (start !== 'planted' || facts.status !== 'facts') {
     return undefined;
   }
   const { indoors } = facts.windows;
   if (!dates || dates === 'no-date') {
-    const next = nextDates(indoors, lastFrost, today)?.dates;
-    return next && { due: next.start, until: next.end };
+    const next = nextDates(indoors, lastFrost, today);
+    return (
+      next && {
+        due: next.dates.start,
+        until: next.dates.end,
+        dates: next.dates,
+        reason: next.reason,
+      }
+    );
   }
   const window = [-1, 0, 1]
     .flatMap((years) => datesIn(yearOf(dates.start) + years, indoors, lastFrost))
@@ -173,7 +186,12 @@ export function indoorWindow(
   const lastDay = window.openUntil ? earlier(window.openUntil, dates.start) : window.dates.end;
   return lastDay < today
     ? 'over'
-    : { due: later(window.dates.start, today), until: later(window.dates.end, today) };
+    : {
+        due: later(window.dates.start, today),
+        until: later(window.dates.end, today),
+        dates: window.dates,
+        reason: window.reason,
+      };
 }
 
 /** The weeks between two sowings: the longest picking period, from 1 to 12. */

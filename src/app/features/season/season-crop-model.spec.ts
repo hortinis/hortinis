@@ -116,6 +116,21 @@ describe('season crop model', () => {
     expect(save({ area: 'lots' }, filled)).toEqual(filled);
   });
 
+  it('drops why a repeat did not fit once its dates, method or numbers change', () => {
+    const left: SeasonRow = { ...full, left: { repeat: 'too-short' } };
+    expect(save({ harvest: '3' }, left).left).toEqual({ repeat: 'too-short' });
+    for (const change of [
+      { windowEnd: day('2027-05-28') },
+      { start: 'planted' as const },
+      { repeatCount: 2 },
+    ]) {
+      expect(save(change, left)).not.toHaveProperty('left');
+    }
+    // No dates give a crop a picking period.
+    const without: SeasonRow = { ...full, left: { repeat: 'no-picking-period' } };
+    expect(save({ windowEnd: day('2027-05-28') }, without).left).toEqual(without.left);
+  });
+
   it('keeps “my own seedlings” unless the crop is sown', () => {
     const planted: SeasonRow = { ...full, start: 'planted', seedlings: true };
     expect(save({ harvest: '3' }, planted).seedlings).toBe(true);

@@ -275,18 +275,21 @@ interface Choice<T> {
   planned: PlannedSpace;
   /** In m²: of the whole space, or for a green manure of its empty area. */
   size: number;
+  /** Set for a green manure, which is there to cover the soil: the largest area comes first. */
+  largest?: boolean;
   before: NonNullable<FilledValues['space']>['before'];
   fit: T;
 }
 
 /**
  * The best of the spaces that fit: without the same family, then after the step before in the
- * rotation, then the smallest, then the first created.
+ * rotation, then the smallest, or the largest for a green manure, then the first created.
  */
 function best<T>(choices: readonly Choice<T>[]): Choice<T> | undefined {
   const rank = ({ before }: Choice<T>) =>
     before?.kind === 'same-family' ? 2 : before?.kind === 'follows' ? 0 : 1;
-  return [...choices].sort((a, b) => rank(a) - rank(b) || a.size - b.size)[0];
+  const bySize = (a: Choice<T>, b: Choice<T>) => (a.largest ? b.size - a.size : a.size - b.size);
+  return [...choices].sort((a, b) => rank(a) - rank(b) || bySize(a, b))[0];
 }
 
 function chooseSpace(draft: Draft, planned: PlannedSpace[]): void {
@@ -295,6 +298,7 @@ function chooseSpace(draft: Draft, planned: PlannedSpace[]): void {
   if (!start || !dates || dates === 'no-date') {
     left.space = start ? 'needs-dates' : 'needs-method';
   } else {
+    const largest = facts.status === 'facts' && !!facts.greenManure;
     const placed = best(
       planned.flatMap((space) => {
         const area = rowArea(row, facts, space.area);
@@ -304,7 +308,8 @@ function chooseSpace(draft: Draft, planned: PlannedSpace[]): void {
           ? [
               {
                 planned: space,
-                size: space.area ?? 0,
+                size: largest ? freeArea(space, [...uses, ...sharers]) : (space.area ?? 0),
+                largest,
                 before: earlierCrop(space, row, facts, dates.start),
                 fit: { area, uses, sharers },
               },
@@ -400,6 +405,7 @@ function placeGreenManure(draft: Draft, planned: PlannedSpace[], input: Planning
               {
                 planned: space,
                 size: fit.free,
+                largest: true,
                 before: earlierCrop(space, row, facts, fit.dates.start),
                 fit,
               },

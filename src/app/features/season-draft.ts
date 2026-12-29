@@ -160,6 +160,12 @@ export interface SeasonCreation {
   rows: { row: SeasonRow; projectIds: HortinisUuid[]; task?: SeedlingsTask }[];
 }
 
+/** The seedlings tasks of a creation undone: those taken away, and those kept as already done. */
+export interface UndoneTasks {
+  removed: number;
+  kept: number;
+}
+
 /**
  * The catalog's spacings, default spacings and yields for a crop and variety, variety first,
  * then crop, then broader crop; yields Hortinis does not use are included. The lists are empty

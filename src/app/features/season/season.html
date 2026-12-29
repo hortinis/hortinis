@@ -13,7 +13,7 @@
   }
 </ng-template>
 <ng-template #saved>
-  @if (!saving.failed() && views().length) {
+  @if (!saving.failed() && views().length && (wide() || (!summary() && !oldFrost()))) {
     <p class="saved" role="status">
       <mat-icon svgIcon="hortinis:check" />
       {{ language.text('seasonSaved') }}
@@ -26,6 +26,77 @@
     <h2>{{ language.text('seasonEmptyHeading') }}</h2>
     <p>{{ language.text('seasonEmptyText') }}</p>
   </div>
+</ng-template>
+<ng-template #outcome>
+  @if (oldFrost(); as notice) {
+    <section class="outcome outcome--frost" role="status" tabindex="-1">
+      <mat-icon svgIcon="hortinis:snowflake" />
+      <div class="outcome__text">
+        <h2>{{ notice.heading }}</h2>
+        &ngsp;
+        <p>{{ notice.text }}</p>
+      </div>
+      <div class="outcome__actions">
+        @if (!noCatalog()) {
+          <button matButton="outlined" type="button" (click)="fill()">
+            {{ language.text('fillAgain') }}
+          </button>
+        }
+        <button matButton type="button" (click)="keepDates()">
+          {{ language.text('keepAsTheyAre') }}
+        </button>
+      </div>
+    </section>
+  }
+  @if (noCatalog()) {
+    @if (views().length) {
+      <div class="no-catalog">
+        <mat-icon svgIcon="hortinis:catalog-off" />
+        <span>
+          {{ language.text('noCatalogFill') }}
+          <button matButton type="button" (click)="importCatalog()">
+            {{ language.text('importACatalog') }}
+          </button>
+        </span>
+      </div>
+    }
+  } @else if (!views().length) {
+    <!-- A run has nothing to say about a draft without crops. -->
+  } @else if (summary(); as summary) {
+    <section class="outcome" role="status" tabindex="-1">
+      <mat-icon svgIcon="hortinis:check" />
+      <div class="outcome__text">
+        <h2>{{ summary.heading }}</h2>
+        &ngsp;
+        <p>{{ summary.text }}</p>
+      </div>
+      <div class="outcome__actions">
+        <button matButton type="button" [disabled]="filling.running()" (click)="undoFill()">
+          <mat-icon svgIcon="hortinis:undo" />
+          {{ language.text('undoFill') }}
+        </button>
+      </div>
+    </section>
+  } @else {
+    @let kind = filling.outcome()?.kind;
+    @if (kind === 'undo-refused') {
+      <div class="outcome outcome--plain" role="status" tabindex="-1">
+        <mat-icon svgIcon="hortinis:info" />
+        <p class="outcome__text">{{ language.text('undoFillRefused') }}</p>
+      </div>
+    } @else if (kind) {
+      <div class="alert outcome--alert outcome" role="alert" tabindex="-1">
+        <mat-icon svgIcon="hortinis:error" />
+        <span class="alert__text">
+          {{ language.text(kind === 'other-tab' ? 'fillOtherTab' : 'fillFailed') }}
+          <button matButton type="button" (click)="fill()">
+            <mat-icon svgIcon="hortinis:retry" />
+            {{ language.text('tryAgain') }}
+          </button>
+        </span>
+      </div>
+    }
+  }
 </ng-template>
 
 @if (state() === 'error') {
@@ -59,6 +130,7 @@
       [gardenName]="garden()?.name ?? ''"
       [creating]="creating()"
       [problem]="problem()"
+      [tasks]="seedlingsPlan()"
       (back)="closeReview()"
       (finish)="finish($event)"
       (create)="create()" />
@@ -86,6 +158,23 @@
           <mat-icon svgIcon="hortinis:more" />
         </button>
         <mat-menu #draftMenu="matMenu" xPosition="before">
+          <button mat-menu-item type="button" (click)="setFrost()">
+            <mat-icon svgIcon="hortinis:snowflake" />
+            {{ language.text('lastFrost') }}
+          </button>
+          <button mat-menu-item type="button" (click)="setSun()">
+            <mat-icon svgIcon="hortinis:sun" />
+            {{ language.text('sunOfEachSpace') }}
+          </button>
+          <button
+            mat-menu-item
+            type="button"
+            [disabled]="!anyFilled() || filling.running()"
+            (click)="removeFilled()">
+            <mat-icon svgIcon="hortinis:fill" />
+            {{ language.text('removeFilled') }}
+          </button>
+          <mat-divider />
           <button mat-menu-item type="button" (click)="discard()">
             <mat-icon svgIcon="hortinis:delete" />
             {{ language.text('discardDraft') }}
@@ -96,15 +185,61 @@
         <button matButton type="button" (click)="discard()">
           {{ language.text('discardDraft') }}
         </button>
-        <button matButton="filled" type="button" (click)="review()">
+        <button
+          matIconButton
+          type="button"
+          [aria-label]="language.text('moreFor', { name: language.text('seasonDraft') })"
+          [matMenuTriggerFor]="wideMenu">
+          <mat-icon svgIcon="hortinis:more" />
+        </button>
+        <mat-menu #wideMenu="matMenu" xPosition="before">
+          <button mat-menu-item type="button" (click)="setFrost()">
+            <mat-icon svgIcon="hortinis:snowflake" />
+            {{ language.text('lastFrost') }}
+          </button>
+          <button mat-menu-item type="button" (click)="setSun()">
+            <mat-icon svgIcon="hortinis:sun" />
+            {{ language.text('sunOfEachSpace') }}
+          </button>
+          <button
+            mat-menu-item
+            type="button"
+            [disabled]="!anyFilled() || filling.running()"
+            (click)="removeFilled()">
+            <mat-icon svgIcon="hortinis:fill" />
+            {{ language.text('removeFilled') }}
+          </button>
+        </mat-menu>
+        <button
+          [matButton]="fillFirst() ? 'filled' : 'tonal'"
+          type="button"
+          class="fill-in"
+          [disabled]="noCatalog() || filling.running()"
+          disabledInteractive
+          (click)="fill()">
+          @if (filling.running()) {
+            <span class="spin"></span>
+          } @else {
+            <mat-icon svgIcon="hortinis:fill" />
+          }
+          {{ language.text(filling.running() ? 'fillingIn' : 'fillDraft') }}
+        </button>
+        <button
+          [matButton]="fillFirst() ? 'outlined' : 'filled'"
+          type="button"
+          [disabled]="filling.running()"
+          (click)="review()">
           {{ language.text('seasonReviewCreate') }}
           <mat-icon iconPositionEnd svgIcon="hortinis:chevron-right" />
         </button>
       }
     </div>
-    @if (!wide()) {
+    @if (wide()) {
+      <div class="strip"><ng-container [ngTemplateOutlet]="outcome" /></div>
+    } @else {
       <div class="body">
         <ng-container [ngTemplateOutlet]="saveState" />
+        <ng-container [ngTemplateOutlet]="outcome" />
         <ng-container [ngTemplateOutlet]="saved" />
         @if (!views().length) {
           <ng-container [ngTemplateOutlet]="empty" />
@@ -123,22 +258,61 @@
         }
         @if (views().length) {
           <hortinis-season-list
+            [class.busy]="filling.running()"
+            [inert]="filling.running()"
             [rows]="views()"
             (openRow)="open($event)"
             (removeRow)="remove($event)" />
         }
       </div>
       <div class="foot">
-        <button
-          [matButton]="views().length ? 'outlined' : 'filled'"
-          type="button"
-          class="add-crop"
-          (click)="addCrop()">
-          <mat-icon svgIcon="hortinis:plus" />
-          {{ language.text('addCrop') }}
-        </button>
-        @if (views().length) {
-          <button matButton="filled" type="button" (click)="review()">
+        @if (!views().length) {
+          @if (catalog()?.status === 'installed') {
+            <button matButton type="button" class="foot__whole" (click)="addCrop()">
+              <mat-icon svgIcon="hortinis:edit" />
+              {{ language.text('addOneByName') }}
+            </button>
+            <button matButton="filled" type="button" class="add-crop" (click)="chooseCrops()">
+              <mat-icon svgIcon="hortinis:plus" />
+              {{ language.text('chooseCrops') }}
+            </button>
+          } @else {
+            <button matButton="filled" type="button" class="add-crop" (click)="addCrop()">
+              <mat-icon svgIcon="hortinis:plus" />
+              {{ language.text('addCrop') }}
+            </button>
+          }
+        } @else {
+          @let pick = catalog()?.status === 'installed';
+          <button
+            matButton="outlined"
+            type="button"
+            class="add-crop foot__square"
+            [disabled]="filling.running()"
+            [attr.aria-label]="language.text(pick ? 'chooseCrops' : 'addCrop')"
+            (click)="pick ? chooseCrops() : addCrop()">
+            <mat-icon svgIcon="hortinis:plus" />
+          </button>
+          <button
+            [matButton]="fillFirst() ? 'filled' : 'tonal'"
+            type="button"
+            class="fill-in"
+            [disabled]="noCatalog() || filling.running()"
+            disabledInteractive
+            [attr.aria-label]="filling.running() ? null : language.text('fillDraft')"
+            (click)="fill()">
+            @if (filling.running()) {
+              <span class="spin"></span>
+            } @else {
+              <mat-icon svgIcon="hortinis:fill" />
+            }
+            {{ language.text(filling.running() ? 'fillingIn' : 'fillIn') }}
+          </button>
+          <button
+            [matButton]="fillFirst() ? 'tonal' : 'filled'"
+            type="button"
+            [disabled]="filling.running()"
+            (click)="review()">
             {{ language.text('seasonReview') }}
             <mat-icon iconPositionEnd svgIcon="hortinis:chevron-right" />
           </button>
@@ -152,7 +326,9 @@
     <div
       [class.columns]="wide()"
       [class.columns--one]="wide() && !editor().length"
-      [class.crop-page]="!wide()">
+      [class.crop-page]="!wide()"
+      [class.busy]="filling.running()"
+      [inert]="filling.running()">
       @if (wide()) {
         <div class="table">
           <ng-container [ngTemplateOutlet]="saveState" />
@@ -167,7 +343,8 @@
             (editRow)="edit($event.row, $event.field)"
             (removeRow)="remove($event)"
             (addCrop)="addNamed($event)"
-            (enterCrop)="enterNamed($event)" />
+            (enterCrop)="enterNamed($event)"
+            (chooseCrops)="chooseCrops()" />
         </div>
       }
       @for (row of editor(); track row.id) {
@@ -228,6 +405,9 @@
               [facts]="facts() || undefined"
               [factsFailed]="!!factsRead.error()"
               (changeRow)="changeRow($event)"
+              [why]="why()"
+              (placeAnyway)="placeAnyway(row)"
+              (act)="act($event)"
               (chooseSpacing)="chooseSpacing()"
               (addSpace)="addSpace()" />
           </div>

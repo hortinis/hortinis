@@ -241,7 +241,7 @@ describe('SeasonDraftPersistence', () => {
     });
 
     describe('after its draft was empty', () => {
-      const emptied: [string, (filled: SeasonRow) => Promise<() => Promise<void>>][] = [
+      const emptied: [string, (filled: SeasonRow) => Promise<() => Promise<unknown>>][] = [
         [
           'its crop removed and put back',
           async (filled) => {
@@ -374,7 +374,10 @@ describe('SeasonDraftPersistence', () => {
         { title: 'Sow Tomato indoors', due: '2027-03-01', until: '2027-04-15' },
       ]);
 
-      await drafts.undoCreate(gardenId, creation, today);
+      await expect(drafts.undoCreate(gardenId, creation, today)).resolves.toEqual({
+        removed: 1,
+        kept: 0,
+      });
 
       await expect(database.task.count()).resolves.toBe(0);
       await expect(rows()).resolves.toHaveLength(2);
@@ -386,7 +389,10 @@ describe('SeasonDraftPersistence', () => {
       await drafts.create(gardenId, creation, none, today);
       await TestBed.inject(TaskPersistence).complete(gardenId, id, today);
 
-      await drafts.undoCreate(gardenId, creation, today);
+      await expect(drafts.undoCreate(gardenId, creation, today)).resolves.toEqual({
+        removed: 0,
+        kept: 1,
+      });
       await expect(database.task.toArray()).resolves.toMatchObject([{ id, completedOn: today }]);
 
       await drafts.create(gardenId, creation, none, today);

@@ -47,11 +47,16 @@ export function calendarMonths(months: readonly ReviewMonth[]): LocalDate[] {
     (latest, window) => (window.end > latest ? window.end : latest),
     first.end,
   );
-  const calendar: LocalDate[] = [];
-  for (let month = firstOfMonth(first.start); month <= end; month = nextMonth(month)) {
-    calendar.push(month);
+  return monthsBetween(first.start, end);
+}
+
+/** The first day of every month from the one of `start` to the one of `end`. */
+export function monthsBetween(start: LocalDate, end: LocalDate): LocalDate[] {
+  const months: LocalDate[] = [];
+  for (let month = firstOfMonth(start); month <= end; month = nextMonth(month)) {
+    months.push(month);
   }
-  return calendar;
+  return months;
 }
 
 /** Where a window lies on the calendar, each month as wide as the others, in percent. */

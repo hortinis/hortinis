@@ -10,7 +10,10 @@
             {{ item.name }}
             @if (item.own) {
               &ngsp;
-              <span class="own">{{ language.text('ownName') }}</span>
+              <span class="tag">{{ language.text('ownName') }}</span>
+            } @else if (item.marks.tag) {
+              &ngsp;
+              <span class="tag">{{ item.marks.tag }}</span>
             }
           </span>
           &ngsp;
@@ -21,18 +24,56 @@
             &ngsp;
           }
           <span class="summary">
-            <b>{{ item.entry }}</b>
+            <b [class.filled__value]="item.filledEntry">{{ item.entry }}</b>
             @if (item.estimate) {
               &ngsp;
               <span class="summary__estimate">{{ item.estimate }}</span>
             }
           </span>
+          @if (item.marks.seedlings) {
+            &ngsp;
+            <span class="quiet">{{ item.marks.seedlings }}</span>
+          }
+          @if (item.marks.freeBy) {
+            &ngsp;
+            <span class="quiet">{{ item.marks.freeBy }}</span>
+          }
+          @if (item.marks.oldFrost) {
+            &ngsp;
+            <span class="mark mark--moved">
+              <mat-icon svgIcon="hortinis:fill" />
+              {{ language.text('datesOldFrost') }}
+            </span>
+          } @else if (item.marks.filledText) {
+            &ngsp;
+            <span class="mark">
+              <mat-icon svgIcon="hortinis:fill" />
+              <span>{{ item.marks.filledText }}</span>
+            </span>
+          }
+          @if (item.changed) {
+            &ngsp;
+            <span class="mark mark--moved">
+              <mat-icon svgIcon="hortinis:fill" />
+              <span>{{ item.changed }}</span>
+            </span>
+          }
+          @if (item.marks.note) {
+            &ngsp;
+            <span class="quiet">{{ item.marks.note }}</span>
+          }
           @if (item.needs) {
             &ngsp;
-            <span class="needs">
-              <mat-icon svgIcon="hortinis:error" />
+            <span class="needs" [class.needs--quiet]="item.marks.fresh">
+              @if (!item.marks.fresh) {
+                <mat-icon svgIcon="hortinis:error" />
+              }
               <span>{{ item.needs }}</span>
             </span>
+            @if (item.marks.left) {
+              &ngsp;
+              <span class="quiet">{{ item.marks.left }}</span>
+            }
           }
         </span>
       </button>

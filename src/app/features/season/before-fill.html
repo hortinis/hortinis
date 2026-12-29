@@ -1,0 +1,78 @@
+@let gaps = missing();
+<h2 mat-dialog-title>{{ language.text('fillDraft') }}</h2>
+<mat-dialog-content>
+  <p>{{ language.text('fillIntro') }}</p>
+  @if (gaps.frost || gaps.unknownSun || gaps.unplaced) {
+    <p class="better">{{ language.text('fillBetter') }}</p>
+  }
+  <ul>
+    @if (gaps.frost) {
+      <li>
+        <mat-icon svgIcon="hortinis:snowflake" />
+        <span class="text">
+          <b>{{ language.text('lastFrost') }}</b>
+          &ngsp;
+          <span>{{ language.text('frostMissing') }}</span>
+        </span>
+        <button
+          matButton="outlined"
+          type="button"
+          [attr.aria-label]="language.text('setLastFrost')"
+          (click)="setFrost()">
+          {{ language.text('setFrost') }}
+        </button>
+      </li>
+    }
+    @if (gaps.unknownSun) {
+      <li>
+        <mat-icon svgIcon="hortinis:sun" />
+        <span class="text">
+          <b>{{ language.text('sunOfEachSpace') }}</b>
+          &ngsp;
+          <span>
+            {{ language.text('sunMissing', { unknown: gaps.unknownSun, total: gaps.placed }) }}
+          </span>
+        </span>
+        <button
+          matButton="outlined"
+          type="button"
+          [attr.aria-label]="language.text('setSunOfEach')"
+          (click)="setSun()">
+          {{ language.text('setFrost') }}
+        </button>
+      </li>
+    }
+    @if (gaps.unplaced) {
+      <li>
+        <mat-icon svgIcon="hortinis:plan" />
+        <span class="text">
+          <b>{{ language.text('spacesOnPlan') }}</b>
+          &ngsp;
+          <span>
+            {{
+              gaps.placed
+                ? language.text('planSome', { placed: gaps.placed, total: total() })
+                : language.text('planNone')
+            }}
+          </span>
+        </span>
+        <button
+          matButton="outlined"
+          type="button"
+          [aria-label]="language.text('openPlanNamed')"
+          matDialogClose="plan">
+          {{ language.text('openPlan') }}
+        </button>
+      </li>
+    }
+  </ul>
+</mat-dialog-content>
+<mat-dialog-actions class="actions">
+  <button matButton type="button" [matDialogClose]="undefined">
+    {{ language.text('cancel') }}
+  </button>
+  <button matButton="filled" type="button" class="fill" matDialogClose="fill">
+    <mat-icon svgIcon="hortinis:fill" />
+    {{ language.text('fillIn') }}
+  </button>
+</mat-dialog-actions>

@@ -54,6 +54,23 @@ describe('task groups', () => {
     expect(ids(groups.comingUp)).toEqual(['b']);
   });
 
+  it('keeps a task with a last day due today until that day has passed', () => {
+    const seedlings = {
+      id: 'a',
+      due: '2027-03-01' as LocalDate,
+      until: '2027-04-15' as LocalDate,
+    };
+    const groupOn = (today: string) =>
+      Object.entries(groupTasks([seedlings], today as LocalDate))
+        .filter(([, tasks]) => tasks.length)
+        .map(([group]) => group);
+
+    expect(groupOn('2027-02-28')).toEqual(['comingUp']);
+    expect(groupOn('2027-03-01')).toEqual(['today']);
+    expect(groupOn('2027-04-15')).toEqual(['today']);
+    expect(groupOn('2027-04-16')).toEqual(['overdue']);
+  });
+
   it('returns empty groups for no tasks and leaves the input order alone', () => {
     expect(groupTasks([], '2026-06-16' as LocalDate)).toEqual({
       overdue: [],

@@ -264,11 +264,11 @@ describe('Season', () => {
         }),
         row('Bean', { start: 'planted', entry: { kind: 'count', amount: 2 } }),
       );
-      await until(() => all('.summary__estimate').length === 2);
+      await until(() => all('.summary__estimate').length === 2 && all('.tag').length === 3);
 
       expect(all('.row .text').map(text)).toEqual([
-        'Season crop Sow · 15–28 March · East bed 10 kg wanted about 1.3–2 m²',
-        'Season crop Sow · 15–28 March · East bed 4 sowings, 3 weeks apart 2 m² about 133 plants',
+        'Season crop Yours to plan Sow · 15–28 March · East bed 10 kg wanted about 1.3–2 m²',
+        'Season crop Yours to plan Sow · 15–28 March · East bed 4 sowings, 3 weeks apart 2 m² about 133 plants',
         'Bean own name Plant 2 plants Still needed: space, dates',
       ]);
       expect(text(query('.saved'))).toBe('Saved on this device');
@@ -279,9 +279,9 @@ describe('Season', () => {
       const undecided = ready('season_crop', { entry: { kind: 'count', amount: 60 } });
       delete undecided.start;
       await render(undecided);
-      await until(() => !!query('.needs'));
+      await until(() => !!query('.tag'));
       expect(text(query('.row .text'))).toBe(
-        'Season crop 15–28 March · East bed 60 seeds or plants Still needed: Sow or Plant',
+        'Season crop Yours to plan 15–28 March · East bed 60 seeds or plants Still needed: Sow or Plant',
       );
 
       await click(button('Review'));
@@ -377,15 +377,13 @@ describe('Season', () => {
         }),
         row('Haricot'),
       );
-      await until(() => all('.summary__estimate').length === 1);
+      await until(() => all('.summary__estimate').length === 1 && all('.tag').length === 2);
 
       expect(text(query('h1'))).toBe('Brouillon de saison');
-      expect(all('.row .text').map(text)).toEqual(
-        [
-          'Culture de saison Semer · 15–28 mars · East bed 2 semis, à 1 semaine d’intervalle Objectif : 2,5 kg environ 0,3–0,5 m²',
-          'Haricot nom personnel Semer Sans quantité Il manque : espace, dates',
-        ].map((expected) => expected.replace('nom personnel', text(query('.own')))),
-      );
+      expect(all('.row .text').map(text)).toEqual([
+        'Culture de saison À vous de planifier Semer · 15–28 mars · East bed 2 semis, à 1 semaine d’intervalle Objectif : 2,5 kg environ 0,3–0,5 m²',
+        'Haricot nom personnel Semer Sans quantité Il manque : espace, dates',
+      ]);
     });
 
     it('follows a language switch in the list and the review of an existing draft', async () => {
@@ -397,26 +395,26 @@ describe('Season', () => {
         }),
         row('Bean'),
       );
-      await until(() => all('.summary__estimate').length === 1);
+      await until(() => all('.summary__estimate').length === 1 && all('.tag').length === 2);
       expect(all('.row .text').map(text)[0]).toBe(
-        'Season crop Sow · 15–28 March · East bed 2 sowings, 3 weeks apart 2.5 kg wanted about 0.3–0.5 m²',
+        'Season crop Yours to plan Sow · 15–28 March · East bed 2 sowings, 3 weeks apart 2.5 kg wanted about 0.3–0.5 m²',
       );
       const before = await draft();
 
       TestBed.inject(AppLanguage).select('fr');
       await stable();
       expect(all('.row .text').map(text)[0]).toBe(
-        'Culture de saison Semer · 15–28 mars · East bed 2 semis, à 3 semaines d’intervalle Objectif : 2,5 kg environ 0,3–0,5 m²',
+        'Culture de saison À vous de planifier Semer · 15–28 mars · East bed 2 semis, à 3 semaines d’intervalle Objectif : 2,5 kg environ 0,3–0,5 m²',
       );
       await click(button('Vérifier'));
       expect(text(query('.project__text'))).toMatch(
-        /^Culture de saison Semer · 15–28 mars · East bed Semis 1 sur 2 /,
+        /^Culture de saison À vous de planifier Semer · 15–28 mars · East bed Semis 1 sur 2 /,
       );
 
       TestBed.inject(AppLanguage).select('en');
       await stable();
       expect(text(query('.project__text'))).toMatch(
-        /^Season crop Sow · 15–28 March · East bed Sowing 1 of 2 /,
+        /^Season crop Yours to plan Sow · 15–28 March · East bed Sowing 1 of 2 /,
       );
       expect(await draft()).toEqual(before);
     });
@@ -763,7 +761,7 @@ describe('Season', () => {
         await type(crop(), name);
       }
       await click(button('Done'));
-      expect(text(query('.name'))).toBe('Season crop · Season cultivar');
+      expect(text(query('.name'))).toContain('Season crop · Season cultivar');
       await until(async () => (await saved())?.crop.source === 'catalog');
       expect(await saved()).toEqual(item);
     });
@@ -1044,8 +1042,9 @@ describe('Season', () => {
 
       expectActive(line());
       expect(line().value).toBe('');
+      await until(() => text(query('th .sub', rows()[0])) === 'Yours to plan');
       expect(rows().map((element) => text(query('th', element)))).toEqual([
-        'Season crop',
+        'Season crop Yours to plan',
         'Purple bean own name',
       ]);
       expect(rows()[1]!.classList).toContain('selected');
@@ -1158,8 +1157,8 @@ describe('Season', () => {
         finish();
         await until(async () => (await names()).length === 2);
         expect(await names()).toEqual(['Radish', 'season_crop']);
-        expect(rows().map((element) => text(query('th', element)))).toEqual([
-          'Radish own name',
+        expect(rows().map((element) => text(query('.name', element)))).toEqual([
+          'Radish',
           'Season crop',
         ]);
         expect(line().value).toBe('Radish');
@@ -1394,7 +1393,8 @@ describe('Season', () => {
         'Estimate: 1.3–2 m² ≈ 1.3–2 m²',
         'You entered: 10 kg 10 kg',
       ]);
-      expect(all('.missing mat-icon')).toHaveLength(3);
+      // Before a run, what is missing is only something left to do.
+      expect(all('.missing mat-icon')).toHaveLength(0);
 
       name(0).focus();
       await press(name(0), 'ArrowDown');

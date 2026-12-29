@@ -1,0 +1,126 @@
+@use '../planting/planting-form/sheet-dialog';
+@use 'season-looks' as season;
+
+@include season.marks;
+
+.chosen {
+  padding-right: 8px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.875rem/1.25rem system-ui;
+}
+
+.search {
+  padding: 4px 16px 0;
+
+  @media #{season.$wide} {
+    padding: 4px 24px 0;
+  }
+
+  &__field {
+    width: 100%;
+  }
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 8px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  button {
+    min-height: 48px;
+    padding: 0 4px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--mat-sys-on-surface-variant);
+    font: 500 0.875rem/1.25rem system-ui;
+    cursor: pointer;
+
+    &[aria-selected='true'] {
+      border-bottom-color: var(--mat-sys-primary);
+      color: var(--mat-sys-on-surface);
+      font-weight: 600;
+    }
+  }
+}
+
+.intro,
+.none {
+  margin: 8px 4px 4px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.8125rem/1.125rem system-ui;
+}
+
+.none {
+  margin-top: 16px;
+  color: var(--mat-sys-on-surface);
+  font: 400 0.9375rem/1.375rem system-ui;
+}
+
+.own {
+  justify-content: flex-start;
+  max-width: 100%;
+  height: auto;
+  min-height: 48px;
+  text-align: start;
+  white-space: normal;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.crops {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  @media #{season.$wide} {
+    columns: 2;
+    column-gap: 24px;
+  }
+
+  li {
+    padding: 8px 4px 8px 0;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    break-inside: avoid;
+
+    &.on {
+      background: color-mix(in srgb, var(--hortinis-selection) 55%, transparent);
+    }
+  }
+
+  mat-checkbox {
+    display: block;
+
+    ::ng-deep .mdc-form-field {
+      display: flex;
+    }
+
+    // Beside the name, also when a description follows it.
+    ::ng-deep .mdc-checkbox {
+      flex: none;
+      align-self: flex-start;
+    }
+
+    ::ng-deep label {
+      flex: 1;
+      padding: 9px 0;
+      cursor: pointer;
+    }
+  }
+}
+
+.name {
+  font: 500 1rem/1.375rem system-ui;
+  overflow-wrap: anywhere;
+}
+
+.description {
+  display: block;
+  margin-top: 1px;
+  color: var(--mat-sys-on-surface-variant);
+  font: 400 0.8125rem/1.125rem system-ui;
+}

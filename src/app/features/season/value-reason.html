@@ -1,0 +1,111 @@
+@if (reason(); as reason) {
+  <div class="why" [class.why--left]="reason.kind === 'left'">
+    @if (plain()) {
+      <p class="head" [id]="lineId()">
+        <mat-icon [svgIcon]="reason.kind === 'left' ? 'hortinis:error' : 'hortinis:fill'" />
+        <span class="head__text">
+          <b>{{ language.text(reason.kind === 'left' ? 'leftEmpty' : 'filledIn') }}</b>
+          @if (reason.title) {
+            · {{ reason.title }}
+          }
+        </span>
+      </p>
+    } @else {
+      <button
+        type="button"
+        class="head"
+        [id]="lineId()"
+        [attr.aria-expanded]="open()"
+        (click)="open.set(!open())">
+        <mat-icon [svgIcon]="reason.kind === 'left' ? 'hortinis:error' : 'hortinis:fill'" />
+        <span class="head__text">
+          <span class="cdk-visually-hidden">{{ name() }}:</span>
+          &ngsp;
+          <b>{{ language.text(reason.kind === 'left' ? 'leftEmpty' : 'filledIn') }}</b>
+          @if (reason.title || origins(); as text) {
+            · {{ text }}
+          }
+        </span>
+        <mat-icon [svgIcon]="open() ? 'hortinis:chevron-up' : 'hortinis:chevron'" />
+      </button>
+      @if (open()) {
+        <div class="body">
+          @if (reason.spaces) {
+            <button matButton="outlined" type="button" class="anyway" (click)="chooseAnyway.emit()">
+              <mat-icon svgIcon="hortinis:bed" />
+              {{ language.text('chooseAnyway') }}
+            </button>
+            <div class="line line--first">
+              <mat-icon svgIcon="hortinis:bed" />
+              <div>
+                <span class="origin">{{ language.text('originGarden') }}</span>
+                &ngsp;
+                <dl class="spaces">
+                  @for (space of reason.spaces; track space.id) {
+                    <dt>{{ space.name }}</dt>
+                    &ngsp;
+                    <dd>{{ space.text }}</dd>
+                    &ngsp;
+                  }
+                </dl>
+              </div>
+            </div>
+          }
+          @if (reason.bars; as bars) {
+            <div class="bars" role="img" [attr.aria-label]="bars.spoken">
+              <div class="bars__months" [style.--months]="bars.months.length">
+                @for (month of bars.months; track $index) {
+                  <span>{{ month }}</span>
+                }
+              </div>
+              @for (bar of bars.rows; track bar.label) {
+                <p class="bar" [class.bar--used]="bar.used">
+                  {{ bar.label }} ·
+                  <b>{{ bar.text }}</b>
+                </p>
+                <div class="track" [style.--months]="bars.months.length">
+                  <i
+                    [class.used]="bar.used"
+                    [style.left.%]="bar.left"
+                    [style.width.%]="bar.width"></i>
+                </div>
+              }
+            </div>
+          }
+          @for (line of lines(); track $index) {
+            <div class="line">
+              <mat-icon [svgIcon]="line.icon" />
+              <div>
+                @if (line.from) {
+                  <span class="origin">{{ line.from }}</span>
+                  &ngsp;
+                }
+                @if (line.lead) {
+                  <b>{{ line.lead }}</b>
+                }
+                {{ line.text }}
+                @if (line.source; as source) {
+                  <hortinis-catalog-origin
+                    class="source"
+                    part="line"
+                    [item]="source"
+                    [regions]="line.regions ?? []" />
+                }
+                @if (line.action; as action) {
+                  <button matButton type="button" class="action" (click)="act.emit(action)">
+                    {{ action.label }}
+                  </button>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+    }
+  </div>
+} @else {
+  <p class="mine" [id]="lineId()">
+    <mat-icon svgIcon="hortinis:edit" />
+    <span>{{ mine() }}</span>
+  </p>
+}

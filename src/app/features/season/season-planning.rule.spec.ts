@@ -744,12 +744,24 @@ describe('green manures', () => {
     expect(alone?.filled?.dates).not.toHaveProperty('next');
   });
 
-  it('takes the smallest empty area, not the smallest space', () => {
+  it('takes the largest empty area, not the largest space, with or without its dates', () => {
     const part = project('part', garlic, 'large', { goal: area(6), window: window('2027-08-01') });
-    const planned = plan([space('large', 10), space('small', 5)], [row('green', rye)], {
-      projects: [part],
+    const spaces = [space('pot', 1), space('large', 10), space('small', 5)];
+    for (const fields of [{}, { start: 'sown' as const, dates: window('2027-09-10') }]) {
+      const planned = plan(spaces, [row('green', rye, fields)], { projects: [part] });
+      expect(planned['green']).toMatchObject({ spaceId: 'small', entry: area(5) });
+    }
+  });
+
+  it('still prefers a space without its family to a larger one', () => {
+    const before = planting('rye', rye, 'large', '2025-09-20', {
+      start: 'sown',
+      cleared: day('2026-04-20'),
     });
-    expect(planned['green']).toMatchObject({ spaceId: 'large', entry: area(4) });
+    const planned = plan([space('small', 5), space('large', 10)], [row('green', rye)], {
+      plantings: [before],
+    });
+    expect(planned['green']).toMatchObject({ spaceId: 'small' });
   });
 
   it('leaves phacelia empty when the bed is free after its last sowing day', () => {
