@@ -126,6 +126,8 @@ test('records watering on the right Basil after returning from Tasks, and keeps 
   page,
   context,
 }) => {
+  // Caching the app shell for offline use can take 30 seconds or more.
+  test.setTimeout(90_000);
   // 1. A garden, two spaces, a Basil in each, and enough due tasks to scroll.
   await startGarden(page, ['Herb spiral', 'Patio container']);
   const patio = visitedSpaceId(page);

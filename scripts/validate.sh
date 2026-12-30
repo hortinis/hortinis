@@ -11,23 +11,38 @@ run_check() {
   "$@"
 }
 
+logs=''
+pids=()
+
+# Each check that runs together is its own process group, so this also stops what it started.
+stop_checks() {
+  local pid
+  for pid in "${pids[@]}"; do
+    kill -- "-$pid" 2>/dev/null || true
+  done
+  if [[ -n "$logs" ]]; then rm -rf "$logs"; fi
+}
+trap stop_checks EXIT
+
 # Runs the commands at the same time, then prints the output of each. Fails when any failed.
 run_together() {
-  local logs command index failed=()
-  local pids=()
+  local command index failed=()
   logs="$(mktemp -d)"
   printf '\n%s\n' 'Running together:'
+  set -m
   for command in "$@"; do
     printf '%s\n' "  $command"
     $command >"$logs/${#pids[@]}" 2>&1 &
     pids+=("$!")
   done
+  set +m
   for index in "${!pids[@]}"; do
     command="${*:index+1:1}"
     wait "${pids[index]}" || failed+=("$command")
     printf '\n%s\n' "> $command"
     cat "$logs/$index"
   done
+  pids=()
   rm -r "$logs"
   if ((${#failed[@]})); then
     printf '\n%s\n' 'These checks failed; their output is above:' >&2

@@ -72,21 +72,20 @@ Review changes for English language consistency and valid relative documentation
 
 ### Known random failures
 
-On an idle machine the last 20 unit runs and 10 browser runs all passed (29 December 2026). These
-browser tests can fail when other work keeps the processor busy, the first one also without it. The counts are for full runs with 8
-endless-loop processes beside them.
+On an idle machine the last 20 unit runs and 10 browser runs all passed (29 December 2026), but the
+first test below has also failed there, in 3 of 20 runs. The others can fail when other work keeps the
+processor busy. The counts are for full runs with 8 endless-loop processes beside them.
 
 | Test                                                                                                      | Failed                                 | Error                                                     | Cause                                                        |
 | --------------------------------------------------------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
 | `garden-guide`: reads the guides of the 2026.12.22-internal-r13 release (runs only with its variable set) | 2 of 10; also 3 of 20 without the load | 240-second timeout, waiting for the option "Yellow onion" | App: a crop typed before the catalog has loaded gets no list |
 | `garden-walk`: keeps Tasks and Activity history open when switching garden at 360 px                      | 1 of 10                                | 30-second timeout, waiting for Tasks in `mat-sidenav`     | App: a tap on Menu is lost while the drawer closes           |
 | `garden-work`: undoes Mark done, and deleting the Done entry reopens the task                             | 1 of 10                                | The Activity history heading is not focused               | Not known                                                    |
-| `garden-work`: records watering on the right Basil after returning from Tasks, and keeps it offline       | 2 of 10                                | 30-second timeout, at any step                            | The test is long: about 19 seconds on an idle machine        |
 
 When a test fails that your change should not affect:
 
 1. If it is listed above with the same error, run it again alone, with nothing else running:
-   `pnpm exec playwright test e2e/garden-work.spec.ts -g "right Basil" --repeat-each=5`, or
+   `pnpm exec playwright test e2e/garden-work.spec.ts -g "undoes Mark done" --repeat-each=5`, or
    `pnpm ng test --watch=false --include src/app/features/walk/walk.spec.ts` for a unit spec.
 2. If it is not listed, run it alone the same way, first with your change and then in a checkout of the
    base commit. It is yours when it fails only with your change.

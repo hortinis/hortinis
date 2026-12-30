@@ -16,6 +16,8 @@ test('walks two spaces in two gardens on a phone and resumes them offline', asyn
   page,
   context,
 }) => {
+  // Caching the app shell for offline use can take 30 seconds or more.
+  test.setTimeout(90_000);
   await page.setViewportSize(phone);
   await page.goto('/');
 

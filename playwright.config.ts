@@ -22,7 +22,11 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        // Chromium tries `::1` first, where a development server may use the same port.
+        launchOptions: { args: ['--host-resolver-rules=MAP hortinis.localhost 127.0.0.1'] },
+      },
     },
   ],
   webServer: {

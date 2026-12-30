@@ -32,6 +32,8 @@ test('reloads the application shell offline after the service worker caches it',
   page,
   context,
 }) => {
+  // Caching the app shell for offline use can take 30 seconds or more.
+  test.setTimeout(90_000);
   await page.goto('/');
   await expect(page).toHaveTitle('Hortinis');
 

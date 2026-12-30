@@ -32,6 +32,8 @@ test('imports a synthetic local preview and keeps facts on their own subjects', 
 });
 
 test('switches the interface and a selected catalog subject offline', async ({ page, context }) => {
+  // Caching the app shell for offline use can take 30 seconds or more.
+  test.setTimeout(90_000);
   await openPreview(page);
   await importFixture(page, '1.0.0', true);
   const subject = page.locator('#catalog-subject');
@@ -68,6 +70,8 @@ test('displays the curator-approved bilingual catalog in both languages offline'
   page,
   context,
 }) => {
+  // Caching the app shell for offline use can take 30 seconds or more.
+  test.setTimeout(90_000);
   test.skip(!bilingualPreview, 'The bilingual catalog preview directory is not configured.');
   await openPreview(page);
   await importDirectory(page, bilingualPreview!);
