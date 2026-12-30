@@ -153,6 +153,132 @@ for (const viewport of [phone, { width: 1366, height: 900 }]) {
   });
 }
 
+test.describe('while the drawer closes at 360 px', () => {
+  const menu = (page: Page) => page.getByRole('button', { name: 'Menu' });
+  const drawer = (page: Page) => page.locator('mat-sidenav');
+  const closeButton = (page: Page) => drawer(page).getByRole('button', { name: 'Close' });
+  const outside: readonly [number, number] = [345, 300];
+  const overBar: readonly [number, number] = [345, phone.height - 40];
+
+  /** Slows the drawer's animation, so that the taps that follow fall within it. */
+  async function slowDown(page: Page) {
+    return page.addStyleTag({
+      content: '.mat-drawer, .mat-drawer-backdrop { transition-duration: 3s !important; }',
+    });
+  }
+
+  async function openDrawer(page: Page): Promise<void> {
+    await menu(page).click();
+    await expect(closeButton(page)).toBeFocused();
+  }
+
+  /** Whether the drawer is closed or closing, and still moves. */
+  const closing = (page: Page) =>
+    drawer(page).evaluate(
+      (element) =>
+        !element.classList.contains('mat-drawer-opened') && element.getAnimations().length > 0,
+    );
+
+  /** Taps outside while the slowed drawer is more than half open. */
+  async function interruptOpening(page: Page): Promise<void> {
+    await menu(page).click();
+    await page.waitForFunction(
+      () => document.querySelector('mat-sidenav')!.getBoundingClientRect().right > 180,
+    );
+    await page.mouse.click(...outside);
+    await expect(drawer(page)).not.toHaveClass(/mat-drawer-opened/);
+  }
+
+  /** Taps the place of Menu once the closing drawer no longer covers it. */
+  async function tapMenu(page: Page): Promise<void> {
+    const { x, y, width, height } = (await menu(page).boundingBox())!;
+    const place = [x + width / 2, y + height / 2] as const;
+    await page.waitForFunction(
+      ([left, top]) => !document.elementFromPoint(left, top)?.closest('mat-sidenav'),
+      place,
+    );
+    expect(await closing(page)).toBe(true);
+    await page.mouse.click(...place);
+    await expect(drawer(page)).toHaveClass(/mat-drawer-opened/);
+    await expect(closeButton(page)).toBeFocused();
+  }
+
+  /** The taps that reach the page or the bottom bar. */
+  async function tapsThrough(page: Page) {
+    return page.evaluateHandle(() => {
+      const seen: string[] = [];
+      document
+        .querySelector('mat-sidenav-content')!
+        .addEventListener('click', () => seen.push('tap'), true);
+      return seen;
+    });
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize(phone);
+    await page.goto('/');
+    await expect(menu(page)).toBeVisible();
+  });
+
+  for (const [name, place] of [
+    ['the page', outside],
+    ['the bottom bar', overBar],
+  ] as const) {
+    test(`keeps a second tap outside from ${name}`, async ({ page }) => {
+      await openDrawer(page);
+      await slowDown(page);
+      const taps = await tapsThrough(page);
+
+      await page.mouse.click(...place);
+      await expect(drawer(page)).not.toHaveClass(/mat-drawer-opened/);
+      await page.mouse.click(...place);
+      expect(await closing(page)).toBe(true);
+      expect(await taps.jsonValue()).toEqual([]);
+
+      await expect.poll(() => closing(page)).toBe(false);
+      await page.mouse.click(...place);
+      expect(await taps.jsonValue()).toEqual(['tap']);
+    });
+  }
+
+  test('keeps a second tap from the page when the drawer had not finished opening', async ({
+    page,
+  }) => {
+    await slowDown(page);
+    await interruptOpening(page);
+    const taps = await tapsThrough(page);
+
+    await page.mouse.click(...outside);
+    expect(await closing(page)).toBe(true);
+    expect(await taps.jsonValue()).toEqual([]);
+  });
+
+  test('opens from Menu when the drawer had not finished opening', async ({ page }) => {
+    await slowDown(page);
+    await interruptOpening(page);
+    await tapMenu(page);
+  });
+
+  for (const [name, close] of [
+    ['Close', (page: Page) => closeButton(page).click()],
+    ['Escape', (page: Page) => page.keyboard.press('Escape')],
+    ['a tap outside', (page: Page) => page.mouse.click(...outside)],
+  ] as const) {
+    test(`opens again from Menu, then ${name} returns focus to Menu`, async ({ page }) => {
+      await openDrawer(page);
+      const slow = await slowDown(page);
+      await closeButton(page).click();
+      await tapMenu(page);
+      await expect(drawer(page)).toHaveCSS('transform', 'none');
+
+      await slow.evaluate((style) => (style as HTMLStyleElement).remove());
+      await close(page);
+      await expect(drawer(page)).not.toHaveClass(/mat-drawer-(opened|animating)/);
+      await expect(menu(page)).toBeFocused();
+    });
+  }
+});
+
 /** Box of the first element matching `selector`. */
 async function box(page: Page, selector: string): Promise<DOMRect> {
   return page

@@ -69,7 +69,12 @@ export class Layout {
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
 
-  /** Whether the phone drawer is open; crossing 760 px closes it. The sidebar is always open. */
+  /**
+   * Whether the phone drawer is open; crossing 760 px closes it. The sidebar is always open.
+   * Material closes the drawer itself on Escape or a tap outside. The template hears of it from
+   * `closedStart`, which reads the drawer as it is; `openedChange` can deliver an earlier state
+   * and undo a tap on Menu.
+   */
   protected readonly drawerOpen = linkedSignal({
     source: this.device.wide,
     computation: () => false,
@@ -152,6 +157,39 @@ export class Layout {
   /** Closes the drawer when a destination is chosen; the route change then focuses the page. */
   protected closeDrawer(): void {
     this.drawerOpen.set(false);
+  }
+
+  /**
+   * The drawer starts to close, whatever closed it. After a quick close and Menu, Material gives
+   * focus back to the drawer's own Close button, so focus still inside goes to Menu. A route
+   * change then focuses the page.
+   */
+  protected drawerClosing(): void {
+    this.drawerOpen.set(false);
+    const sidenav = this.sidenav().nativeElement as HTMLElement;
+    if (sidenav.contains(this.document.activeElement)) {
+      this.menuButton()?.nativeElement.focus();
+    }
+  }
+
+  /**
+   * The fading backdrop still covers the screen while the drawer closes, which keeps a second tap
+   * outside from the page. A tap on it at the place of Menu opens the drawer again. The tap that
+   * closes the drawer does not: `drawerOpen` is then still true.
+   */
+  protected shellTapped({ target, clientX, clientY }: MouseEvent): void {
+    const menu = this.menuButton()?.nativeElement.getBoundingClientRect();
+    if (
+      menu &&
+      !this.drawerOpen() &&
+      (target as Element).classList.contains('mat-drawer-backdrop') &&
+      clientX >= menu.left &&
+      clientX <= menu.right &&
+      clientY >= menu.top &&
+      clientY <= menu.bottom
+    ) {
+      this.drawerOpen.set(true);
+    }
   }
 
   protected async selectGarden(garden: Garden): Promise<void> {

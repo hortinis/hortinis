@@ -72,15 +72,9 @@ Review changes for English language consistency and valid relative documentation
 
 ### Known random failures
 
-On an idle machine the last 20 unit runs and 10 browser runs all passed (29 December 2026), but the
-first test below has also failed there, in 3 of 20 runs. The others can fail when other work keeps the
-processor busy. The counts are for full runs with 8 endless-loop processes beside them.
-
-| Test                                                                                                      | Failed                                 | Error                                                     | Cause                                                        |
-| --------------------------------------------------------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
-| `garden-guide`: reads the guides of the 2026.12.22-internal-r13 release (runs only with its variable set) | 2 of 10; also 3 of 20 without the load | 240-second timeout, waiting for the option "Yellow onion" | App: a crop typed before the catalog has loaded gets no list |
-| `garden-walk`: keeps Tasks and Activity history open when switching garden at 360 px                      | 1 of 10                                | 30-second timeout, waiting for Tasks in `mat-sidenav`     | App: a tap on Menu is lost while the drawer closes           |
-| `garden-work`: undoes Mark done, and deleting the Done entry reopens the task                             | 1 of 10                                | The Activity history heading is not focused               | Not known                                                    |
+None at present (30 December 2026). List a test here, with its failure count, error and cause, when it
+fails at random and cannot be fixed at once. To look for such failures, keep the processor busy with 8
+endless-loop processes beside the runs.
 
 When a test fails that your change should not affect:
 

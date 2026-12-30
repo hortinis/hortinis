@@ -1,10 +1,10 @@
-<mat-sidenav-container class="shell" [hasBackdrop]="!device.wide()">
+<mat-sidenav-container class="shell" [hasBackdrop]="!device.wide()" (click)="shellTapped($event)">
   <mat-sidenav
     class="side"
     [mode]="device.wide() ? 'side' : 'over'"
     [disableClose]="device.wide()"
     [opened]="!fullPage() && (device.wide() || drawerOpen())"
-    (openedChange)="drawerOpen.set($event)"
+    (closedStart)="drawerClosing()"
     [attr.role]="device.wide() ? null : 'dialog'"
     [attr.aria-label]="device.wide() ? null : language.text('menu')">
     <div class="brand">

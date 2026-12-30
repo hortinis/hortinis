@@ -10,7 +10,9 @@
     #cropTrigger="matAutocompleteTrigger"
     [matAutocomplete]="cropPanel"
     [matAutocompleteDisabled]="!installed()"
-    (input)="cropTyped()" />
+    (focus)="cropFocused.set(true)"
+    (blur)="cropFocused.set(false)"
+    (input)="cropTyped(cropInput.value)" />
   @if (ownCrop()) {
     <span matTextSuffix class="own">{{ language.text('ownName') }}</span>
   }
@@ -19,7 +21,7 @@
   }
   @if (crop.touched() && crop.invalid()) {
     <mat-error>{{ language.text(blankMessage()) }}</mat-error>
-  } @else if (!installed()) {
+  } @else if (catalog()?.status === 'none') {
     <mat-hint>{{ language.text('noCropCatalog') }}</mat-hint>
   } @else {
     <mat-hint>{{ language.text('cropHint') }}</mat-hint>
@@ -28,7 +30,7 @@
 <mat-autocomplete
   #cropPanel
   hideSingleSelectionIndicator
-  (opened)="cropPanelOpen.set(true); showPanel()"
+  (opened)="cropOpened()"
   (closed)="cropPanelOpen.set(false)">
   @for (option of cropOptions(); track option.subject.subjectId) {
     <mat-option
@@ -81,23 +83,28 @@
   <mat-label>{{ language.text('variety') }}</mat-label>
   <input
     matInput
+    #varietyInput
     autocomplete="off"
     [formField]="f.varietyText"
     #varietyTrigger="matAutocompleteTrigger"
     [matAutocomplete]="varietyPanel"
     [matAutocompleteDisabled]="!varieties()?.length"
-    (input)="varietyTyped()" />
+    (focus)="varietyFocused.set(true)"
+    (blur)="varietyFocused.set(false)"
+    (input)="varietyTyped(varietyInput.value)" />
   @if (ownVariety()) {
     <span matTextSuffix class="own">{{ language.text('ownName') }}</span>
   }
-  @if (varieties(); as list) {
-    <mat-hint>{{ language.text(list.length ? 'varietyHint' : 'noVarieties') }}</mat-hint>
+  @if (varieties() && catalog()?.status !== 'none') {
+    <mat-hint>
+      {{ language.text(installed() && !varieties()?.length ? 'noVarieties' : 'varietyHint') }}
+    </mat-hint>
   }
 </mat-form-field>
 <mat-autocomplete
   #varietyPanel
   hideSingleSelectionIndicator
-  (opened)="varietyPanelOpen.set(true); showPanel()"
+  (opened)="varietyOpened()"
   (closed)="varietyPanelOpen.set(false)">
   @for (option of varietyOptions(); track option.subject.subjectId) {
     <mat-option

@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
+import { MatSidenav } from '@angular/material/sidenav';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { By } from '@angular/platform-browser';
@@ -202,6 +203,84 @@ describe('Layout', () => {
   it('closes the drawer with Close', async () => {
     menuButton().focus();
     menuButton().click();
+    await stable();
+    query<HTMLButtonElement>('.close')!.click();
+    await stable();
+
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+    expect(document.activeElement).toBe(menuButton());
+  });
+
+  it('closes the drawer with a tap outside', async () => {
+    menuButton().click();
+    await stable();
+    query('.mat-drawer-backdrop')!.click();
+    await stable();
+
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+    expect(menuButton().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens the closing drawer with a tap on the backdrop at the place of Menu only', async () => {
+    const tap = async (clientX: number) => {
+      query('.mat-drawer-backdrop')!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, clientX, clientY: 740 }),
+      );
+      await stable();
+    };
+    vi.spyOn(menuButton(), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 700, 120, 80));
+    menuButton().click();
+    await stable();
+
+    // The tap that closes the drawer does not open it again.
+    await tap(60);
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+    await tap(345);
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+    await tap(60);
+    expect(sidenav().classList).toContain('mat-drawer-opened');
+  });
+
+  describe('when the end of an animation is reported late', () => {
+    /** Delivers what Material read when an animation ended, before the tap that followed. */
+    async function reportLate(opened: boolean): Promise<void> {
+      const drawer = harness.fixture.debugElement.query(By.directive(MatSidenav))
+        .componentInstance as MatSidenav;
+      drawer.openedChange.emit(opened);
+      await stable();
+    }
+
+    it('opens the drawer from Menu before it has finished closing', async () => {
+      menuButton().click();
+      await stable();
+      query<HTMLButtonElement>('.close')!.click();
+      await stable();
+      menuButton().click();
+      await reportLate(false);
+
+      expect(sidenav().classList).toContain('mat-drawer-opened');
+      expect(menuButton().getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('keeps the drawer closed when it was closed before it had finished opening', async () => {
+      menuButton().click();
+      await stable();
+      query<HTMLButtonElement>('.close')!.click();
+      await reportLate(true);
+
+      expect(sidenav().classList).not.toContain('mat-drawer-opened');
+      expect(menuButton().getAttribute('aria-expanded')).toBe('false');
+    });
+  });
+
+  it('returns focus to Menu when Material gives it back to the drawer', async () => {
+    menuButton().click();
+    await stable();
+    // A second report of the opening makes Material remember Close as the element to return to.
+    query<HTMLButtonElement>('.close')!.focus();
+    const drawer = harness.fixture.debugElement.query(By.directive(MatSidenav))
+      .componentInstance as MatSidenav;
+    drawer.openedChange.emit(true);
     await stable();
     query<HTMLButtonElement>('.close')!.click();
     await stable();
