@@ -4,7 +4,7 @@
     [mode]="device.wide() ? 'side' : 'over'"
     [disableClose]="device.wide()"
     [opened]="!fullPage() && (device.wide() || drawerOpen())"
-    (openedChange)="drawerOpen.set($event)"
+    (closedStart)="drawerOpen.set(false)"
     [attr.role]="device.wide() ? null : 'dialog'"
     [attr.aria-label]="device.wide() ? null : language.text('menu')">
     <div class="brand">

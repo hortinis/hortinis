@@ -146,10 +146,33 @@ export class CropFields {
   protected readonly cropPanelOpen = signal(false);
   protected readonly varietyPanelOpen = signal(false);
 
+  /** Text typed while its list could not show, such as while the catalog loads. */
+  private readonly cropTypedEarly = signal('');
+  private readonly varietyTypedEarly = signal('');
+  protected readonly cropFocused = signal(false);
+  protected readonly varietyFocused = signal(false);
+
+  /** Whether the focused field still holds that text, so its list opens once it can. */
+  private readonly cropWaiting = computed(
+    () =>
+      this.cropFocused() &&
+      !!this.cropQuery() &&
+      this.fields().cropText().value() === this.cropTypedEarly() &&
+      !this.fields().crop().value(),
+  );
+  private readonly varietyWaiting = computed(
+    () =>
+      this.varietyFocused() &&
+      !!this.varietyQuery() &&
+      this.fields().varietyText().value() === this.varietyTypedEarly() &&
+      !this.fields().variety().value(),
+  );
+
   protected readonly ownCrop = computed(
     () =>
       !!this.installed() &&
       !this.cropPanelOpen() &&
+      !this.cropWaiting() &&
       !this.fields().crop().value() &&
       !!this.cropQuery(),
   );
@@ -157,6 +180,7 @@ export class CropFields {
     () =>
       !!this.varieties()?.length &&
       !this.varietyPanelOpen() &&
+      !this.varietyWaiting() &&
       !this.fields().variety().value() &&
       !!this.varietyQuery(),
   );
@@ -172,6 +196,16 @@ export class CropFields {
       this.catalog();
       untracked(() => this.fitPanel());
     });
+    // Material opens a list only on focus, input or a click, so a list that arrives after the
+    // text was typed is opened here, once the render has enabled it.
+    afterRenderEffect(() => {
+      if (this.cropWaiting() && this.installed()) {
+        untracked(() => this.cropTrigger().openPanel());
+      }
+      if (this.varietyWaiting() && this.varieties()?.length) {
+        untracked(() => this.varietyTrigger().openPanel());
+      }
+    });
   }
 
   /** Focuses the crop when it has an error; `false` when it has none. */
@@ -181,6 +215,18 @@ export class CropFields {
       return true;
     }
     return false;
+  }
+
+  protected cropOpened(): void {
+    this.cropPanelOpen.set(true);
+    this.cropTypedEarly.set('');
+    this.showPanel();
+  }
+
+  protected varietyOpened(): void {
+    this.varietyPanelOpen.set(true);
+    this.varietyTypedEarly.set('');
+    this.showPanel();
   }
 
   /**
@@ -254,7 +300,8 @@ export class CropFields {
     fields.crop().value.set(crop);
   }
 
-  protected cropTyped(): void {
+  protected cropTyped(text: string): void {
+    this.cropTypedEarly.set(this.installed() || this.cropPanelOpen() ? '' : text);
     if (this.fields().crop().value()) {
       this.fields().crop().value.set(null);
       this.clearCatalogVariety();
@@ -279,7 +326,8 @@ export class CropFields {
     }
   }
 
-  protected varietyTyped(): void {
+  protected varietyTyped(text: string): void {
+    this.varietyTypedEarly.set(this.varieties()?.length || this.varietyPanelOpen() ? '' : text);
     this.fields().variety().value.set(null);
   }
 

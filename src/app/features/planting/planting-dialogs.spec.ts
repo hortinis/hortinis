@@ -147,7 +147,8 @@ describe('PlantingDialogs', () => {
     it('chooses a catalog crop and variety found by name', async () => {
       await install();
       const added = TestBed.inject(PlantingDialogs).add(patio);
-      await settled(() => hint('Crop') === 'Search the catalog or type your own name.');
+      await settled(() => !!field('Crop').querySelector('mat-icon'));
+      expect(hint('Crop')).toBe('Search the catalog or type your own name.');
       expect(title()).toBe('Add a planting');
 
       await type('Crop', 'fix');
@@ -182,7 +183,8 @@ describe('PlantingDialogs', () => {
       TestBed.inject(AppLanguage).select('fr');
       await install();
       const added = TestBed.inject(PlantingDialogs).add(patio);
-      await settled(() => hint('Culture').startsWith('Cherchez'));
+      await settled(() => !!field('Culture').querySelector('mat-icon'));
+      expect(hint('Culture')).toMatch(/^Cherchez/);
 
       await type('Culture', 'type');
       const [growingType, own] = options();

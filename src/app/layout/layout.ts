@@ -69,7 +69,12 @@ export class Layout {
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
 
-  /** Whether the phone drawer is open; crossing 760 px closes it. The sidebar is always open. */
+  /**
+   * Whether the phone drawer is open; crossing 760 px closes it. The sidebar is always open.
+   * Material closes the drawer itself on Escape or a tap outside. The template hears of it from
+   * `closedStart`, which reads the drawer as it is; `openedChange` can deliver an earlier state
+   * and undo a tap on Menu.
+   */
   protected readonly drawerOpen = linkedSignal({
     source: this.device.wide,
     computation: () => false,

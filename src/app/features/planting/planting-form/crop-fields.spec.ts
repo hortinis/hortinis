@@ -4,6 +4,7 @@ import { form } from '@angular/forms/signals';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
 import { AppLanguage } from '../../../localization/app-language';
+import { type PlantName } from '../../planting';
 import { type EvidencePlanting } from '../../suggestion/catalog-evidence';
 import { type CropCatalogState } from '../crop-catalog';
 import { CropFields, type CropNames } from './crop-fields';
@@ -139,6 +140,182 @@ describe('CropFields', () => {
     expect(options().map(text)).toEqual(['Use “slender” as your own crop']);
     await choose(/own crop/);
     expect(fixture.componentInstance.model()).toMatchObject({ cropText: 'slender', crop: null });
+  });
+
+  describe('while the catalog loads', () => {
+    const element = () => fixture.nativeElement as HTMLElement;
+    const own = () => Array.from(element().querySelectorAll('.own')).map(text);
+    const hints = () => Array.from(element().querySelectorAll('mat-hint')).map(text);
+    const aubergine: PlantName = {
+      source: 'catalog',
+      subjectId: 'aubergine',
+      release: 'r7',
+      names: { en: 'Aubergine', fr: 'Aubergine' },
+    };
+
+    async function arrive(state: CropCatalogState | undefined): Promise<void> {
+      fixture.componentInstance.catalog.set(state);
+      await fixture.whenStable();
+    }
+
+    async function hold(names: Partial<CropNames>): Promise<void> {
+      fixture.componentInstance.model.update((model) => ({ ...model, ...names }));
+      await fixture.whenStable();
+    }
+
+    /** Each field with a text that finds one name, and what the form holds before it is typed. */
+    const cases = [
+      {
+        name: 'crop',
+        index: 0,
+        query: 'japan',
+        found: ['Japanese-type aubergine', 'Use “japan” as your own crop'],
+        chosen: { crop: { source: 'catalog', subjectId: 'japanese', release: 'r7' } },
+        before: {},
+        withText: { cropText: 'japan' },
+        withChoice: { cropText: 'Aubergine', crop: aubergine },
+        withOther: { cropText: 'Leek' },
+      },
+      {
+        name: 'variety',
+        index: 1,
+        query: 'beau',
+        found: ['Black Beauty Dark, oval fruit.', 'Use “beau” as your own variety'],
+        chosen: { variety: { source: 'catalog', subjectId: 'beauty', release: 'r7' } },
+        before: { cropText: 'Aubergine', crop: aubergine },
+        withText: { cropText: 'Aubergine', crop: aubergine, varietyText: 'beau' },
+        withChoice: {
+          cropText: 'Aubergine',
+          crop: aubergine,
+          varietyText: 'Plain',
+          variety: { ...aubergine, subjectId: 'plain', names: { en: 'Plain', fr: 'Plain' } },
+        },
+        withOther: { varietyText: 'Pla' },
+      },
+    ];
+
+    beforeEach(() => arrive(undefined));
+
+    describe.each(cases)('the $name field', (item) => {
+      const { index, query, found } = item;
+
+      it('lists the text typed before the catalog arrived, to choose from', async () => {
+        await hold(item.before);
+        await type(index, query);
+        expect(options()).toEqual([]);
+
+        await arrive(catalog);
+        expect(options().map(text)).toEqual(found);
+        expect(own()).toEqual([]);
+
+        options()[0]!.click();
+        await fixture.whenStable();
+        expect(fixture.componentInstance.model()).toMatchObject(item.chosen);
+        expect(own()).toEqual([]);
+      });
+
+      it('opens nothing without focus, and marks the own name', async () => {
+        await hold(item.before);
+        await type(index, query);
+        inputs()[index]!.blur();
+        await arrive(catalog);
+
+        expect(options()).toEqual([]);
+        expect(own()).toEqual(['own name']);
+      });
+
+      it('lists the text when focus comes back before the catalog arrives', async () => {
+        await hold(item.before);
+        await type(index, query);
+        inputs()[index]!.blur();
+        inputs()[index]!.focus();
+        await arrive(catalog);
+
+        expect(options().map(text)).toEqual(found);
+      });
+
+      it('opens nothing for an empty field', async () => {
+        await hold(item.before);
+        await type(index, query);
+        await type(index, '');
+        await arrive(catalog);
+
+        expect(options()).toEqual([]);
+      });
+
+      it('opens nothing for a text that was there from the start', async () => {
+        await hold(item.withText);
+        inputs()[index]!.focus();
+        await arrive(catalog);
+
+        expect(options()).toEqual([]);
+        expect(own()).toEqual(['own name']);
+      });
+
+      it('opens nothing for a chosen name', async () => {
+        await hold(item.withChoice);
+        inputs()[index]!.focus();
+        await arrive(catalog);
+
+        expect(options()).toEqual([]);
+        expect(own()).toEqual([]);
+      });
+
+      it('opens nothing once the form holds the text of another crop', async () => {
+        await hold(item.before);
+        await type(index, query);
+        await hold(item.withOther);
+        await arrive(catalog);
+
+        expect(options()).toEqual([]);
+      });
+
+      it('stays closed when only the descriptions arrive after it was closed', async () => {
+        await hold(item.before);
+        await type(index, query);
+        await arrive(catalog);
+        expect(options()).not.toEqual([]);
+
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+        );
+        await fixture.whenStable();
+        expect(options()).toEqual([]);
+        expect(own()).toEqual(['own name']);
+
+        await arrive({ ...catalog });
+        expect(options()).toEqual([]);
+      });
+    });
+
+    it('says that no catalog is installed only once that is known', async () => {
+      const search = 'Search the catalog or type your own name.';
+      expect(hints()).toEqual([search]);
+      await arrive(catalog);
+      expect(hints()).toEqual([search]);
+      await arrive({ status: 'none' });
+      expect(hints()).toEqual(['No plant catalog is installed. Type the crop name.']);
+
+      await type(0, 'Pepper');
+      expect(options()).toEqual([]);
+      expect(fixture.componentInstance.model()).toMatchObject({ cropText: 'Pepper', crop: null });
+    });
+
+    it('says that a crop has no varieties only once the catalog is installed', async () => {
+      const variety = () => hints()[1];
+      const choose = 'Choose a catalog variety or type your own.';
+      await hold({ cropText: 'Aubergine', crop: aubergine });
+      expect(variety()).toBe(choose);
+      await arrive(catalog);
+      expect(variety()).toBe(choose);
+
+      await hold({ crop: { ...aubergine, subjectId: 'japanese' } });
+      expect(variety()).toBe('The catalog has no varieties for this crop. You can type your own.');
+      await arrive(undefined);
+      expect(variety()).toBe(choose);
+      await arrive({ status: 'none' });
+      expect(variety()).toBeUndefined();
+    });
   });
 
   describe('the growing guide row', () => {

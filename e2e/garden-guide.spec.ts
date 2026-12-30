@@ -416,7 +416,9 @@ for (const language of ['English', 'Français'] as const) {
     await page
       .getByRole('button', { name: english ? 'Add a planting' : 'Ajouter une plantation' })
       .click();
-    const add = page.getByRole('dialog');
+    const add = page.getByRole('dialog', {
+      name: english ? 'Add a planting' : 'Ajouter une plantation',
+    });
     await expect(add).toBeFocused();
     await add.getByLabel(english ? 'Crop' : 'Culture').fill(english ? 'check' : 'c');
     // An option reads its name, its language tag, the count, then the description.
