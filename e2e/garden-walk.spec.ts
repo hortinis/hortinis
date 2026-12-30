@@ -125,6 +125,8 @@ for (const viewport of [phone, { width: 1366, height: 900 }]) {
     let nav = await navigation(page);
     await nav.getByRole('button', { name: /Orchard/ }).click();
     await createGarden(page, page.getByRole('menuitem', { name: 'Create a garden' }), 'Allotment');
+    // Orchard's address has the same form, so wait for the new garden and its closed drawer.
+    await expect(page.getByRole('button', { name: 'Garden: Allotment' }).first()).toBeVisible();
     await expect(page).toHaveURL(/\/walk\/[^/]+$/);
 
     nav = await navigation(page);

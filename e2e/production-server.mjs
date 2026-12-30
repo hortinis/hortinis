@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('../dist/web/browser/', import.meta.url)));
 const host = '127.0.0.1';
-const port = 4200;
+const port = Number(process.env.HORTINIS_E2E_PORT ?? 4200);
 const contentTypes = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.html', 'text/html; charset=utf-8'],

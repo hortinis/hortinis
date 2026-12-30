@@ -22,7 +22,8 @@ future use. Add structure only when real duplication or a concrete requirement c
 
 ## Prerequisites
 
-- Node.js 24.18.0 and pnpm 11.26.0, pinned in `.nvmrc` and `package.json`.
+- Node.js 26 (26.12.1 or later) and pnpm 11.26.0, pinned in `.nvmrc` and `package.json`. pnpm
+  refuses another Node.js version.
 - `HORTINIS_CATALOG_SCHEMA_BUNDLE` must point to the pinned bilingual `schemas.json`, set in the
   ignored `.env.local`. A local copy normally lives at `.catalog/schemas.json`. Without it,
   `start`, `build`, `test`, `typecheck` and `ng` fail. Every one of these scripts first runs
@@ -40,11 +41,13 @@ pnpm test                       # Vitest via the Angular unit-test builder (jsdo
 pnpm ng test --watch=false --include src/app/persistence/hortinis-database.spec.ts   # single spec
 pnpm test:e2e                   # Playwright: builds production, serves via e2e/production-server.mjs
 pnpm exec playwright test e2e/catalog-preview.spec.ts   # single e2e file (still rebuilds)
+HORTINIS_E2E_PORT=4300 pnpm test:e2e   # when another worktree runs its browser tests on 4200
 pnpm lint / pnpm lint:fix
 pnpm architecture:check         # boundary lint rules plus import-cycle detection over src/app
 pnpm test:architecture          # node:test suite for the architecture checker itself
 pnpm typecheck                  # app, spec and e2e tsconfigs
 pnpm fix                        # lint:fix then prettier --write
+pnpm check                      # static checks and unit tests, for use while working
 pnpm validate                   # full gate (scripts/validate.sh); run before declaring work done
 ```
 

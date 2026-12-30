@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { waitForServiceWorker } from './helpers';
 
 test('opens Garden walk as the start page', async ({ page }) => {
   const response = await page.goto('/');
@@ -34,26 +35,7 @@ test('reloads the application shell offline after the service worker caches it',
   await page.goto('/');
   await expect(page).toHaveTitle('Hortinis');
 
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-  });
-  await page.reload();
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-  await page.waitForFunction(async () => {
-    const appCacheName = (await caches.keys()).find((name) => name.includes(':assets:app:cache'));
-    if (!appCacheName) {
-      return false;
-    }
-
-    const appCache = await caches.open(appCacheName);
-    const cachedPaths = (await appCache.keys()).map((request) => new URL(request.url).pathname);
-    return (
-      cachedPaths.includes('/index.html') &&
-      cachedPaths.some((path) => path.endsWith('.js')) &&
-      cachedPaths.includes('/icons/navigation/walk.svg')
-    );
-  });
-
+  await waitForServiceWorker(page);
   await context.setOffline(true);
   try {
     const response = await page.reload();

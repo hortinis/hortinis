@@ -114,6 +114,7 @@ test('displays the curator-approved bilingual catalog in both languages offline'
 test('verifies and displays the 2026.11.26 discovery release and image pack offline', async ({
   page,
   context,
+  baseURL,
 }) => {
   test.skip(!discoveryPreview, 'The discovery catalog release directory is not configured.');
   test.setTimeout(120_000);
@@ -132,7 +133,7 @@ test('verifies and displays the 2026.11.26 discovery release and image pack offl
   const externalRequests: string[] = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (/^https?:$/.test(url.protocol) && url.origin !== 'http://127.0.0.1:4200') {
+    if (/^https?:$/.test(url.protocol) && url.origin !== baseURL) {
       externalRequests.push(url.href);
     }
   });

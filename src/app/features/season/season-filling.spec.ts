@@ -162,10 +162,18 @@ describe('Filling in a season draft', () => {
 
   /** Fills in, going past the sheet of a first run. */
   async function fill(): Promise<void> {
+    const filled = () => !query('.spin') && (!!query('.outcome') || !!snack());
     await click(query('.fill-in'));
+    await until(() => !!dialog() || filled());
     const now = dialog() && button('Fill in', dialog()!);
     if (now) await click(now);
-    await until(() => !query('.spin') && (!!query('.outcome') || !!snack()));
+    await until(filled);
+  }
+
+  /** Clicks what opens a dialog and waits for it: Season loads its dialogs on demand. */
+  async function openDialog(element: HTMLElement | null | undefined): Promise<void> {
+    await click(element);
+    await until(() => !!dialog());
   }
 
   async function openCrop(index = 0): Promise<void> {
@@ -181,7 +189,7 @@ describe('Filling in a season draft', () => {
     return text(reason(line)!.closest('hortinis-value-reason'));
   }
 
-  beforeEach(async () => {
+  async function setUp(): Promise<void> {
     wide.set(false);
     database = new HortinisDatabase(`hortinis-season-filling-${crypto.randomUUID()}`);
     TestBed.configureTestingModule({
@@ -202,9 +210,9 @@ describe('Filling in a season draft', () => {
     await TestBed.inject(GardenService).setSize(gardenId, { width: 12, length: 8 });
     west = await addSpace('West bed', 'full-sun', { x: 0, width: 2, length: 4 });
     await setFrost(march);
-  });
+  }
 
-  afterEach(async () => {
+  async function cleanUp(): Promise<void> {
     vi.restoreAllMocks();
     TestBed.inject(MatDialog).closeAll();
     TestBed.inject(MatSnackBar).dismiss();
@@ -213,7 +221,18 @@ describe('Filling in a season draft', () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     database.close();
     await database.delete();
+  }
+
+  // The first page of a file takes seconds to load and compile, more on a busy machine. It is
+  // opened here once, so that this time does not count for the first test.
+  beforeAll(async () => {
+    await setUp();
+    await render();
+    await cleanUp();
+    TestBed.resetTestingModule();
   });
+  beforeEach(setUp);
+  afterEach(cleanUp);
 
   describe('choosing crops', () => {
     const labels = () => all('mat-checkbox', dialog()).map(text);
@@ -317,7 +336,7 @@ describe('Filling in a season draft', () => {
       await addSpace('Patio', undefined, { x: 3, width: 1, length: 1 });
       await addSpace('Herbs', undefined);
       await render(row('bean'));
-      await click(query('.fill-in'));
+      await openDialog(query('.fill-in'));
       expect(text(dialog())).toContain('Last spring frost Not set.');
       expect(text(dialog())).toContain('Not known for 1 of 2 spaces on the plan.');
       expect(text(dialog())).toContain('2 of 3. The others won’t be chosen');
@@ -333,7 +352,7 @@ describe('Filling in a season draft', () => {
     it('takes the frost date from the sheet, which stays open', async () => {
       await setFrost(undefined);
       await render(row('bean'));
-      await click(query('.fill-in'));
+      await openDialog(query('.fill-in'));
       await setFrost(march);
       await until(() => !text(dialog()).includes('Last spring frost'));
       await click(button('Fill in', dialog()));
@@ -353,7 +372,7 @@ describe('Filling in a season draft', () => {
       await setFrost(undefined);
       await addSpace('Herbs', undefined);
       await render(row('bean'));
-      await click(query('.fill-in'));
+      await openDialog(query('.fill-in'));
       await click(button('Open: Spaces on the plan', dialog()));
       await until(() => url() === `/plan/${gardenId}`);
     });
@@ -636,7 +655,7 @@ describe('Filling in a season draft', () => {
       );
       expect(empty).toContain('Herbs Not on the plan, size not known. Sun not known');
 
-      await click(button('Choose a space anyway'));
+      await openDialog(button('Choose a space anyway'));
       expect(text(dialog())).toContain(
         'Planning tomato needs 20 m² in full sun from 15 May to about',
       );
@@ -661,7 +680,7 @@ describe('Filling in a season draft', () => {
       await fill();
       expect((await saved())?.left).toHaveProperty('space', 'none-fits');
       await openCrop();
-      await click(button('Choose a space anyway'));
+      await openDialog(button('Choose a space anyway'));
       await click(query('.space', dialog()));
       await until(async () => (await saved())?.spaceId === west);
       expect((await saved())?.left ?? {}).not.toHaveProperty('space');
@@ -677,7 +696,7 @@ describe('Filling in a season draft', () => {
       expect(await why('space')).toContain(
         'Hortinis’s own rule Planning tomato: planted by 29 May',
       );
-      await click(button('Choose a space anyway'));
+      await openDialog(button('Choose a space anyway'));
       await click(query('.space', dialog()));
       await until(async () => (await saved(1))?.spaceId === west);
       expect(text(query('[data-field="amount"]'))).toContain(
@@ -690,7 +709,7 @@ describe('Filling in a season draft', () => {
       await render(big());
       await fill();
       await openCrop();
-      await click(button('Choose a space anyway'));
+      await openDialog(button('Choose a space anyway'));
       await click(query('.space', dialog()));
       await click(button('Done'));
       await click(button('Review'));

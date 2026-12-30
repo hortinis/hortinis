@@ -13,7 +13,7 @@ The offline maquette is a rough draft of the flow and interface, to be challenge
 
 ## Development
 
-Use Node.js 24.18.0 and pnpm 11.26.0. Set the path to the pinned
+Use Node.js 26.12.1 or a later 26 release and pnpm 11.26.0. Set the path to the pinned
 [bilingual catalog schema bundle](docs/development/catalog-preview.md#build-input)
 before starting, building, or testing Hortinis.
 

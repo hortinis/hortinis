@@ -11,6 +11,8 @@ import {
   importDirectory,
   importFixture,
   installCatalog,
+  message,
+  messageGone,
   navigation,
   phone,
   type Words,
@@ -165,15 +167,6 @@ function suggestionRow(page: Page, title: string): Locator {
   return suggestionsGroup(page).getByRole('button', {
     name: new RegExp(`^${escapeRegExp(title)}`),
   });
-}
-
-function message(page: Page): Locator {
-  return page.locator('mat-snack-bar-container');
-}
-
-/** Waits for the current message to close, so the next one is the one checked. */
-async function messageGone(page: Page): Promise<void> {
-  await expect(message(page)).toBeHidden({ timeout: 15_000 });
 }
 
 /** Installs the synthetic catalog, then creates a garden with one space and the plantings. */

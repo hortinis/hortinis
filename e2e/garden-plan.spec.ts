@@ -2,10 +2,12 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { resolve } from 'node:path';
 import {
   addSpace,
+  calendarOpened,
   chooseDay,
   createGarden,
   importDirectory,
   importFixture,
+  messageGone,
   navigation,
   openPlan,
   phone,
@@ -48,11 +50,13 @@ function shortcut(page: Page, name: string): Locator {
 }
 
 async function openTasks(page: Page): Promise<void> {
+  await messageGone(page);
   await shortcut(page, 'Tasks').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeFocused();
 }
 
 async function openWalk(page: Page): Promise<void> {
+  await messageGone(page);
   await shortcut(page, 'Garden walk').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Garden walk' })).toBeFocused();
 }
@@ -209,6 +213,7 @@ test('draws spaces, plans a crop that waits, then records it into the walk offli
   await expect(spaceName(page)).toHaveText('Bed 3');
 
   // Plan a crop in Bed 1 from 20 to 31 May, at a point, waiting for its Lettuce to clear.
+  await messageGone(page);
   await openPlan(page);
   await page.getByRole('button', { name: 'Plan a crop' }).click();
   const form = page.getByRole('dialog', { name: 'Plan a crop' });
@@ -304,6 +309,7 @@ test('draws spaces, plans a crop that waits, then records it into the walk offli
   );
   await expect(page.getByRole('button', { name: 'More for Lettuce' })).toHaveCount(0);
   await expect(plannedHere(page)).not.toContainText('Waiting');
+  await messageGone(page);
   await (await navigation(page)).getByRole('link', { name: 'Activity history' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Activity history' })).toBeFocused();
   const history = page.getByRole('main');
@@ -329,6 +335,7 @@ test('draws spaces, plans a crop that waits, then records it into the walk offli
   await expect(plannedHere(page)).toHaveCount(0);
 
   // The project is Done: planned and actual days apart, and no Delete.
+  await messageGone(page);
   await openPlan(page);
   // Done is its only group.
   await expect(page.locator('hortinis-project-list')).toHaveText(/^\s*Done 1\s+Plan crop\b/);
@@ -357,6 +364,7 @@ test('draws spaces, plans a crop that waits, then records it into the walk offli
  */
 async function chooseDayByKeys(page: Page, target: string): Promise<void> {
   await page.keyboard.press('Enter');
+  await calendarOpened(page);
   const active = page.locator('mat-calendar .mat-calendar-body-active');
   await expect(active).toBeFocused();
   for (let press = 0; press < 40; press++) {

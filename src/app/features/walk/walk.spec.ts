@@ -35,6 +35,9 @@ import { from } from 'rxjs';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7 } from '../../utils/uuid-v7';
 
+// The route loads the walk on demand. Loading it here keeps that time out of the first test.
+import './walk';
+
 describe('Walk', () => {
   let database: HortinisDatabase;
   let harness: RouterTestingHarness;

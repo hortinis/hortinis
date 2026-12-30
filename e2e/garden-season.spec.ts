@@ -8,6 +8,7 @@ import {
   expectNoHorizontalScroll,
   importDirectory,
   importFixture,
+  messageGone,
   navigation,
   openPlan,
   phone,
@@ -71,6 +72,7 @@ function results(page: Page): Locator {
 
 /** Phone: adds a crop to sow from its own screen, which it leaves open. */
 async function addCrop(page: Page, name: string, variety?: string): Promise<void> {
+  await messageGone(page);
   await page.getByRole('button', { name: /^Add (one crop by name|another)$/ }).click();
   const crop = page.getByRole('combobox', { name: 'Crop', exact: true });
   await expect(crop).toBeFocused();
@@ -298,6 +300,7 @@ test('drafts a season on a phone, creates it once, then plans what was not sown'
   await expect(resume).toBeFocused();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('6 crop projects removed.')).toBeVisible();
+  await messageGone(page);
   await expect(projects(page)).toHaveCount(0);
   await expect(resume).toContainText('6 crops');
   await resume.click();
@@ -349,6 +352,7 @@ test('drafts a season on a phone, creates it once, then plans what was not sown'
   await page.keyboard.press('Escape');
   await expect(change).toBeHidden();
 
+  await messageGone(page);
   await openPlan(page);
   const twins = projects(page).filter({ hasText: 'Twin crop' });
   await expect(twins).toHaveCount(2);
