@@ -153,6 +153,71 @@ for (const viewport of [phone, { width: 1366, height: 900 }]) {
   });
 }
 
+test.describe('while the drawer closes at 360 px', () => {
+  const menu = (page: Page) => page.getByRole('button', { name: 'Menu' });
+  const drawer = (page: Page) => page.locator('mat-sidenav');
+  const tapOutside = (page: Page) => page.mouse.click(345, 300);
+
+  /** Opens the drawer, then slows its animation so that the taps that follow fall within it. */
+  async function openThenSlowDown(page: Page) {
+    await page.setViewportSize(phone);
+    await page.goto('/');
+    await menu(page).click();
+    await expect(drawer(page).getByRole('button', { name: 'Close' })).toBeFocused();
+    return page.addStyleTag({
+      content: '.mat-drawer, .mat-drawer-backdrop { transition-duration: 3s !important; }',
+    });
+  }
+
+  test('keeps a second tap outside from the page', async ({ page }) => {
+    await openThenSlowDown(page);
+    const clicks = await page.evaluateHandle(() => {
+      const seen: string[] = [];
+      document.querySelector('main')!.addEventListener('click', () => seen.push('page'), true);
+      return seen;
+    });
+
+    await tapOutside(page);
+    await expect(drawer(page)).not.toHaveClass(/mat-drawer-opened/);
+    await tapOutside(page);
+    await expect(drawer(page)).toHaveClass(/mat-drawer-animating/);
+    expect(await clicks.jsonValue()).toEqual([]);
+
+    await expect(drawer(page)).not.toHaveClass(/mat-drawer-animating/);
+    await tapOutside(page);
+    expect(await clicks.jsonValue()).toEqual(['page']);
+  });
+
+  for (const [name, close] of [
+    ['Close', (page: Page) => drawer(page).getByRole('button', { name: 'Close' }).click()],
+    ['Escape', (page: Page) => page.keyboard.press('Escape')],
+    ['a tap outside', tapOutside],
+  ] as const) {
+    test(`opens again from Menu, then ${name} returns focus to Menu`, async ({ page }) => {
+      const slow = await openThenSlowDown(page);
+      const closing = await menu(page).evaluateHandle((button) => {
+        const seen: boolean[] = [];
+        button.addEventListener('click', () =>
+          seen.push(!!document.querySelector('.mat-drawer-animating:not(.mat-drawer-opened)')),
+        );
+        return seen;
+      });
+      await drawer(page).getByRole('button', { name: 'Close' }).click();
+      // Playwright taps once the drawer no longer covers Menu, which is before it has closed.
+      await menu(page).click();
+      expect(await closing.jsonValue()).toEqual([true]);
+      await expect(drawer(page)).toHaveClass(/mat-drawer-opened/);
+      await expect(drawer(page).getByRole('button', { name: 'Close' })).toBeFocused();
+      await expect(drawer(page)).toHaveCSS('transform', 'none');
+
+      await slow.evaluate((style) => (style as HTMLStyleElement).remove());
+      await close(page);
+      await expect(drawer(page)).not.toHaveClass(/mat-drawer-(opened|animating)/);
+      await expect(menu(page)).toBeFocused();
+    });
+  }
+});
+
 /** Box of the first element matching `selector`. */
 async function box(page: Page, selector: string): Promise<DOMRect> {
   return page

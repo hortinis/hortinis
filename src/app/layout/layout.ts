@@ -159,6 +159,19 @@ export class Layout {
     this.drawerOpen.set(false);
   }
 
+  /**
+   * The drawer starts to close, whatever closed it. After a quick close and Menu, Material gives
+   * focus back to the drawer's own Close button, so focus still inside goes to Menu. A route
+   * change then focuses the page.
+   */
+  protected drawerClosing(): void {
+    this.drawerOpen.set(false);
+    const sidenav = this.sidenav().nativeElement as HTMLElement;
+    if (sidenav.contains(this.document.activeElement)) {
+      this.menuButton()?.nativeElement.focus();
+    }
+  }
+
   protected async selectGarden(garden: Garden): Promise<void> {
     this.closeDrawer();
     await this.router.navigate([this.gardenPage(), garden.id]);

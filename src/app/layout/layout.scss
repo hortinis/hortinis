@@ -11,9 +11,17 @@
   height: 100%;
   background: var(--mat-sys-background);
 
-  // The backdrop fades while the drawer closes. A tap then reaches Menu below it.
+  // The backdrop fades while the drawer closes. A tap then reaches Menu below it, but not the
+  // page, where a second tap outside the drawer could mark a task done.
   ::ng-deep > .mat-drawer-backdrop:not(.mat-drawer-shown) {
     pointer-events: none;
+  }
+
+  &:has(> .mat-drawer-over.mat-drawer-animating:not(.mat-drawer-opened)) .page {
+    &,
+    ::ng-deep * {
+      pointer-events: none !important;
+    }
   }
 }
 

@@ -253,6 +253,22 @@ describe('Layout', () => {
     });
   });
 
+  it('returns focus to Menu when Material gives it back to the drawer', async () => {
+    menuButton().click();
+    await stable();
+    // A second report of the opening makes Material remember Close as the element to return to.
+    query<HTMLButtonElement>('.close')!.focus();
+    const drawer = harness.fixture.debugElement.query(By.directive(MatSidenav))
+      .componentInstance as MatSidenav;
+    drawer.openedChange.emit(true);
+    await stable();
+    query<HTMLButtonElement>('.close')!.click();
+    await stable();
+
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+    expect(document.activeElement).toBe(menuButton());
+  });
+
   it('closes the drawer on a destination and focuses the page heading', async () => {
     menuButton().focus();
     menuButton().click();
