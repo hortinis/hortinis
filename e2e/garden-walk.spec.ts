@@ -16,6 +16,8 @@ test('walks two spaces in two gardens on a phone and resumes them offline', asyn
   page,
   context,
 }) => {
+  // Caching the app shell for offline use can take 30 seconds or more.
+  test.setTimeout(90_000);
   await page.setViewportSize(phone);
   await page.goto('/');
 
@@ -125,6 +127,8 @@ for (const viewport of [phone, { width: 1366, height: 900 }]) {
     let nav = await navigation(page);
     await nav.getByRole('button', { name: /Orchard/ }).click();
     await createGarden(page, page.getByRole('menuitem', { name: 'Create a garden' }), 'Allotment');
+    // Orchard's address has the same form, so wait for the new garden and its closed drawer.
+    await expect(page.getByRole('button', { name: 'Garden: Allotment' }).first()).toBeVisible();
     await expect(page).toHaveURL(/\/walk\/[^/]+$/);
 
     nav = await navigation(page);

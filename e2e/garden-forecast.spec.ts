@@ -5,6 +5,7 @@ import {
   createGarden,
   importDirectory,
   importFixture,
+  messageGone,
   navigation,
   phone,
   waitForOfflineShell,
@@ -99,11 +100,13 @@ function shortcut(page: Page, name: string): Locator {
 }
 
 async function openTasks(page: Page): Promise<void> {
+  await messageGone(page);
   await shortcut(page, 'Tasks').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Tasks' })).toBeFocused();
 }
 
 async function openWalk(page: Page): Promise<void> {
+  await messageGone(page);
   await shortcut(page, 'Garden walk').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Garden walk' })).toBeFocused();
 }
@@ -256,6 +259,7 @@ test('turns a manual forecast into precaution tasks once, and keeps them after i
     `Task added · due ${shortDay(1)}`,
   );
   await expect(tomatoFrost).toHaveCount(0);
+  await messageGone(page);
   const basilHeat = heat.getByRole('button', {
     name: 'Add task: Check soil near the roots: Basil',
   });

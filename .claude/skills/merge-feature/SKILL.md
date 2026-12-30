@@ -60,7 +60,8 @@ unless the owner asks.
 
 ## 4. Validate
 
-- Run `pnpm validate` on the merged feature branch. When it fails, report the failure, find
+- Run `pnpm validate` on the merged feature branch, not only `pnpm check`. When it fails, check
+  Known random failures in `docs/development/README.md`, report the failure, find
   which subsession caused it and propose the fix. Apply it only with the owner's approval.
 - When the merged work changes the interface, run the production build and capture the
   affected screens with Playwright at 360 px, at 320 px in French and at 1366 × 900. Compare

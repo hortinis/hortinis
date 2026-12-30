@@ -702,7 +702,8 @@ describe('LogWork', () => {
       expect(title()).toBe('Log work');
       expect(summary()).toBe('You are logging Weeding · Basil · Patio container · Today');
       expect(control('Note (optional)').value).toBe('Under the netting');
-      expect(pane().querySelector('.banner')).toBeNull();
+      // The banner leaves once the live suggestions have been read again.
+      await vi.waitFor(() => expect(pane().querySelector('.banner')).toBeNull());
       expect(await TestBed.inject(TaskPersistence).listOpen(garden.id)).toMatchObject([
         { title: 'Water Basil' },
       ]);

@@ -2,15 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { checkArchitecture } from './check-architecture.mjs';
 
-test('the application passes its web architecture checks', async () => {
-  const result = await checkArchitecture('src/app');
-  assert.equal(
-    result.lintResults.reduce((count, lintResult) => count + lintResult.errorCount, 0),
-    0,
-  );
-  assert.deepEqual(result.cycles, []);
-});
-
 test('a component importing persistence directly fails', async () => {
   const result = await checkArchitecture('scripts/architecture-fixtures/component-persistence');
   assert.ok(

@@ -3,6 +3,8 @@ import {
   addSpace,
   createGarden,
   installCatalog,
+  message,
+  messageGone,
   navigation,
   phone,
   waitForServiceWorker,
@@ -37,6 +39,7 @@ async function logCheck(page: Page, answer: 'Dry' | 'Moist', activity?: string):
 }
 
 async function openTasks(page: Page): Promise<void> {
+  await messageGone(page);
   await page
     .getByRole('navigation', { name: 'Shortcuts' })
     .getByRole('link', { name: 'Tasks' })
@@ -94,9 +97,7 @@ test('a dry check suggests watering, explained, and the task records it once', a
   // Add to tasks: a task due today, then Mark done records one Watering entry.
   await dialog.getByRole('button', { name: 'Add to tasks' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.locator('mat-snack-bar-container')).toContainText(
-    `Added to today’s tasks: ${title}`,
-  );
+  await expect(message(page)).toContainText(`Added to today’s tasks: ${title}`);
   await expect(
     page.getByRole('checkbox', { name: `Mark done: ${title}. Records Watering.` }),
   ).toBeVisible();
@@ -106,8 +107,9 @@ test('a dry check suggests watering, explained, and the task records it once', a
   await expect(today).toContainText('From a suggestion · Mark done records Watering');
   const checkbox = page.getByRole('checkbox', { name: `Mark done: ${title}. Records Watering.` });
   await checkbox.click();
-  await expect(page.locator('mat-snack-bar-container')).toContainText(`Watering recorded: ${crop}`);
+  await expect(message(page)).toContainText(`Watering recorded: ${crop}`);
   // A second tap while the message shows would undo it; the write itself happened once.
+  await messageGone(page);
   await (await navigation(page)).getByRole('link', { name: 'Activity history' }).click();
   const entries = page.locator('.entry');
   await expect(entries.filter({ hasText: 'Watering' })).toHaveCount(1);

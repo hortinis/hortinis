@@ -75,46 +75,58 @@ export async function navigation(page: Page): Promise<Locator> {
   return page.locator('mat-sidenav');
 }
 
-/** Reloads under the service worker once it has cached the app shell. */
+/** The message shown, without an earlier one that is still closing. */
+export function message(page: Page): Locator {
+  return page.locator('mat-snack-bar-container:not(.mat-snack-bar-container-exit)');
+}
+
+/**
+ * Lets the current message run out, by moving the test's clock rather than waiting: on a phone it
+ * covers the bottom bar. The test must have set `page.clock` before it opened the page.
+ */
+export async function messageGone(page: Page): Promise<void> {
+  // A message starts counting once it has opened, so one clock move can come too early.
+  await expect(async () => {
+    await page.clock.fastForward(10_000);
+    await expect(page.locator('mat-snack-bar-container')).toBeHidden({ timeout: 250 });
+  }).toPass({ intervals: [0], timeout: 15_000 });
+}
+
+/** Reloads under the service worker, then waits until it has cached the app shell. */
 export async function waitForServiceWorker(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-  });
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.reload();
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-  await page.waitForFunction(async () => {
-    const name = (await caches.keys()).find((key) => key.includes(':assets:app:cache'));
-    if (!name) {
-      return false;
-    }
-    const paths = (await (await caches.open(name)).keys()).map(
-      (request) => new URL(request.url).pathname,
-    );
-    return paths.includes('/index.html') && paths.includes('/icons/navigation/walk.svg');
-  });
+  await waitForOfflineShell(page);
 }
 
 /**
  * Waits until the service worker controls the page and has cached every prefetched file of
- * the app shell, so any route and lazy chunk opens offline.
+ * the app shell, so any route and lazy chunk opens offline. The worker starts caching after
+ * 5 seconds without a request, or after 30 seconds at most.
  */
 export async function waitForOfflineShell(page: Page): Promise<void> {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-  // A controller alone does not mean the shell is cached: wait for every prefetched file.
-  await page.waitForFunction(async () => {
+  const shell = await page.evaluate(async () => {
     const manifest = (await (await fetch('/ngsw.json')).json()) as {
       assetGroups: { name: string; urls: string[] }[];
     };
-    const urls = manifest.assetGroups.find(({ name }) => name === 'app')?.urls ?? [];
-    const cacheName = (await caches.keys()).find((name) => name.includes(':assets:app:cache'));
-    if (!cacheName) {
-      return false;
-    }
-    const cache = await caches.open(cacheName);
-    const cached = new Set((await cache.keys()).map(({ url }) => new URL(url).pathname));
-    return urls.length > 0 && urls.every((url) => cached.has(url));
+    return manifest.assetGroups.find(({ name }) => name === 'app')?.urls ?? [];
   });
+  expect(shell).toContain('/index.html');
+  // `waitForFunction` does not wait for an async function: its promise already counts as true.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async (urls) => {
+          const name = (await caches.keys()).find((key) => key.includes(':assets:app:cache'));
+          const requests = name ? await (await caches.open(name)).keys() : [];
+          const cached = new Set(requests.map(({ url }) => new URL(url).pathname));
+          return urls.filter((url) => !cached.has(url)).length;
+        }, shell),
+      { message: 'files of the app shell not cached yet', timeout: 45_000 },
+    )
+    .toBe(0);
 }
 
 /** Checks that each label's text lines stay inside its button or link. */
@@ -210,6 +222,7 @@ export async function chooseDay(
 ): Promise<void> {
   const press = (target: Locator) => (touch ? target.tap() : target.click());
   await press(field);
+  await calendarOpened(page);
   const calendar = page.locator('mat-calendar');
   if (nextMonth) {
     await press(calendar.getByRole('button', { name: 'Next month' }));
@@ -220,6 +233,21 @@ export async function chooseDay(
       .filter({ hasText: new RegExp(`^\\s*${dayOfMonth}\\s*$`) }),
   );
   await expect(calendar).toBeHidden();
+}
+
+/**
+ * Waits for a date field's calendar to finish opening. Material ignores a request to close it
+ * during its opening animation, so a day chosen that early leaves the calendar open.
+ */
+export async function calendarOpened(page: Page): Promise<void> {
+  const content = page.locator('mat-datepicker-content');
+  await expect(content).toBeVisible();
+  await content.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map(({ finished }) => finished));
+    // `animationend` reaches Material in the frame after the animation finishes.
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+  });
+  await expect(content).not.toHaveClass(/mat-datepicker-content-animating/);
 }
 
 /** Presses Tab, or Shift + Tab, until the locator has focus, as a keyboard user would. */

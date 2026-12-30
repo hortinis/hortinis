@@ -60,7 +60,9 @@ Storage records never leave `persistence/`. Add every user-facing string to both
 
 2. **If the brief turns out to be wrong** during implementation, or the work needs a file you
    do not own, stop and ask. Do not widen the scope or work around it silently.
-3. Implement, then run `pnpm validate` in this worktree until it passes.
+3. Implement, using `pnpm check` while working, then run `pnpm validate` in this worktree until it
+   passes. When a test you did not touch fails, see Known random failures in
+   `docs/development/README.md`.
 4. **Check the design** when this subsession changes the interface: run the production
    build, capture the affected screens with Playwright at 360 px, at 320 px in French and at
    1366 × 900, and compare them with the approved design. Fix what differs unless the

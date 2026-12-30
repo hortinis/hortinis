@@ -2,9 +2,12 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { previewFixture } from '../test/catalog-preview-fixture';
 import {
   addSpace,
+  calendarOpened,
   createGarden,
   expectNoHorizontalScroll,
   french,
+  message,
+  messageGone,
   navigation,
   phone,
   spaceName,
@@ -67,6 +70,7 @@ async function addTaskDueToday(page: Page, title: string): Promise<void> {
   const dialog = page.getByRole('dialog', { name: 'Add a task' });
   await dialog.getByRole('textbox', { name: 'Task' }).fill(title);
   await dialog.getByRole('button', { name: 'Choose a date' }).click();
+  await calendarOpened(page);
   await page.locator('.mat-calendar-body-cell[aria-current="date"]').click();
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -122,6 +126,8 @@ test('records watering on the right Basil after returning from Tasks, and keeps 
   page,
   context,
 }) => {
+  // Caching the app shell for offline use can take 30 seconds or more.
+  test.setTimeout(90_000);
   // 1. A garden, two spaces, a Basil in each, and enough due tasks to scroll.
   await startGarden(page, ['Herb spiral', 'Patio container']);
   const patio = visitedSpaceId(page);
@@ -315,23 +321,23 @@ test('picks a crop and a variety from the synthetic catalog', async ({ page }) =
 });
 
 test('undoes Mark done, and deleting the Done entry reopens the task', async ({ page }) => {
+  await page.clock.install();
   await startGarden(page, ['Raised bed']);
   await bar(page).getByRole('link', { name: 'Tasks' }).click();
   await addTaskDueToday(page, 'Stake tomatoes');
   await addTaskDueToday(page, 'Net the brassicas');
 
   const checkbox = page.getByRole('checkbox', { name: 'Mark done: Stake tomatoes' });
-  const message = page.locator('mat-snack-bar-container');
   // The change handler resets the checkbox and the next render ticks it again, before the
   // write is awaited; `check()` reads the state at once and can see it unticked, so click and
   // wait. The Done message is what confirms the write.
   async function markDone(): Promise<void> {
     await checkbox.click();
     await expect(checkbox).toBeChecked();
-    await expect(message).toContainText('Done: Stake tomatoes');
+    await expect(message(page)).toContainText('Done: Stake tomatoes');
   }
   await markDone();
-  await message.getByRole('button', { name: 'Undo' }).click();
+  await message(page).getByRole('button', { name: 'Undo' }).click();
   await expect(checkbox).not.toBeChecked();
   await expect(checkbox).toBeFocused();
   expect((await storedRows(page, 'activity')).filter(({ kind }) => kind === 'task-done')).toEqual(
@@ -340,7 +346,7 @@ test('undoes Mark done, and deleting the Done entry reopens the task', async ({ 
 
   // Once its message closes, the completed task leaves the list; its entry stays in history.
   await markDone();
-  await expect(message).toBeHidden({ timeout: 15_000 });
+  await messageGone(page);
   await expect(checkbox).toHaveCount(0);
 
   await openHistory(page);
@@ -348,9 +354,10 @@ test('undoes Mark done, and deleting the Done entry reopens the task', async ({ 
   await done.getByRole('button', { name: 'More for Done: Stake tomatoes' }).click();
   await expect(page.getByRole('menu')).toContainText('Its task opens again.');
   await page.getByRole('menuitem', { name: 'Delete' }).click();
-  await expect(message).toContainText('Entry deleted. The task is open again.');
+  await expect(message(page)).toContainText('Entry deleted. The task is open again.');
   await expect(done).toHaveCount(0);
 
+  await messageGone(page);
   await bar(page).getByRole('link', { name: 'Tasks' }).click();
   const today = page.getByRole('region', { name: 'Today' });
   await expect(today.getByRole('checkbox')).toHaveCount(2);
@@ -384,6 +391,7 @@ test.describe('across local midnight', () => {
     const dialog = page.getByRole('dialog', { name: 'Add a task' });
     await dialog.getByRole('textbox', { name: 'Task' }).fill('Sow radishes');
     await dialog.getByRole('button', { name: 'Choose a date' }).click();
+    await calendarOpened(page);
     // 8 December follows the 7th in the same calendar row.
     await page
       .locator('td:has(.mat-calendar-body-cell[aria-current="date"]) + td .mat-calendar-body-cell')
