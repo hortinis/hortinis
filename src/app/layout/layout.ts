@@ -172,6 +172,26 @@ export class Layout {
     }
   }
 
+  /**
+   * The fading backdrop still covers the screen while the drawer closes, which keeps a second tap
+   * outside from the page. A tap on it at the place of Menu opens the drawer again. The tap that
+   * closes the drawer does not: `drawerOpen` is then still true.
+   */
+  protected shellTapped({ target, clientX, clientY }: MouseEvent): void {
+    const menu = this.menuButton()?.nativeElement.getBoundingClientRect();
+    if (
+      menu &&
+      !this.drawerOpen() &&
+      (target as Element).classList.contains('mat-drawer-backdrop') &&
+      clientX >= menu.left &&
+      clientX <= menu.right &&
+      clientY >= menu.top &&
+      clientY <= menu.bottom
+    ) {
+      this.drawerOpen.set(true);
+    }
+  }
+
   protected async selectGarden(garden: Garden): Promise<void> {
     this.closeDrawer();
     await this.router.navigate([this.gardenPage(), garden.id]);

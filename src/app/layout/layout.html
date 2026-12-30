@@ -1,4 +1,4 @@
-<mat-sidenav-container class="shell" [hasBackdrop]="!device.wide()">
+<mat-sidenav-container class="shell" [hasBackdrop]="!device.wide()" (click)="shellTapped($event)">
   <mat-sidenav
     class="side"
     [mode]="device.wide() ? 'side' : 'over'"

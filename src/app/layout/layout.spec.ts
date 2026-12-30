@@ -221,6 +221,26 @@ describe('Layout', () => {
     expect(menuButton().getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('opens the closing drawer with a tap on the backdrop at the place of Menu only', async () => {
+    const tap = async (clientX: number) => {
+      query('.mat-drawer-backdrop')!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, clientX, clientY: 740 }),
+      );
+      await stable();
+    };
+    vi.spyOn(menuButton(), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 700, 120, 80));
+    menuButton().click();
+    await stable();
+
+    // The tap that closes the drawer does not open it again.
+    await tap(60);
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+    await tap(345);
+    expect(sidenav().classList).not.toContain('mat-drawer-opened');
+    await tap(60);
+    expect(sidenav().classList).toContain('mat-drawer-opened');
+  });
+
   describe('when the end of an animation is reported late', () => {
     /** Delivers what Material read when an animation ended, before the tap that followed. */
     async function reportLate(opened: boolean): Promise<void> {
