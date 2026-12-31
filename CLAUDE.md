@@ -136,10 +136,11 @@ that owns its tables and explicit `transaction('rw', ...)` boundaries:
   each other's rows. Creating turns the ready rows into crop projects, one per sowing, and takes
   them out of the draft in one transaction, once, with a task for each row of own seedlings. Undo
   reverses that unless a project is recorded or gone, and keeps a task marked done. A row marks the
-  values Hortinis filled in (`filled`) and why others stay empty (`left`), as catalog IDs without
-  catalog text but an earlier crop's names. A run is written only to the rows it was worked out from.
-  Only the draft's last run
-  can be undone, value by value, keeping what was edited since.
+  values Hortinis filled in (`filled`) and why others stay empty (`left`), as catalog IDs. The
+  only catalog text it keeps is crop and variety names: of an earlier crop in the space, of the crop
+  planned after a green manure, and of the crop the reasons were worked out for (`reasonsFor`). A run
+  is written only to the rows it was worked out from. Only the draft's last run can be undone, value
+  by value, keeping what was edited since.
 - `catalog/catalog-persistence.ts`: `catalogRecords`, `catalogState` and `catalogImages`.
 
 Writes that span tables, such as removing a planting with its history and tasks, stay in one
@@ -221,7 +222,8 @@ and in order. `season-follow-up.ts` holds the created message and its Undo on th
 
 Automatic planning (`features/season/`, the automatic planning section of ADR-0025) fills in what is
 empty in the draft when the gardener asks: space, Sow or Plant, dates and amount. A run changes only
-empty values and those Hortinis filled in itself. `planning-evidence.rule.ts` projects the catalog
+empty values and those Hortinis filled in itself, except that it takes away the repeat of a green
+manure, which is sown once. `planning-evidence.rule.ts` projects the catalog
 records into `PlanningFacts`, `planning-dates.rule.ts` and `planning-space.rule.ts` hold the date and
 space rules, and `season-planning.rule.ts` plans the rows from them: the same input always gives the
 same result. `SeasonService.fill` reads the garden once, plans and applies; `season-fill.ts` holds the

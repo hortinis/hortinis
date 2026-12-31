@@ -59,9 +59,11 @@ const beds: Bed[] = [
   { name: 'North bed', width: '3', length: '2', sun: 'Partial shade' },
 ];
 
-/** A garden of 10 × 6 m with its beds on the plan and their sun, on the Plan page of a phone. */
+/**
+ * A garden of 10 × 6 m with its beds on the plan and their sun, on the Plan page. The page must
+ * have loaded at phone size.
+ */
 async function startGarden(page: Page, spaces: Bed[]): Promise<void> {
-  await page.setViewportSize(phone);
   await (await navigation(page)).getByRole('link', { name: 'Garden walk' }).click();
   await createGarden(page, page.getByRole('button', { name: 'Create a garden' }), 'Allotment');
   for (const { name } of spaces) {
@@ -160,6 +162,7 @@ test('fills a season in on a phone, keeps what the gardener chose and creates it
   test.setTimeout(180_000);
   const sent = await answerLookup(context);
   await page.clock.setFixedTime(new Date(2027, 0, 19, 10));
+  await page.setViewportSize(phone);
   await importFixture(page, { gardenPlanning: true });
   await startGarden(page, beds);
 
@@ -357,6 +360,7 @@ test('fills a season in on a phone, keeps what the gardener chose and creates it
 test('fills a season in by keyboard on a desktop', async ({ page }) => {
   test.setTimeout(120_000);
   await page.clock.setFixedTime(new Date(2027, 0, 19, 10));
+  await page.setViewportSize(phone);
   await importFixture(page, { gardenPlanning: true });
   await startGarden(page, beds);
   await page.setViewportSize(desktop);
@@ -377,6 +381,8 @@ test('fills a season in by keyboard on a desktop', async ({ page }) => {
     await press(picker.getByRole('checkbox', { name: crop }), 'Space');
     await press(picker.getByRole('button', { name: 'Clear the search' }), 'Enter', 'Shift+Tab');
     await expect(search).toBeFocused();
+    // Focus moves before the text goes, so typing at once would add to it.
+    await expect(search).toHaveValue('');
   }
   await tabTo(page, picker.getByRole('tab', { name: 'Crops' }));
   await page.keyboard.press('ArrowRight');
@@ -456,6 +462,7 @@ test('fits the frost, picker, draft, reasons and review in French at 320 px', as
   test.setTimeout(120_000);
   await answerLookup(context);
   await page.clock.setFixedTime(new Date(2027, 0, 19, 10));
+  await page.setViewportSize(phone);
   await importFixture(page, { gardenPlanning: true });
   await startGarden(page, beds);
   await page.setViewportSize({ width: 320, height: 640 });
@@ -530,6 +537,7 @@ test('fills in the dates of 2026.12.22-internal-r13', async ({ page }) => {
   test.skip(!december22Preview, 'The December 22 r13 catalog preview directory is required.');
   test.setTimeout(240_000);
   await page.clock.setFixedTime(new Date(2027, 0, 19, 10));
+  await page.setViewportSize(phone);
   await page.goto('/catalog-preview');
   await importDirectory(page, resolve(december22Preview!, 'catalog'));
   await expect(page.getByRole('status')).toHaveText('Catalog preview imported.', {
