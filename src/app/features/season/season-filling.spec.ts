@@ -6,7 +6,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconTestingModule } from '@angular/material/icon/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter, Router } from '@angular/router';
-import { previewFixture } from '../../../../test/catalog-preview-fixture';
+import { type FixtureOptions, previewFixture } from '../../../../test/catalog-preview-fixture';
 import { AppLanguage } from '../../localization/app-language';
 import { TaskPersistence } from '../../persistence/features/task-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
@@ -135,9 +135,9 @@ describe('Filling in a season draft', () => {
   const setFrost = (frost: LastFrost | undefined) =>
     TestBed.inject(GardenService).setLastFrost(gardenId, frost);
 
-  async function install(): Promise<void> {
+  async function install(options: FixtureOptions = { gardenPlanning: true }): Promise<void> {
     await TestBed.inject(CatalogPreviewService).import(
-      [...previewFixture({ gardenPlanning: true })].map(([name, bytes]) => ({
+      [...previewFixture(options)].map(([name, bytes]) => ({
         name,
         size: bytes.length,
         arrayBuffer: () => Promise.resolve(Uint8Array.from(bytes).buffer),
@@ -613,15 +613,45 @@ describe('Filling in a season draft', () => {
 
     it('reads in French', async () => {
       TestBed.inject(AppLanguage).select('fr');
-      await render(row('tomato'));
+      await render(row('tomato'), row('onion'));
       await click(query('.fill-in'));
       await until(() => !!query('.outcome'));
+      expect(text(query('.outcome h2'))).toBe('Cultures prêtes à vérifier : 1 sur 2');
       expect(text(query('.row .text'))).toContain(
         'Rempli : espace, Semer ou Planter, dates, surface',
       );
       await openCrop();
       expect(await why('dates')).toContain('7 à 84 jours après le 6 mars.');
       expect(await why('space')).toContain('West bed : plein soleil.');
+    });
+
+    it('follows a language switch and changes no value', async () => {
+      await render(row('tomato'));
+      await fill();
+      const before = await draft();
+      await openCrop();
+      expect(await why('dates')).toContain('7 to 84 days after 6 March.');
+      TestBed.inject(AppLanguage).select('fr');
+      await stable();
+      expect(await why('dates')).toContain('7 à 84 jours après le 6 mars.');
+      expect(text(reason('space'))).toContain('Rempli');
+      expect(await draft()).toEqual(before);
+    });
+
+    it('keeps the values of a replaced catalog, whose reasons return with it', async () => {
+      const gone = 'The installed catalog no longer has the source of this value.';
+      await render(row('tomato'));
+      await fill();
+      const before = await draft();
+      await openCrop();
+      await install({ version: '2.0.0' });
+      await until(async () => (await why('dates')).includes(gone));
+      expect(await why('start')).toContain(gone);
+      expect(await draft()).toEqual(before);
+
+      await TestBed.inject(CatalogPreviewService).rollback();
+      await until(async () => (await why('dates')).includes('7 to 84 days after 6 March.'));
+      expect(await why('start')).not.toContain(gone);
     });
   });
 

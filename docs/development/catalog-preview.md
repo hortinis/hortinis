@@ -368,6 +368,16 @@ purslane needs 4.2 m², from the yield of its broader crop, Garden purslane. Eac
 that the source does not state how the yield was weighed. Cultivated edible root radish lists its
 other spacings beside the default.
 
+It also runs the automatic planning test in
+[the garden planning suite](../../e2e/garden-planning.spec.ts). On 19 January 2027, with a last
+frost on 6 March, it fills in a draft with these dates: planted Tomato 15–29 May, sown Cultivated
+carrot 15–27 March, planted Leek 15–20 March, planted Courgette 15 April–30 May and sown French bean
+15 April–29 May, or 15 April–5 May and 6–26 May when repeated. The tomatoes keep their bed until 12
+December. Winter rye after the beans is sown 3 September–15 November, or until 6 October before sweet
+peppers on 1 June 2028; it is then dug in by 30 April and the bed is free by 31 May. Phacelia does not
+fit that bed. The crop picker lists the four green manures: crimson clover, hairy vetch, phacelia and
+winter rye.
+
 `HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR` runs the Garden walk forecast test in
 [the garden forecast suite](../../e2e/garden-forecast.spec.ts), which evaluates
 `frost_sensitivity`. It imports the release, adds Courgette, Leek and Tomate
