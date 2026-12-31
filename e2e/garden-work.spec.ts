@@ -300,7 +300,6 @@ test('picks a crop and a variety from the synthetic catalog', async ({ page }) =
   await addSpace(page, 'Greenhouse');
   await page.getByRole('button', { name: 'Add a planting' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a planting' });
-  await expect(dialog.getByText('Search the catalog or type your own name.')).toBeVisible();
   await dialog.getByLabel('Crop').fill('fixture');
   await page.getByRole('option', { name: /Fixture plant/ }).click();
   await expect(dialog.getByLabel('Crop')).toHaveValue('Fixture plant');

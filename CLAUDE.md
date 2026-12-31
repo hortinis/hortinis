@@ -98,17 +98,19 @@ break existing installs, whose owner then deletes the local database. Update
 `hortinis-database.spec.ts` with the table list. Each domain has its own persistence class
 that owns its tables and explicit `transaction('rw', ...)` boundaries:
 
-- `features/garden-persistence.ts`: `garden`, with its optional size in metres. It refuses a
-  size that would leave a placed space outside. It also clears the garden's `walkPreference` and,
+- `features/garden-persistence.ts`: `garden`, with its optional size in metres and its optional
+  last spring frost: a day and month, or none, with its origin. It refuses a size that would leave
+  a placed space outside. It also clears the garden's `walkPreference` and,
   when it names that garden, the `current-garden` `appPreference` when a garden is removed.
-- `features/space-persistence.ts`: `space`, with its optional place on the plan: a rectangle
-  inside the garden that overlaps no other space.
+- `features/space-persistence.ts`: `space`, with its optional sun and its optional place on the
+  plan: a rectangle inside the garden that overlaps no other space.
 - `features/walk-preference-persistence.ts`: `walkPreference` and `appPreference`.
 - `features/planting-persistence.ts`: `planting`. A planting belongs to a garden and one of its
   spaces and names its crop and optional variety from the catalog (subject ID and release) or
   as the gardener's own name. It has an optional amount: seeds when sown, plants when planted. A cleared planting has a cleared day: it leaves the walk, Log
   work, checks, suggestions and the forecast, and keeps its history.
 - `features/task-persistence.ts`: `task`. A task targets nothing, a whole space or a planting.
+  A seedlings task also has a last day (`until`).
   Mark done and its Undo write the task and its "Done" `activity` row in one transaction.
 - `features/activity-persistence.ts`: `activity` and the Activity history. History adds each
   planting's Sown or Planted entry, which is read from the planting itself, not stored.
@@ -128,11 +130,17 @@ that owns its tables and explicit `transaction('rw', ...)` boundaries:
   transaction, once. Removing that planting reopens the project. It plans an optional amount, or
   a goal in m² or kg with a saved copy of the evidence it was estimated from, never both.
   `repeat` numbers its sowing, and `remainderOf` names the recorded project whose rest it plans.
-- `features/season-draft-persistence.ts`: `seasonDraft`, one per garden, which exists only while
-  it has rows. Each write reads and writes the draft in one transaction, by row ID, so two tabs
-  keep each other's rows. Creating turns the ready rows into crop projects, one per sowing, and
-  takes them out of the draft in one transaction, once. Undo reverses that unless a project is
-  recorded or gone.
+- `features/season-draft-persistence.ts`: `seasonDraft`, one per garden. Without rows it reads as no
+  draft, but an empty one with a last run stays stored, so that the run can be undone once its rows
+  are back. Each write reads and writes the draft in one transaction, by row ID, so two tabs keep
+  each other's rows. Creating turns the ready rows into crop projects, one per sowing, and takes
+  them out of the draft in one transaction, once, with a task for each row of own seedlings. Undo
+  reverses that unless a project is recorded or gone, and keeps a task marked done. A row marks the
+  values Hortinis filled in (`filled`) and why others stay empty (`left`), as catalog IDs. The
+  only catalog text it keeps is crop and variety names: of an earlier crop in the space, of the crop
+  planned after a green manure, and of the crop the reasons were worked out for (`reasonsFor`). A run
+  is written only to the rows it was worked out from. Only the draft's last run can be undone, value
+  by value, keeping what was edited since.
 - `catalog/catalog-persistence.ts`: `catalogRecords`, `catalogState` and `catalogImages`.
 
 Writes that span tables, such as removing a planting with its history and tasks, stay in one
@@ -154,7 +162,8 @@ Log work also records a planting's checks; their suggestions appear in Log work,
 Suggestions on Tasks and on the walk. The forecast line (`features/forecast/`), above the
 space card on the walk and above Suggestions on Tasks, opens the forecast view, or the form
 when the garden has no forecast. The Plan page (`features/plan/`), in the drawer and the
-sidebar, sets the garden size, places spaces and plans crop projects. It opens the season draft
+sidebar, sets the garden size, its last spring frost and the sun of its spaces, places spaces and
+plans crop projects. It opens the season draft
 (`/plan/:gardenId/season`, `features/season/`), which hides the bottom bar and the sidebar. A project shows on Tasks
 in its group and, from the start of its window, under Planned here in the walk's space card,
 where Record adds its planting. A planting's menu on the walk clears it; Activity history's
@@ -199,7 +208,8 @@ alerts. Hortinis's example forecast is never saved and cannot add tasks.
 The crop project form and screen show the catalog's sowing and planting windows as written,
 with their region, scope, source, review status and release (`catalog-windows.rule.ts`, the
 catalog cultivation windows section of ADR-0025). Hortinis never evaluates or filters them and
-suggests no time to sow; "Use these dates" only fills a window's next dates into a form. Plan geometry (sizes, rectangles, overlap, free spots, points) is in
+suggests no time to sow there; "Use these dates" only fills a window's next dates into a form. Plan
+geometry (sizes, rectangles, overlap, free spots, points) is in
 `plan-geometry.rule.ts`, and project status, waiting and Tasks groups in `crop-project.rule.ts`.
 
 The season draft (`features/season/`, the season estimates section of ADR-0025) takes one entry per
@@ -209,6 +219,21 @@ chosen spacing it uses the catalog's default for Sow or Plant, marked as such an
 area or harvest never gives a number of seeds. A yield from soilless growing, or several at one
 level, is not used, and every missing figure says why. `season-saving.ts` saves each change at once
 and in order. `season-follow-up.ts` holds the created message and its Undo on the Plan page.
+
+Automatic planning (`features/season/`, the automatic planning section of ADR-0025) fills in what is
+empty in the draft when the gardener asks: space, Sow or Plant, dates and amount. A run changes only
+empty values and those Hortinis filled in itself, except that it takes away the repeat of a green
+manure, which is sown once. `planning-evidence.rule.ts` projects the catalog
+records into `PlanningFacts`, `planning-dates.rule.ts` and `planning-space.rule.ts` hold the date and
+space rules, and `season-planning.rule.ts` plans the rows from them: the same input always gives the
+same result. `SeasonService.fill` reads the garden once, plans and applies; `season-fill.ts` holds the
+summary and Undo. `season-why.rule.ts` and `season-why-text.ts` explain each value, live from the
+active snapshot. `crop-picker.ts` adds several crops at once, green manures apart.
+
+`features/plan/frost-lookup.ts` is the only code that calls a provider, Open-Meteo, and only when the
+gardener asks ([ADR-0027](docs/architecture/decisions/0027-last-spring-frost-lookup.md)). Never log or
+store the town, its position or the temperatures. Browser tests answer it with `context.route`, since
+`page.route` misses what the service worker requests.
 
 The growing guide (`features/guide/`, the growing guide section of ADR-0025) is a read-only dialog
 that shows what the catalog says about a crop and variety: a description, then Care, Watering,
@@ -239,9 +264,11 @@ desktop version that may be completely different. Scope features with `/feature-
 (spaces, the walk screen and the navigation shell), 2 (plantings, Log work, Tasks and
 Activity history), 3 (checks that lead to suggested work, with catalog evidence), 4 (a
 manual forecast that leads to precaution tasks), 5 (the garden plan, crop projects and
-cleared plantings), 6 (crop descriptions and the growing guide) and 7 (the season draft, estimates
-and amounts) are in place; `e2e/garden-work.spec.ts` holds the milestone 2 acceptance
+cleared plantings), 6 (crop descriptions and the growing guide), 7 (the season draft, estimates
+and amounts) and 8 (automatic planning, the sun of spaces and the last spring frost) are in place;
+`e2e/garden-work.spec.ts` holds the milestone 2 acceptance
 test, `e2e/garden-checks.spec.ts` the milestone 3 one, `e2e/garden-forecast.spec.ts` the
 milestone 4 one, `e2e/garden-plan.spec.ts` the milestone 5 one, `e2e/garden-guide.spec.ts`
-the milestone 6 one and `e2e/garden-season.spec.ts` the milestone 7 one. Start each later milestone only when the
+the milestone 6 one, `e2e/garden-season.spec.ts` the milestone 7 one and
+`e2e/garden-planning.spec.ts` the milestone 8 one. Start each later milestone only when the
 owner asks for it.

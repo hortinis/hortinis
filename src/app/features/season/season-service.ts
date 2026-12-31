@@ -145,7 +145,7 @@ export class SeasonService {
       : checked;
   }
 
-  /** Removes a row; the draft goes with its last one. `addRow` puts it back. */
+  /** Removes a row; without rows the draft reads as none. `addRow` puts it back. */
   removeRow(gardenId: HortinisUuid, rowId: HortinisUuid): Promise<CommandResult<SeasonFailure>> {
     return this.run(() => this.persistence.removeRow(gardenId, rowId, this.clock.today()));
   }

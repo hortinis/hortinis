@@ -61,8 +61,9 @@ export interface SeasonGarden {
 const taskIds = ({ rows }: SeasonCreation) => rows.flatMap(({ task }) => task?.id ?? []);
 
 /**
- * The season draft of a garden, which exists only while it has rows. Each write reads and
- * writes the draft in one transaction, by row ID, so two tabs keep each other's rows.
+ * The season draft of a garden. Without rows it reads as no draft, but an empty one with a last run
+ * stays stored, so that the run can be undone once its rows are back. Each write reads and writes
+ * the draft in one transaction, by row ID, so two tabs keep each other's rows.
  */
 @Service()
 export class SeasonDraftPersistence {
