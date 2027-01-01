@@ -12,10 +12,13 @@
 .storage {
   display: flex;
   gap: 10px;
-  margin: 12px 0 0;
-  color: var(--mat-sys-on-surface-variant);
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: light-dark(#f5e6cc, #4b4337);
+  color: var(--mat-sys-on-surface);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
 
   mat-icon {
     flex: none;
