@@ -13,25 +13,27 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { filter, fromEvent, merge } from 'rxjs';
 import { AppLanguage } from '../../localization/app-language';
-import { type MessageKey } from '../../localization/messages.en';
 import { Device } from '../../utils/device';
+import { CatalogDownload } from '../catalog-preview/catalog-download';
+import {
+  downloadProgress,
+  failureReason,
+  failureText,
+  releaseSizes,
+} from '../catalog-preview/catalog-download-text';
 import { AppUpdate } from './app-update';
 import { Install } from './install';
+import { type NoticeContent } from './notice-strip';
 
-export type Notice = 'version' | 'install';
+export type Notice = 'version' | 'catalog' | 'install';
 
-/** What the strip shows for a notice. */
-export interface NoticeContent {
-  readonly icon: string;
-  readonly title: MessageKey;
-  readonly text: MessageKey;
-  readonly action: MessageKey;
-}
+const catalogPage = '/catalog-preview';
 
 /**
- * The one notice shown above the page: a new version first, then installing. It appears on
- * opening, on coming back or on a page change, until the gardener touches the screen or a key,
- * so that the page never moves under a finger. Closing it leaves no notice until the next opening.
+ * The one notice shown above the page: a catalog download that runs or has just ended, then a new
+ * version, the catalog the server offers and installing. It appears on opening, on coming back or
+ * on a page change, until the gardener touches the screen or a key, so that the page never moves
+ * under a finger. Closing it leaves no notice until the next opening or download.
  */
 @Service()
 export class Notices {
@@ -41,8 +43,10 @@ export class Notices {
   private readonly device = inject(Device);
   private readonly update = inject(AppUpdate);
   private readonly install = inject(Install);
+  private readonly catalog = inject(CatalogDownload);
+  private readonly router = inject(Router);
 
-  private readonly navigation = inject(Router).lastSuccessfulNavigation;
+  private readonly navigation = this.router.lastSuccessfulNavigation;
   /** The first and third parts of the page's path: `plan` and `season`. */
   private readonly page = computed(() => {
     const segments = this.navigation()?.finalUrl?.root.children['primary']?.segments;
@@ -58,15 +62,24 @@ export class Notices {
   });
   /** On a computer Tasks always has a task form open, and a restart would drop what it holds. */
   private readonly restartHere = computed(
-    () => this.update.ready() && !(this.device.wide() && this.page().name === 'tasks'),
+    () =>
+      this.update.ready() &&
+      !this.catalog.running() &&
+      !(this.device.wide() && this.page().name === 'tasks'),
   );
+  /** The Plant catalog page says the same itself. */
+  private readonly onCatalogPage = computed(() => `/${this.page().name}` === catalogPage);
 
   /** The notices that apply on this page, in display order. */
   private readonly applicable = computed<Notice[]>(() =>
     this.install.beforeFirstGarden()
       ? []
       : [
+          ...(!this.onCatalogPage() && (this.catalog.running() || this.catalog.resultInStrip())
+            ? (['catalog'] as const)
+            : []),
           ...(this.restartHere() ? (['version'] as const) : []),
+          ...(!this.onCatalogPage() && this.catalog.offeredInStrip() ? (['catalog'] as const) : []),
           ...(this.install.hint() ? (['install'] as const) : []),
         ],
   );
@@ -79,8 +92,14 @@ export class Notices {
     computation: () => true,
   });
   private readonly offered = signal<Notice | null>(null);
-  private readonly closed = signal(false);
+  /** A download shows its progress even after another notice was closed. */
+  private readonly closed = linkedSignal<boolean, boolean>({
+    source: this.catalog.running,
+    computation: (running, previous) => !running && !!previous?.value,
+  });
   private readonly announced = new Set<Notice>();
+  /** The step of the download that was announced last. */
+  private announcedStep: string | undefined;
 
   readonly notice = computed(() => {
     const offered = this.offered();
@@ -93,16 +112,20 @@ export class Notices {
       case 'version':
         return {
           icon: 'hortinis:version',
-          title: 'newVersionReady',
-          text: 'restartToUse',
-          action: 'restart',
+          title: this.language.text('newVersionReady'),
+          text: this.language.text('restartToUse'),
+          textOptional: true,
+          action: this.language.text('restart'),
         };
+      case 'catalog':
+        return this.catalogContent();
       case 'install':
         return {
           icon: 'hortinis:install',
-          title: 'installHortinis',
-          text: this.device.wide() ? 'installTextDesktop' : 'installTextPhone',
-          action: this.install.asksBrowser() ? 'installAction' : 'showHow',
+          title: this.language.text('installHortinis'),
+          text: this.language.text(this.device.wide() ? 'installTextDesktop' : 'installTextPhone'),
+          textOptional: true,
+          action: this.language.text(this.install.asksBrowser() ? 'installAction' : 'showHow'),
         };
       default:
         return null;
@@ -114,6 +137,7 @@ export class Notices {
 
   constructor() {
     void this.update.check();
+    void this.catalog.check();
     fromEvent(this.document, 'visibilitychange')
       .pipe(
         filter(() => this.document.visibilityState === 'visible'),
@@ -122,6 +146,7 @@ export class Notices {
       .subscribe(() => {
         this.returns.update((count) => count + 1);
         void this.update.check();
+        void this.catalog.check();
       });
     merge(
       fromEvent(this.document, 'pointerdown', { capture: true }),
@@ -147,21 +172,26 @@ export class Notices {
     ) {
       this.offered.set(next);
     }
+    this.announceDownload();
     const notice = this.notice();
     const content = this.content();
-    if (notice && content && !this.announced.has(notice)) {
+    // A download is announced by its steps.
+    const offers = notice !== 'catalog' || this.catalog.offeredInStrip();
+    if (notice && content && offers && !this.announced.has(notice)) {
       this.announced.add(notice);
-      const text = untracked(
-        () => `${this.language.text(content.title)}. ${this.language.text(content.text)}`,
-      );
-      void this.announcer.announce(text, 'polite');
+      void this.announcer.announce(`${content.title}. ${content.text}`, 'polite');
     }
   }
 
   /** Runs the notice's action; resolves once the browser's question or the steps are closed. */
   async act(): Promise<void> {
-    if (this.notice() === 'version') {
+    const notice = this.notice();
+    if (notice === 'version') {
       this.update.restart();
+      return;
+    }
+    if (notice === 'catalog') {
+      await this.actOnCatalog();
       return;
     }
     const asked = this.install.asksBrowser();
@@ -175,7 +205,109 @@ export class Notices {
   close(): void {
     if (this.notice() === 'install') {
       this.install.closeHint();
+    } else if (this.notice() === 'catalog') {
+      this.catalog.close();
     }
     this.closed.set(true);
+  }
+
+  /** The offer, the progress, or how the download ended. */
+  private catalogContent(): NoticeContent | null {
+    const text = this.language.text.bind(this.language);
+    const state = this.catalog.state();
+    const progress = downloadProgress(this.language, state);
+    if (progress) {
+      return {
+        icon: 'hortinis:download',
+        title: progress.label,
+        text: progress.text,
+        action: text('catalogDetails'),
+        actionLook: 'text',
+        progress,
+      };
+    }
+    if (state.step === 'done') {
+      return {
+        icon: 'hortinis:check',
+        title: text('catalogReady'),
+        text: text('catalogReadyText'),
+      };
+    }
+    if (state.step === 'failed') {
+      const failure = failureText(state.failure, this.update.ready());
+      const action =
+        state.failure === 'photos'
+          ? 'downloadPhotos'
+          : state.failure === 'other'
+            ? 'catalogDetails'
+            : this.restartsForCatalog()
+              ? 'restart'
+              : 'tryAgain';
+      return {
+        icon: 'hortinis:error',
+        error: true,
+        title: text(failure.title),
+        text: text(
+          failure.text ?? (this.catalog.installed()?.active ? 'catalogStays' : 'catalogStaysNone'),
+        ),
+        action: text(action),
+        actionLook: 'outlined',
+      };
+    }
+    const release = this.catalog.release();
+    return (
+      release && {
+        icon: 'hortinis:book',
+        title: text(this.catalog.offer() === 'new' ? 'newPlantCatalog' : 'plantCatalog'),
+        text: text('catalogWithPhotos', { size: releaseSizes(this.language, release).total }),
+        action: text('downloadCatalog'),
+      }
+    );
+  }
+
+  /** The catalog needs a newer version of the app, and that version is ready. */
+  private restartsForCatalog(): boolean {
+    const state = this.catalog.state();
+    return state.step === 'failed' && state.failure === 'version' && this.update.ready();
+  }
+
+  private async actOnCatalog(): Promise<void> {
+    const state = this.catalog.state();
+    if (this.restartsForCatalog()) {
+      this.update.restart();
+    } else if (this.catalog.running() || (state.step === 'failed' && state.failure === 'other')) {
+      await this.router.navigateByUrl(catalogPage);
+    } else {
+      // Its progress shows in the strip, so this does not wait for the end.
+      void this.catalog.download();
+    }
+  }
+
+  /**
+   * Says when a download starts, when the catalog can be used and how it ended, once each, on any
+   * page but those left alone. Never the progress in between.
+   */
+  private announceDownload(): void {
+    const step = this.catalog.step();
+    if (this.quiet() || step === 'checking' || step === this.announcedStep) {
+      return;
+    }
+    this.announcedStep = step;
+    const text = this.language.text.bind(this.language);
+    const state = untracked(this.catalog.state);
+    if (state.step === 'data') {
+      void this.announcer.announce(text('downloadingCatalog'), 'polite');
+    } else if (state.step === 'photos') {
+      void this.announcer.announce(text('catalogUsable'), 'polite');
+    } else if (state.step === 'done') {
+      void this.announcer.announce(
+        `${text('catalogReady')}. ${text('catalogReadyText')}`,
+        'polite',
+      );
+    } else if (state.step === 'failed') {
+      const { title } = failureText(state.failure, this.update.ready());
+      const reason = failureReason(this.language, state, this.update.ready());
+      void this.announcer.announce(`${text(title)}. ${reason}`, 'assertive');
+    }
   }
 }

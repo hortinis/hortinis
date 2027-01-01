@@ -28,14 +28,14 @@ describe('routing', () => {
     await database.delete();
   });
 
-  it('lists Garden walk, Tasks, Plan, Activity history, Gardens and the catalog preview', () => {
+  it('lists Garden walk, Tasks, Plan, Activity history, Gardens and the plant catalog', () => {
     expect(destinations.map(({ path, label, icon }) => [path, label, icon])).toEqual([
       ['/walk', 'gardenWalk', 'hortinis:walk'],
       ['/tasks', 'tasks', 'hortinis:tasks'],
       ['/plan', 'plan', 'hortinis:plan'],
       ['/history', 'activityHistory', 'hortinis:history'],
       ['/gardens', 'gardens', 'hortinis:gardens'],
-      ['/catalog-preview', 'catalogPreview', 'hortinis:book'],
+      ['/catalog-preview', 'plantCatalog', 'hortinis:book'],
     ]);
   });
 

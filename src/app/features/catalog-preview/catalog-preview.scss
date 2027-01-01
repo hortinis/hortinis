@@ -19,6 +19,202 @@
   }
 }
 
+// Sizes follow the approved design (work/designs/garden-walk-m9).
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+  align-items: start;
+}
+
+.card {
+  margin-bottom: 16px;
+  padding: 20px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 16px;
+  background: var(--hortinis-card);
+
+  h2 {
+    margin: 0 0 4px;
+    font: 500 1rem/1.5rem system-ui;
+  }
+
+  p {
+    margin: 0 0 8px;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  .large {
+    font: 400 1.375rem/1.75rem system-ui;
+  }
+}
+
+.main-action {
+  min-height: 48px;
+  margin-top: 8px;
+
+  @media (max-width: 759px) {
+    width: 100%;
+    min-height: 52px;
+  }
+}
+
+// The size in the label can take a second line on a narrow phone.
+.main-action,
+.wide-action {
+  height: auto;
+  padding-block: 6px;
+}
+
+.wide-action {
+  width: 100%;
+  min-height: 48px;
+}
+
+.muted {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.small {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.card .order {
+  margin-top: 12px;
+}
+
+.empty {
+  text-align: center;
+
+  h2 {
+    margin-bottom: 8px;
+    font: 400 1.375rem/1.75rem system-ui;
+  }
+
+  p {
+    max-width: 440px;
+    margin: 0 auto 8px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+}
+
+.art {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 16px;
+  border-radius: 36px;
+  background: var(--hortinis-selection);
+
+  mat-icon {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+.card .error {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+  color: var(--mat-sys-error);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.done {
+  display: flex;
+  gap: 10px;
+}
+
+mat-icon {
+  flex: none;
+}
+
+.part {
+  padding: 12px 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+
+  h2 + & {
+    margin-top: 10px;
+  }
+
+  &__line {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+
+  &__name {
+    flex: 1;
+    font-weight: 600;
+  }
+
+  &__state {
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 0.8125rem;
+    text-align: right;
+  }
+}
+
+.facts {
+  margin: 0 0 8px;
+
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+  }
+
+  dt {
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+}
+
+.fold {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+
+  > summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    font-weight: 500;
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    span {
+      flex: 1;
+    }
+  }
+
+  > summary + p {
+    margin-top: 0;
+  }
+
+  &[open] > summary mat-icon {
+    transform: rotate(180deg);
+  }
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

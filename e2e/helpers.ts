@@ -154,9 +154,19 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
   expect(overflow, 'no horizontal scroll').toBe(false);
 }
 
+/** Opens a folded part of the Plant catalog page, if it is closed. */
+export async function openFold(page: Page, name: string): Promise<void> {
+  const fold = page.locator('details.fold').filter({ has: page.getByText(name, { exact: true }) });
+  await expect(fold).toBeVisible();
+  if (!(await fold.evaluate((element: HTMLDetailsElement) => element.open))) {
+    await fold.locator('summary').first().click();
+  }
+}
+
 /** Imports the synthetic catalog preview, with the garden-check records when asked. */
 export async function installCatalog(page: Page, gardenChecks = false): Promise<void> {
   await page.goto('/catalog-preview');
+  await openFold(page, 'Import from files');
   await page.getByLabel('Catalog preview files').setInputFiles(
     [...previewFixture({ version: '1.0.0', gardenChecks })].map(([name, buffer]) => ({
       name,
@@ -167,9 +177,10 @@ export async function installCatalog(page: Page, gardenChecks = false): Promise<
   await expect(page.getByRole('status')).toHaveText('Catalog preview imported.');
 }
 
-/** Imports a synthetic fixture release on the catalog preview page, in English. */
+/** Imports a synthetic fixture release on the Plant catalog page, in English. */
 export async function importFixture(page: Page, options: FixtureOptions): Promise<void> {
   await page.goto('/catalog-preview');
+  await openFold(page, 'Import from files');
   await page.getByLabel('Catalog preview files').setInputFiles(
     [...previewFixture(options)].map(([name, buffer]) => ({
       name,
@@ -181,8 +192,8 @@ export async function importFixture(page: Page, options: FixtureOptions): Promis
 }
 
 /**
- * Selects a generated release's manifest and the files it names in the catalog preview
- * import, with any extra files such as the image-pack index.
+ * Selects a generated release's manifest and the files it names in the import of the Plant
+ * catalog page, with any extra files such as the image-pack index.
  */
 export async function importDirectory(
   page: Page,
@@ -200,6 +211,7 @@ export async function importDirectory(
     }
   }
 
+  await openFold(page, 'Import from files');
   await page
     .getByLabel('Catalog preview files')
     .setInputFiles([...paths.map((path) => resolve(directory, path)), ...extraFiles]);

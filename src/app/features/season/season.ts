@@ -722,7 +722,7 @@ export class Season {
     }
   }
 
-  protected async importCatalog(): Promise<void> {
+  protected async openCatalog(): Promise<void> {
     this.saveOpenCrop();
     await this.router.navigateByUrl('/catalog-preview');
   }

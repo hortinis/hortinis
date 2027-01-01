@@ -26,6 +26,7 @@ import { Install } from '../features/app-shell/install';
 import { NoticeStrip } from '../features/app-shell/notice-strip';
 import { Notices } from '../features/app-shell/notices';
 import { StorageProtection } from '../features/app-shell/storage-protection';
+import { CatalogDownload } from '../features/catalog-preview/catalog-download';
 import { type Garden } from '../features/garden';
 import { CreateGardenHandler } from '../features/garden/create-garden/create-garden-handler';
 import { CurrentGarden } from '../features/garden/current-garden';
@@ -78,6 +79,15 @@ export class Layout {
   protected readonly notices = inject(Notices);
   protected readonly update = inject(AppUpdate);
   protected readonly install = inject(Install);
+  private readonly catalog = inject(CatalogDownload);
+  /** The second line of the Plant catalog entry, so that a closed offer can be found again. */
+  protected readonly catalogNote = computed(() => {
+    const installed = this.catalog.installed();
+    if (installed && !installed.active) {
+      return 'catalogNotInstalled' as const;
+    }
+    return this.catalog.offer() === 'new' ? ('newCatalogAvailable' as const) : null;
+  });
   private readonly breakpoints = inject(BreakpointObserver);
   protected readonly shortScreen = toSignal(
     this.breakpoints.observe(shortQuery).pipe(map(({ matches }) => matches)),
@@ -105,6 +115,7 @@ export class Layout {
   private readonly sidenav = viewChild.required(MatSidenav, { read: ElementRef });
   private previousWide: boolean | undefined;
   private previousInstallEntry = false;
+  private previousNoticeAction = false;
 
   private readonly navigationEnd = toSignal(
     this.router.events.pipe(
@@ -158,6 +169,17 @@ export class Layout {
       this.previousInstallEntry = entry;
       const active = this.document.activeElement;
       if (gone && (!active || active === this.document.body)) {
+        this.focusHeading(true);
+      }
+    });
+
+    // The strip's button goes when a download ends well. Focus left on it does the same.
+    afterRenderEffect(() => {
+      const action = !!this.notices.content()?.action;
+      const gone = this.previousNoticeAction && !action;
+      this.previousNoticeAction = action;
+      const active = this.document.activeElement;
+      if (gone && this.notices.notice() && (!active || active === this.document.body)) {
         this.focusHeading(true);
       }
     });

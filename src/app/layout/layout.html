@@ -38,7 +38,12 @@
             [activated]="active.isActive"
             (click)="closeDrawer()">
             <mat-icon matListItemIcon [svgIcon]="destination.icon" />
-            <span matListItemTitle>{{ language.text(destination.label) }}</span>
+            <span matListItemTitle>
+              {{ language.text(destination.label) }}
+              @if (destination.path === '/catalog-preview' && catalogNote(); as note) {
+                <small class="note">{{ language.text(note) }}</small>
+              }
+            </span>
           </a>
         }
         @if (install.variant() !== 'none') {

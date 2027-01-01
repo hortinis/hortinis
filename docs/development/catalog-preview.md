@@ -1,13 +1,47 @@
-# Internal catalog preview
+# Plant catalog
 
-From the configured Hortinis home page, open **Internal catalog preview** and
-choose **Import catalog preview**. Select all files in the generated bilingual
-preview directory together. The reviewed preview includes evidence with pending rights. The preview is
-intended for internal inspection and carries no publication or commercial
-clearance.
+Hortinis gets its plant catalog in two ways, both on the **Plant catalog** page: a
+[download from the server](#download-from-the-server) that serves the app, or an
+[import from files](#import-from-files). Both go through the same checks. The catalog is an
+internal preview: it includes evidence with pending rights and carries no publication or
+commercial clearance.
 
-Open Hortinis over HTTPS or localhost so the browser can verify SHA-256
-digests. The browser reads the selected files locally. After a successful import, use
+Open Hortinis over HTTPS or localhost so the browser can verify SHA-256 digests.
+
+## Download from the server
+
+[`scripts/publish.sh catalog`](deployment.md#publish-a-catalog) puts a release under `/catalog/`,
+beside the app. `CatalogDownload` offers and downloads it. Nothing is downloaded without a tap.
+
+- **Offer.** On opening, on coming back and when the page opens, the app reads
+  `/catalog/manifest.json`, and `image-pack.json` once for each release, to know the release and its
+  sizes. No answer, a 404 or something else than a release means no offer, without a message. The
+  active and the previous release are not offered. Closing the offer hides it for that release; the
+  menu entry and the page keep it.
+- **Checks before downloading.** The manifest and `schemas.json` tell whether this version of the app
+  can read the release. Where the browser can tell, the free space must be at least twice the size of
+  the download, because records are stored unpacked.
+- **Plant data, then photos.** The files named by the manifest go to the import below, then the photos
+  to the image installation. The plant data can be used as soon as it is imported. When the photos
+  fail or are stopped, **Download photos** downloads all of them again, and only them.
+- **Failures and Stop** leave the catalog in use. A missing or altered file, a server that is not
+  reached or sends nothing for 30 seconds, too little space and a release that needs a newer app each
+  have their own text. Any other import error shows the importer's text.
+- **One at a time.** The download goes on from page to page while the app is open. Meanwhile the file
+  import, the image installation and restoring are disabled, and the notice of a new app version waits.
+
+Requests go only to the app's own address, skip the browser's cache and do not name the page they come
+from, since its address holds a garden ID. The manifest's version names a release: publish changed
+content under another version.
+
+## Import from files
+
+Use this when the download does not work, or to try a release that is not on the server. Open **Import
+from files** at the end of the page and choose **Choose files**. Select all files in the generated
+bilingual preview directory together. The browser reads them locally. **Install image pack**, below it,
+installs the photos.
+
+After a download or an import, open **Browse the catalog** and use
 **Browse subjects** to inspect each subject's own facts, rule parameters,
 applicability and provenance. Growing types, cultivar groups and cultivars keep
 their own identities and parent links. Source alternatives appear as individual
@@ -172,7 +206,7 @@ same planting step. Yield includes the recorded time basis.
 The release includes 80 packet revisions and 233 recommendations, 43 with
 recorded curator approval. Hortinis verifies the review document against
 the manifest and stores it as optional snapshot metadata. It follows the
-active snapshot on offline reload and **Restore previous preview**. The
+active snapshot on offline reload and **Restore the previous catalog**. The
 records are for internal inspection only. Schema and admission work is still
 required before any of these proposals can enter active assertions, garden
 calculations or production catalogs. Earlier releases without the review
@@ -185,8 +219,8 @@ Use the verified candidate at
 the Hortinis workspace. The release contains 163 subjects, 118 browse
 memberships and 78 photo placements backed by 77 distinct JPEGs.
 
-1. Start the app using [the development guide](README.md) and open **Internal
-   catalog preview**. Choose **Import catalog preview** and select the files
+1. Start the app using [the development guide](README.md) and open **Plant
+   catalog**. Under **Import from files**, choose **Choose files** and select the files
    inside the candidate's `catalog/` directory together. The catalog works
    with these files alone. To verify the optional index during import, make a
    temporary copy of `catalog/`, copy `image-pack/image-pack.json` into it,
@@ -205,8 +239,9 @@ credit, licence, source page and original file links accompany each placement.
 ## Supported contract
 
 [ADR-0014](../architecture/decisions/0014-plant-catalog-distribution.md) defines
-operator selection as the trust entry point. SHA-256 checks establish integrity
-relative to the selected manifest. The importer verifies the file set before
+operator selection as the trust entry point; for a download, it is the operator's own server
+([ADR-0028](../architecture/decisions/0028-app-deployment.md)). SHA-256 checks establish integrity
+relative to the manifest. The importer verifies the file set before
 staging, then rechecks each artifact it rereads and parses the checked bytes in
 memory. This keeps verification tied to the bytes used for import if a file
 changes on disk. The preview supports flat file sets and the
@@ -270,13 +305,13 @@ Validation writes bounded batches to isolated Dexie records keyed by staged
 snapshot and catalog ID. Activation updates the active and previous pointers
 in one transaction after the whole stage passes. The transaction also removes
 the displaced older snapshot. Both the active snapshot and the previous
-validated snapshot survive reloads, including offline reloads. **Restore
-previous preview** swaps the two pointers. An invalid, cancelled or failed
+validated snapshot survive reloads, including offline reloads. **Restore the
+previous catalog** swaps the two pointers. An invalid, cancelled or failed
 import leaves the validated snapshots usable. A newly verified import replaces
 any abandoned stage and fences out earlier writers. Catalog storage is separate
 from the service worker's application-shell cache and from user garden records.
 
-The explicit image install checks the index size and SHA-256 against the
+The image installation, from the server or a picked folder, checks the index size and SHA-256 against the
 active snapshot's manifest descriptor, then checks the index against the
 discovery placements. Each placement declares its `mediaType`, and its
 `path` must be `images/<sha256>.<extension>` for that type: `image/jpeg` uses
@@ -302,7 +337,8 @@ identifiers and the unprojected values for inspection.
 ## Verification
 
 `pnpm validate` runs the application and browser tests. The browser suite always
-imports a synthetic fixture built with the pinned schema input. To exercise the
+imports a synthetic fixture built with the pinned schema input, and downloads it with photos in
+[the download suite](../../e2e/catalog-download.spec.ts). To exercise the
 approved bilingual preview, set `HORTINIS_BILINGUAL_CATALOG_PREVIEW_DIR` to the
 complete generated preview directory. Playwright checks the real import, switches
 a plant name and reviewed guidance offline, and restores the snapshot after a

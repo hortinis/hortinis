@@ -736,7 +736,7 @@ test('keeps a task’s evidence across a language switch, a new snapshot, a roll
 
   // Roll back, then reopen offline: the task's evidence and history stay readable.
   await page.goto('/catalog-preview');
-  await page.getByRole('button', { name: 'Restore previous preview (1.0.0)' }).click();
+  await page.getByRole('button', { name: 'Restore the previous catalog' }).click();
   await expect(page.getByRole('status')).toHaveText('Previous catalog preview restored.');
   await openTasks(page);
   await waitForOfflineShell(page);

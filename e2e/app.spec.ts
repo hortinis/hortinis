@@ -66,7 +66,7 @@ test.describe('French browser preference', () => {
     await page.getByRole('radio', { name: 'English' }).click();
     await expect(page.getByRole('heading', { name: 'Gardens' })).toBeVisible();
     await page.goto('/');
-    await expect(page.getByRole('link', { name: 'Internal catalog preview' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Plant catalog' })).toBeVisible();
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('radio', { name: 'English' })).toBeChecked();

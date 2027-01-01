@@ -101,6 +101,14 @@ hortinis-garden-switcher {
     white-space: normal;
   }
 
+  .note {
+    display: block;
+    color: var(--mat-sys-primary);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1rem;
+  }
+
   // Install is a button among the links, with the same look.
   button {
     border: 0;

@@ -64,24 +64,15 @@ const maxInflatedChunkBytes = 64 * 1024 * 1024;
 const maxInflatedReleaseBytes = 128 * 1024 * 1024;
 const maxArtifacts = 256;
 
-export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: AbortSignal) {
-  const byName = new Map<string, CatalogFile>();
-  for (const file of files) {
-    if (byName.has(file.name)) {
-      throw new CatalogImportError('catalogDuplicateFile');
-    }
-    byName.set(file.name, file);
-  }
-
-  const manifestFile = byName.get('manifest.json');
-  if (!manifestFile) {
-    throw new CatalogImportError('catalogMissingManifest');
-  }
-  if (manifestFile.size > maxManifestBytes) {
+/**
+ * Reads and checks a release's manifest: its size, JSON, schema, versions and artifact paths. The
+ * download checks it before it fetches what it names.
+ */
+export async function readManifest(file: CatalogFile): Promise<Manifest> {
+  if (file.size > maxManifestBytes) {
     throw new CatalogImportError('catalogManifestTooLarge');
   }
-
-  const manifestData = parseJson(await manifestFile.arrayBuffer(), 'manifest.json');
+  const manifestData = parseJson(await file.arrayBuffer(), 'manifest.json');
   validate(schemaPrefix + 'release-manifest', manifestData, 'manifest.json');
   const manifest = manifestData as Manifest;
   if (manifest.schemaVersion !== '1.0.0' || manifest.profile !== 'dev-validation') {
@@ -95,19 +86,59 @@ export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: 
   if (descriptors.length > maxArtifacts) {
     throw new CatalogImportError('catalogTooManyArtifacts');
   }
-
   const paths = new Set(['manifest.json']);
-  const selected: SelectedArtifact[] = [];
-  for (const artifact of descriptors) {
-    signal.throwIfAborted();
-    if (
-      !/^[A-Za-z0-9]/.test(artifact.path) ||
-      /[^A-Za-z0-9._-]/.test(artifact.path) ||
-      paths.has(artifact.path)
-    ) {
+  for (const { path } of descriptors) {
+    if (!/^[A-Za-z0-9]/.test(path) || /[^A-Za-z0-9._-]/.test(path) || paths.has(path)) {
       throw new CatalogImportError('catalogPathUnsupported');
     }
-    paths.add(artifact.path);
+    paths.add(path);
+  }
+  return manifest;
+}
+
+/** Checks that this version of the app can read the release's records. */
+export async function verifySchemaBundle(
+  manifest: Manifest,
+  file: CatalogFile | undefined,
+  signal: AbortSignal,
+): Promise<void> {
+  const schema = manifest.requiredArtifacts.find((artifact) => artifact.path === 'schemas.json');
+  if (
+    schema?.kind !== 'schema' ||
+    schema.role !== 'schemas' ||
+    schema.mediaType !== 'application/json' ||
+    schema.schemaId !== schemaPrefix + 'audit-bundle'
+  ) {
+    throw new CatalogImportError('catalogSchemaMismatch');
+  }
+  if (!file) {
+    throw new CatalogImportError('catalogRequiredFileMissing', { path: schema.path });
+  }
+  const bytes = await readVerifiedArtifact({ artifact: schema, file }, signal);
+  const bundle = parseJson(bytes, schema.path);
+  if (schema.sha256 !== legacyBundleSha256) {
+    await verifySchemas(bundle, signal);
+  }
+}
+
+export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: AbortSignal) {
+  const byName = new Map<string, CatalogFile>();
+  for (const file of files) {
+    if (byName.has(file.name)) {
+      throw new CatalogImportError('catalogDuplicateFile');
+    }
+    byName.set(file.name, file);
+  }
+
+  const manifestFile = byName.get('manifest.json');
+  if (!manifestFile) {
+    throw new CatalogImportError('catalogMissingManifest');
+  }
+  const manifest = await readManifest(manifestFile);
+
+  const selected: SelectedArtifact[] = [];
+  for (const artifact of [...manifest.requiredArtifacts, ...manifest.optionalArtifacts]) {
+    signal.throwIfAborted();
     const file = byName.get(artifact.path);
     if (!file && manifest.optionalArtifacts.includes(artifact)) {
       continue;
@@ -124,15 +155,7 @@ export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: 
   }
   signal.throwIfAborted();
 
-  const schema = manifest.requiredArtifacts.find((artifact) => artifact.path === 'schemas.json');
-  if (
-    schema?.kind !== 'schema' ||
-    schema.role !== 'schemas' ||
-    schema.mediaType !== 'application/json' ||
-    schema.schemaId !== schemaPrefix + 'audit-bundle'
-  ) {
-    throw new CatalogImportError('catalogSchemaMismatch');
-  }
+  await verifySchemaBundle(manifest, byName.get('schemas.json'), signal);
   const provenance = manifest.requiredArtifacts.find(
     (artifact) => artifact.path === 'source-manifests.json',
   );
@@ -140,14 +163,6 @@ export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: 
     throw new CatalogImportError('catalogMissingProvenance');
   }
 
-  const schemaBytes = await readVerifiedArtifact(
-    { artifact: schema, file: byName.get(schema.path)! },
-    signal,
-  );
-  const schemaBundle = parseJson(schemaBytes, schema.path);
-  if (schema.sha256 !== legacyBundleSha256) {
-    await verifySchemas(schemaBundle, signal);
-  }
   const discoveryFile = selected.find(({ artifact }) => artifact.path === 'discovery.json');
   const reviewFile = selected.find(({ artifact }) => artifact.path === reviewPath);
   const index = manifest.optionalArtifacts.find(({ path }) => path === 'image-pack.json');
