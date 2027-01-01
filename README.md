@@ -40,7 +40,8 @@ pnpm validate
 
 The production build writes static files to `dist/web/browser`. Browser tests
 verify application loading and offline PWA shell reloads. See the
-[development guide](docs/development/README.md) for individual checks.
+[development guide](docs/development/README.md) for individual checks and the
+[deployment guide](docs/development/deployment.md) for publishing to your own server.
 
 Use `pnpm fix` to run lint fixes followed by formatting.
 `pnpm-workspace.yaml` holds pnpm installation settings only; there are no workspace members.
