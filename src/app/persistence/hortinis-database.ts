@@ -47,7 +47,7 @@ export class HortinisDatabase extends Dexie {
   constructor(@Inject(HORTINIS_DATABASE_NAME) databaseName: string) {
     super(databaseName);
 
-    // Until the first release, schema changes edit this version and reset local data.
+    // Frozen at the first release: a schema change adds a version that keeps local data.
     this.version(1).stores({
       garden: 'id',
       space: 'id, gardenId',

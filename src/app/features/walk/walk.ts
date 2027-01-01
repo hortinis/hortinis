@@ -35,6 +35,8 @@ import { keepFocusInfo } from '../../utils/routing';
 import { Today } from '../../utils/today';
 import { type HortinisUuid } from '../../utils/uuid-v7';
 import { LogWorkHandler } from '../activity/log-work/log-work-handler';
+import { Install } from '../app-shell/install';
+import { InstallSteps } from '../app-shell/install-steps';
 import { type Garden } from '../garden';
 import { CreateGardenHandler } from '../garden/create-garden/create-garden-handler';
 import { CurrentGarden } from '../garden/current-garden';
@@ -64,7 +66,7 @@ import { SpaceChooser, type SpaceChooserData, type SpaceChooserResult } from './
 import { SpaceWork, type TaskToggle } from './space-work';
 import { nextStop } from './walk-stop.rule';
 
-type WalkState = 'loading' | 'error' | 'no-garden' | 'no-spaces' | 'space';
+type WalkState = 'loading' | 'error' | 'install-first' | 'no-garden' | 'no-spaces' | 'space';
 
 /** How long a Done message with Undo stays, in milliseconds. */
 const undoDuration = 6000;
@@ -84,6 +86,7 @@ interface TickedTask {
   imports: [
     ForecastLine,
     GardenSwitcher,
+    InstallSteps,
     MatButton,
     MatDivider,
     MatIcon,
@@ -99,6 +102,7 @@ interface TickedTask {
 export class Walk {
   protected readonly language = inject(AppLanguage);
   protected readonly device = inject(Device);
+  protected readonly install = inject(Install);
 
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
@@ -253,7 +257,7 @@ export class Walk {
       return 'loading';
     }
     if (!this.gardenId()) {
-      return 'no-garden';
+      return this.install.beforeFirstGarden() ? 'install-first' : 'no-garden';
     }
     if (!this.spaceId()) {
       return 'no-spaces';
@@ -261,6 +265,7 @@ export class Walk {
     return this.selected() ? 'space' : 'loading';
   });
 
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly spaceName = viewChild<ElementRef<HTMLElement>>('spaceName');
   /** ID of a chosen space whose name takes focus once it is shown. */
   private focusPending: HortinisUuid | null = null;
@@ -393,6 +398,13 @@ export class Walk {
         await this.router.navigate(['/walk', garden.id], { replaceUrl: !this.gardenId() });
       }
     });
+  }
+
+  /** Goes on in the browser of an iPhone or iPad, to the usual first opening. */
+  protected continueInBrowser(): void {
+    this.install.closeHint();
+    // The button is gone.
+    this.heading().nativeElement.focus();
   }
 
   protected async logWork(plantingId: HortinisUuid | null): Promise<void> {

@@ -7,6 +7,7 @@ import {
 } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { Install } from './features/app-shell/install';
 import { AppLanguage } from './localization/app-language';
 import { routes } from './app.routes';
 import { provideServiceWorker } from '@angular/service-worker';
@@ -17,6 +18,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 
 /** Local icons in `public/icons/navigation/`, prefetched by the service worker for offline use. */
 const navigationIcons = [
+  'addbox',
   'back',
   'bed',
   'bell',
@@ -32,6 +34,7 @@ const navigationIcons = [
   'chevron-up',
   'close',
   'delete',
+  'dots',
   'drag',
   'edit',
   'error',
@@ -48,6 +51,7 @@ const navigationIcons = [
   'harvest',
   'history',
   'info',
+  'install',
   'keyboard',
   'leaf',
   'list',
@@ -71,6 +75,7 @@ const navigationIcons = [
   'ruler',
   'search',
   'shade',
+  'share',
   'shield',
   'snowflake',
   'sown',
@@ -81,6 +86,7 @@ const navigationIcons = [
   'thermometer',
   'tune',
   'undo',
+  'version',
   'wait',
   'walk',
   'water',
@@ -99,6 +105,8 @@ export const appConfig: ApplicationConfig = {
     }),
     provideAppInitializer(() => {
       inject(AppLanguage);
+      // Hears the browser's offer to install, which can come before the first page.
+      inject(Install);
       const registry = inject(MatIconRegistry);
       const sanitizer = inject(DomSanitizer);
 

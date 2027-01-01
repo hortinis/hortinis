@@ -100,6 +100,13 @@ hortinis-garden-switcher {
   [matListItemTitle] {
     white-space: normal;
   }
+
+  // Install is a button among the links, with the same look.
+  button {
+    border: 0;
+    background: none;
+    text-align: start;
+  }
 }
 
 hortinis-language-select {
@@ -112,6 +119,29 @@ hortinis-language-select {
       divider-color: var(--mat-sys-outline),
     )
   );
+}
+
+.version {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 48px;
+  padding: 8px 4px 0 16px;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.75rem;
+  line-height: 1rem;
+
+  &__text {
+    flex: 1;
+    min-width: 0;
+    user-select: text;
+  }
+
+  button {
+    flex: none;
+    padding: 0 14px;
+    font-size: 0.8125rem;
+  }
 }
 
 .separator {
@@ -127,6 +157,25 @@ hortinis-language-select {
   flex-direction: column;
   overflow: hidden;
   padding-top: env(safe-area-inset-top);
+}
+
+// The notice strip stays above the page, which scrolls. On a short screen they scroll together.
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+
+  @media (max-height: 499px) {
+    &:has(hortinis-notice-strip) {
+      display: block;
+      overflow: auto;
+
+      .page {
+        overflow: visible;
+      }
+    }
+  }
 }
 
 .page {

@@ -19,6 +19,12 @@ import { MatListItem, MatListItemIcon, MatListItemTitle, MatNavList } from '@ang
 import { MatSidenav, MatSidenavContainer, MatSidenavContent } from '@angular/material/sidenav';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { AppUpdate } from '../features/app-shell/app-update';
+import { versionText } from '../features/app-shell/app-version';
+import { Install } from '../features/app-shell/install';
+import { NoticeStrip } from '../features/app-shell/notice-strip';
+import { Notices } from '../features/app-shell/notices';
+import { StorageProtection } from '../features/app-shell/storage-protection';
 import { type Garden } from '../features/garden';
 import { CreateGardenHandler } from '../features/garden/create-garden/create-garden-handler';
 import { CurrentGarden } from '../features/garden/current-garden';
@@ -50,6 +56,7 @@ const gardenPages = new Set(['walk', 'tasks', 'plan', 'history']);
     MatSidenavContainer,
     MatSidenavContent,
     NgOptimizedImage,
+    NoticeStrip,
     RouterLink,
     RouterLinkActive,
     RouterOutlet,
@@ -63,6 +70,10 @@ export class Layout {
   protected readonly device = inject(Device);
   protected readonly currentGarden = inject(CurrentGarden);
   protected readonly destinations = destinations;
+  protected readonly notices = inject(Notices);
+  protected readonly update = inject(AppUpdate);
+  protected readonly install = inject(Install);
+  protected readonly version = computed(() => versionText(this.language));
 
   private readonly createGardenHandler = inject(CreateGardenHandler);
   private readonly router = inject(Router);
@@ -124,6 +135,10 @@ export class Layout {
   });
 
   constructor() {
+    inject(StorageProtection).protectOnOpening();
+    // After the page has rendered, so that a dialog or message it opened holds the notice back.
+    afterRenderEffect(() => this.notices.offer(this.drawerOpen()));
+
     // Move focus to the page heading after each route change except the first load.
     afterRenderEffect(() => {
       const navigation = this.navigationEnd();
@@ -190,6 +205,26 @@ export class Layout {
     ) {
       this.drawerOpen.set(true);
     }
+  }
+
+  protected async runNotice(): Promise<void> {
+    await this.notices.act();
+    // Nothing took focus back when the strip is gone.
+    if (!this.notices.notice()) {
+      this.focusHeading();
+    }
+  }
+
+  protected closeNotice(): void {
+    this.notices.close();
+    this.focusHeading();
+  }
+
+  /** Installs from the menu. The drawer closes first, so focus then goes back to Menu. */
+  protected async installApp(): Promise<void> {
+    this.closeDrawer();
+    await this.install.open();
+    this.menuButton()?.nativeElement.focus();
   }
 
   protected async selectGarden(garden: Garden): Promise<void> {

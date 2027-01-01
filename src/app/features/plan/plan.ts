@@ -32,6 +32,7 @@ import { Device, phoneDialogTop } from '../../utils/device';
 import { keepFocusInfo } from '../../utils/routing';
 import { Today } from '../../utils/today';
 import { type HortinisUuid } from '../../utils/uuid-v7';
+import { Notices } from '../app-shell/notices';
 import { type ProjectView } from '../crop-project';
 import { type Garden } from '../garden';
 import { CreateGardenHandler } from '../garden/create-garden/create-garden-handler';
@@ -399,7 +400,13 @@ export class Plan {
 
   constructor() {
     this.sunSaving.forget();
-    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    // The layout shows no notice while the plan is being edited.
+    const { planEditing } = inject(Notices);
+    planEditing.set(computed(() => this.device.wide() && this.editing()));
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      planEditing.set(null);
+    });
     // After placing a new space, Remove from plan or its Undo, focus goes where the live read
     // shows the space. It waits until the space's own change shows, and gives up if the
     // gardener has moved focus or the space is gone.
