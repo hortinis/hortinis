@@ -65,7 +65,8 @@ const maxInflatedReleaseBytes = 128 * 1024 * 1024;
 const maxArtifacts = 256;
 
 /**
- * Reads and checks a release's manifest: its size, JSON, schema, versions and artifact paths. The
+ * Reads and checks a release's manifest: its size, JSON, schema, versions, artifact paths and
+ * record kinds. The
  * download checks it before it fetches what it names.
  */
 export async function readManifest(file: CatalogFile): Promise<Manifest> {
@@ -87,11 +88,15 @@ export async function readManifest(file: CatalogFile): Promise<Manifest> {
     throw new CatalogImportError('catalogTooManyArtifacts');
   }
   const paths = new Set(['manifest.json']);
-  for (const { path } of descriptors) {
+  for (const artifact of descriptors) {
+    const { path } = artifact;
     if (!/^[A-Za-z0-9]/.test(path) || /[^A-Za-z0-9._-]/.test(path) || paths.has(path)) {
       throw new CatalogImportError('catalogPathUnsupported');
     }
     paths.add(path);
+    if (artifact.kind === 'jsonl-gzip' && !chunkSchemas.has(artifact.schemaId)) {
+      throw new CatalogImportError('catalogRecordSchemaUnsupported', { path });
+    }
   }
   return manifest;
 }
@@ -145,9 +150,6 @@ export async function verifyCatalogFiles(files: readonly CatalogFile[], signal: 
     }
     if (!file) {
       throw new CatalogImportError('catalogRequiredFileMissing', { path: artifact.path });
-    }
-    if (artifact.kind === 'jsonl-gzip' && !chunkSchemas.has(artifact.schemaId)) {
-      throw new CatalogImportError('catalogRecordSchemaUnsupported', { path: artifact.path });
     }
     const selection = { artifact, file };
     await readVerifiedArtifact(selection, signal);

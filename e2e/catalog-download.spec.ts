@@ -86,8 +86,10 @@ test('downloads the catalog on a new phone, then uses a crop of it offline', asy
   await menu.getByRole('button', { name: 'Close' }).click();
 
   const releaseData = server.hold(/^plant-fact/);
-  await strip(page).getByRole('button', { name: 'Download' }).click();
+  // The second tap of a double tap falls on Details, and does nothing.
+  await strip(page).getByRole('button', { name: 'Download' }).dblclick();
   await expect(strip(page).getByRole('progressbar', { name: 'Plant data' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Garden walk' })).toBeVisible();
   // The download goes on from page to page and while the gardener works.
   await createGarden(page, page.getByRole('button', { name: 'Create a garden' }).last(), 'Home');
   await addSpace(page, 'North bed');
@@ -205,8 +207,11 @@ test('stops a download and leaves the device without a catalog', async ({ page, 
   await page.getByRole('button', { name: /^Download the plant catalog/ }).click();
   await openFold(page, 'Import from files');
   await expect(page.getByRole('button', { name: 'Choose files' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Stop' }).click();
-  await expect(heading(page, 'Download stopped')).toBeVisible();
+  // Stop does nothing just after the start, where a double tap would fall on it.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Stop' }).click({ timeout: 500 });
+    await expect(heading(page, 'Download stopped')).toBeVisible({ timeout: 500 });
+  }).toPass();
   await expect(page.getByText('No catalog was installed.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Choose files' })).toBeEnabled();
 });
@@ -216,6 +221,16 @@ test.describe('in French at 320 px', () => {
 
   test('fits the strip and the page in each state', async ({ page, context }) => {
     const server = await CatalogServer.start(context, { version: '1.0.0' });
+    /** The title of the strip ends before its button. */
+    const stripFits = async () => {
+      const overlap = await strip(page).evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element.querySelector('strong')!);
+        const button = element.querySelector('.action')!.getBoundingClientRect();
+        return range.getBoundingClientRect().right - button.left;
+      });
+      expect(overlap, 'the title stays clear of the button').toBeLessThanOrEqual(0);
+    };
     const fits = async () => {
       await expectNoHorizontalScroll(page);
       await expectNoClippedText(page.locator('mat-sidenav-content'));
@@ -227,18 +242,33 @@ test.describe('in French at 320 px', () => {
     await strip(page).getByRole('button', { name: 'Télécharger' }).click();
     await expect(strip(page).getByRole('progressbar')).toBeVisible();
     await fits();
-    await strip(page).getByRole('button', { name: 'Détails' }).click();
-    await expect(heading(page, 'Téléchargement du catalogue de plantes')).toBeVisible();
+    await expect(async () => {
+      await strip(page).getByRole('button', { name: 'Détails' }).click({ timeout: 500 });
+      await expect(heading(page, 'Téléchargement du catalogue de plantes')).toBeVisible({
+        timeout: 500,
+      });
+    }).toPass();
     await fits();
     server.fail(/^images/);
     free();
     await expect(heading(page, 'Photos non téléchargées')).toBeVisible();
     await fits();
 
+    // The photos fail again once another page shows.
+    const failPhotos = server.hold(/^images/);
+    await page.getByRole('button', { name: 'Télécharger les photos' }).click();
+    await page.getByRole('link', { name: 'Tâches' }).click();
+    await expect(strip(page).getByRole('progressbar', { name: 'Photos' })).toBeVisible();
+    failPhotos();
+    await expect(strip(page)).toContainText('Photos non téléchargées');
+    await fits();
+    await stripFits();
+
     server.publish({ version: '2.0.0' });
     await page.goto('/gardens');
     await expect(strip(page)).toContainText('Nouveau catalogue');
     await fits();
+    await stripFits();
     server.fail(/^plant-fact/);
     await strip(page).getByRole('button', { name: 'Télécharger' }).click();
     await expect(strip(page)).toContainText('Impossible de joindre le serveur.');

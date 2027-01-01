@@ -59,9 +59,25 @@ export class CatalogPersistence {
     });
   }
 
-  async activate(snapshot: CatalogSnapshot, signal: AbortSignal): Promise<void> {
+  /**
+   * Puts a stage in use and keeps the active snapshot as the previous one. With `keepInstalled`, it
+   * removes the stage instead when its release is active or previous: another tab was first.
+   */
+  async activate(
+    snapshot: CatalogSnapshot,
+    signal: AbortSignal,
+    keepInstalled = false,
+  ): Promise<void> {
     await this.writeSnapshot(signal, async () => {
       const state = await this.requireStage(snapshot.id);
+      const installed = [state.active, state.previous].some(
+        (other) => other?.catalogVersion === snapshot.catalogVersion,
+      );
+      if (keepInstalled && installed) {
+        await this.deleteSnapshot(snapshot.id);
+        await this.state.put({ ...state, stagingId: undefined });
+        return;
+      }
       if (state.previous) {
         await this.deleteSnapshot(state.previous.id);
         await this.images.where('snapshotId').equals(state.previous.id).delete();

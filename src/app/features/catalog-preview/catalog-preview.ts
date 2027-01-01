@@ -38,7 +38,8 @@ import {
 const twoColumnsQuery = '(min-width: 1100px)';
 
 /** What the first card of the page is about. */
-type Card = 'none' | 'first' | 'new' | 'photos' | 'running' | 'stopped' | 'failed' | 'done';
+type Card =
+  'unreadable' | 'none' | 'first' | 'new' | 'photos' | 'running' | 'stopped' | 'failed' | 'done';
 
 /** The plant catalog: downloading it, what is on this device, its content and the file import. */
 @Component({
@@ -71,8 +72,12 @@ export class CatalogPreview implements OnDestroy {
     if (this.download.running()) {
       return 'running';
     }
-    if (this.failure()) {
-      return this.failure()?.failure === 'photos' ? 'photos' : 'failed';
+    if (this.download.unreadable()) {
+      return 'unreadable';
+    }
+    const failure = this.failure()?.failure;
+    if (failure) {
+      return failure === 'photos' || failure === 'photos-space' ? 'photos' : 'failed';
     }
     if (this.download.step() === 'stopped' && offer && offer !== 'photos') {
       return 'stopped';
@@ -290,12 +295,6 @@ export class CatalogPreview implements OnDestroy {
 
   constructor() {
     void this.download.check();
-    // The page tells how the download ended, so the notice strip does not repeat it.
-    effect(() => {
-      if (this.download.resultInStrip()) {
-        this.download.markSeen();
-      }
-    });
     // The button just used goes with its card. Focus left on it moves to the page heading.
     afterRenderEffect(() => {
       const card = this.card();
@@ -353,8 +352,18 @@ export class CatalogPreview implements OnDestroy {
       : this.language.text(error);
   }
 
+  protected stop(): void {
+    if (!this.download.justStarted()) {
+      this.download.stop();
+    }
+  }
+
   ngOnDestroy(): void {
     this.controller()?.abort();
+    // The page told how the download ended, so the notice strip does not repeat it.
+    if (this.download.resultInStrip()) {
+      this.download.markSeen();
+    }
   }
 
   protected selectCategory(id: string): void {

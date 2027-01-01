@@ -70,14 +70,17 @@ export class Notices {
   /** The Plant catalog page says the same itself. */
   private readonly onCatalogPage = computed(() => `/${this.page().name}` === catalogPage);
 
+  /** A download that runs, or has ended and was not seen. It shows even after a notice was closed. */
+  private readonly downloadToTell = computed(
+    () => this.catalog.running() || this.catalog.resultInStrip(),
+  );
+
   /** The notices that apply on this page, in display order. */
   private readonly applicable = computed<Notice[]>(() =>
     this.install.beforeFirstGarden()
       ? []
       : [
-          ...(!this.onCatalogPage() && (this.catalog.running() || this.catalog.resultInStrip())
-            ? (['catalog'] as const)
-            : []),
+          ...(!this.onCatalogPage() && this.downloadToTell() ? (['catalog'] as const) : []),
           ...(this.restartHere() ? (['version'] as const) : []),
           ...(!this.onCatalogPage() && this.catalog.offeredInStrip() ? (['catalog'] as const) : []),
           ...(this.install.hint() ? (['install'] as const) : []),
@@ -92,18 +95,15 @@ export class Notices {
     computation: () => true,
   });
   private readonly offered = signal<Notice | null>(null);
-  /** A download shows its progress even after another notice was closed. */
-  private readonly closed = linkedSignal<boolean, boolean>({
-    source: this.catalog.running,
-    computation: (running, previous) => !running && !!previous?.value,
-  });
+  private readonly closed = signal(false);
   private readonly announced = new Set<Notice>();
   /** The step of the download that was announced last. */
   private announcedStep: string | undefined;
 
   readonly notice = computed(() => {
     const offered = this.offered();
-    return offered && !this.closed() && !this.quiet() && this.applicable().includes(offered)
+    const closed = this.closed() && !(offered === 'catalog' && this.downloadToTell());
+    return offered && !closed && !this.quiet() && this.applicable().includes(offered)
       ? offered
       : null;
   });
@@ -172,6 +172,11 @@ export class Notices {
     ) {
       this.offered.set(next);
     }
+    // A download takes the place of the version. At its end the version is offered again like any
+    // notice, never under a finger.
+    if (this.catalog.running() && this.offered() === 'version') {
+      this.offered.set(null);
+    }
     this.announceDownload();
     const notice = this.notice();
     const content = this.content();
@@ -236,7 +241,7 @@ export class Notices {
     if (state.step === 'failed') {
       const failure = failureText(state.failure, this.update.ready());
       const action =
-        state.failure === 'photos'
+        state.failure === 'photos' || state.failure === 'photos-space'
           ? 'downloadPhotos'
           : state.failure === 'other'
             ? 'catalogDetails'
@@ -272,6 +277,9 @@ export class Notices {
   }
 
   private async actOnCatalog(): Promise<void> {
+    if (this.catalog.justStarted()) {
+      return;
+    }
     const state = this.catalog.state();
     if (this.restartsForCatalog()) {
       this.update.restart();

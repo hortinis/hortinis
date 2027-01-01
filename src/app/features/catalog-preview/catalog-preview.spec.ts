@@ -8,6 +8,7 @@ import { previewFixture } from '../../../../test/catalog-preview-fixture';
 import { AppLanguage } from '../../localization/app-language';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { HortinisDatabase } from '../../persistence/hortinis-database';
+import { CLOCK, systemClock } from '../../utils/clock';
 import { AppUpdate } from '../app-shell/app-update';
 import { CatalogDownload, type DownloadState } from './catalog-download';
 import { CatalogPreview } from './catalog-preview';
@@ -20,6 +21,7 @@ describe('Plant catalog page', () => {
   let database: HortinisDatabase;
   let fixture: ComponentFixture<CatalogPreview>;
   let wide = false;
+  let now: number;
   const ready = signal(false);
   const restart = vi.fn();
 
@@ -79,6 +81,7 @@ describe('Plant catalog page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     wide = false;
+    now = Date.parse('2027-01-01T10:00:00Z');
     ready.set(false);
     vi.stubGlobal(
       'fetch',
@@ -89,6 +92,7 @@ describe('Plant catalog page', () => {
       imports: [MatIconTestingModule],
       providers: [
         { provide: HortinisDatabase, useValue: database },
+        { provide: CLOCK, useValue: { ...systemClock, now: () => new Date(now) } },
         { provide: AppUpdate, useValue: { ready, restart, check: async () => undefined } },
         {
           provide: BreakpointObserver,
@@ -259,8 +263,72 @@ describe('Plant catalog page', () => {
     expect(text(card()?.querySelector('h2'))).toBe('Catalog not downloaded');
     expect(text(card())).toContain(`${reason} No catalog was installed.`);
     expect(button('Try again')).toBeDefined();
-    // The strip has nothing left to tell.
+    // Once the page is left, the strip has nothing left to tell.
+    fixture.destroy();
     expect(download().resultInStrip()).toBe(false);
+  });
+
+  it('leaves a download that still runs for the strip to tell', async () => {
+    await open({ step: 'data', received: 0, total: 1 });
+    fixture.destroy();
+    download()['current'].set({ step: 'done' });
+    expect(download().resultInStrip()).toBe(true);
+  });
+
+  it('tells that there is no space for the photos, and still offers them', async () => {
+    await open({ step: 'failed', failure: 'photos-space' });
+    expect(text(card()?.querySelector('.error'))).toBe('Photos not downloaded');
+    expect(text(card())).toContain(
+      'There isn’t enough space on this device. Free up some space, then try again.',
+    );
+    expect(button('Download photos')).toBeDefined();
+  });
+
+  it('ignores Stop in a double tap on the button it replaces', async () => {
+    await importVersion('1.0.0');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => undefined)),
+    );
+    await open();
+    button('Download and replace (34 MB)')!.click();
+    await stable();
+    const stop = vi.spyOn(download(), 'stop');
+    button('Stop')!.click();
+    expect(stop).not.toHaveBeenCalled();
+    now += 500;
+    button('Stop')!.click();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('tells that the catalog cannot be read, and reads again when asked', async () => {
+    await importVersion('1.0.0');
+    const read = vi
+      .spyOn(TestBed.inject(CatalogPersistence), 'installed')
+      .mockRejectedValue(new Error('Simulated read failure'));
+    TestBed.inject(CatalogDownload);
+    fixture = TestBed.createComponent(CatalogPreview);
+    document.body.append(page());
+    fixture.autoDetectChanges();
+    await vi.waitFor(() =>
+      expect(text(page())).toContain('The browser could not read the catalog preview.'),
+    );
+    read.mockRestore();
+    button('Try again')!.click();
+    await vi.waitFor(() => expect(text(device())).toContain('In use 1.0.0'));
+    expect(text(page())).not.toContain('could not read');
+  });
+
+  it('reads again when the page opens after a failed read', async () => {
+    await importVersion('1.0.0');
+    vi.spyOn(TestBed.inject(CatalogPersistence), 'installed').mockRejectedValueOnce(
+      new Error('Simulated read failure'),
+    );
+    await vi.waitFor(() => expect(download()['installedRead'].error()).toBeDefined());
+    fixture = TestBed.createComponent(CatalogPreview);
+    document.body.append(page());
+    fixture.autoDetectChanges();
+    await vi.waitFor(() => expect(text(device())).toContain('In use 1.0.0'));
   });
 
   it('restarts for a catalog that needs the version that is ready', async () => {

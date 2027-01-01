@@ -44,6 +44,16 @@ hortinis-catalog-progress {
   margin: 6px 0 2px;
 }
 
+// A long label takes two lines on a phone and leaves room for the text.
+@media (max-width: 759px) {
+  .action {
+    height: auto;
+    min-height: 48px;
+    max-width: 120px;
+    white-space: normal;
+  }
+}
+
 // The narrowest phones keep the title and the action, and the text only when it says more.
 @media (max-width: 359px) {
   :host {

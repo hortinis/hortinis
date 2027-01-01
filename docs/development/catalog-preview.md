@@ -19,14 +19,17 @@ beside the app. `CatalogDownload` offers and downloads it. Nothing is downloaded
   active and the previous release are not offered. Closing the offer hides it for that release; the
   menu entry and the page keep it.
 - **Checks before downloading.** The manifest and `schemas.json` tell whether this version of the app
-  can read the release. Where the browser can tell, the free space must be at least twice the size of
-  the download, because records are stored unpacked.
+  can read the release, including every kind of record it holds. Where the browser can tell, the free
+  space must be at least twice the size of the download, because records are stored unpacked. For the
+  photos alone, it is their size.
 - **Plant data, then photos.** The files named by the manifest go to the import below, then the photos
   to the image installation. The plant data can be used as soon as it is imported. When the photos
   fail or are stopped, **Download photos** downloads all of them again, and only them.
 - **Failures and Stop** leave the catalog in use. A missing or altered file, a server that is not
   reached or sends nothing for 30 seconds, too little space and a release that needs a newer app each
   have their own text. Any other import error shows the importer's text.
+- **Two tabs.** When another tab installed the same release during the download, the catalogs stay as
+  they are, and only missing photos are still downloaded.
 - **One at a time.** The download goes on from page to page while the app is open. Meanwhile the file
   import, the image installation and restoring are disabled, and the notice of a new app version waits.
 

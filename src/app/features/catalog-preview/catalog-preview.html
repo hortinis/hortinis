@@ -23,6 +23,15 @@
 <!-- What the gardener can do now. What changes here is announced by the notices. -->
 <ng-template #action>
   @switch (card()) {
+    @case ('unreadable') {
+      <section class="card">
+        <p role="alert">{{ language.text('catalogReadFailed') }}</p>
+        <button matButton="filled" class="main-action" type="button" (click)="download.check()">
+          <mat-icon svgIcon="hortinis:retry" />
+          {{ language.text('tryAgain') }}
+        </button>
+      </section>
+    }
     @case ('none') {
       <section class="card empty">
         <div class="art"><mat-icon svgIcon="hortinis:book" /></div>
@@ -60,7 +69,7 @@
         } @else {
           <h2>{{ language.text('photosNotDownloaded') }}</h2>
         }
-        <p>{{ language.text('photosNotDownloadedText') }}</p>
+        <p>{{ failedReason() ?? language.text('photosNotDownloadedText') }}</p>
         <button
           matButton="filled"
           class="main-action"
@@ -90,7 +99,7 @@
             }
           </div>
         }
-        <button matButton="outlined" class="main-action" type="button" (click)="download.stop()">
+        <button matButton="outlined" class="main-action" type="button" (click)="stop()">
           {{ language.text('stopDownload') }}
         </button>
         <ng-container [ngTemplateOutlet]="order" />

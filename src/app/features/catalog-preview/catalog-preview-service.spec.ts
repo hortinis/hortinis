@@ -279,6 +279,26 @@ describe('Catalog preview import', () => {
     await expect(database.catalogRecords.count()).resolves.toBe(before!.active!.recordCount);
   });
 
+  it('names the file with a kind of record it does not know', async () => {
+    const files = previewFixture();
+    const manifest = files.get('manifest.json')!.toString();
+    files.set(
+      'manifest.json',
+      Buffer.from(manifest.replace('schema:v1:cultivar"', 'schema:v1:pest-record"')),
+    );
+    await expect(run(files)).rejects.toThrow('Unsupported record schema in cultivar.jsonl.gz.');
+  });
+
+  it('imports the active version again from files, and keeps it as the previous one', async () => {
+    await run(previewFixture());
+    const first = (await service.browse())!.active;
+    await run(previewFixture());
+    const { active, previous } = (await service.browse())!;
+    expect(active.catalogVersion).toBe('1.0.0');
+    expect(active.id).not.toBe(first.id);
+    expect(previous).toEqual(first);
+  });
+
   it('restores the previous validated snapshot after reopening', async () => {
     await run(previewFixture());
     const first = (await service.browse())!.active;

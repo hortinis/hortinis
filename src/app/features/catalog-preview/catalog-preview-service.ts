@@ -46,7 +46,15 @@ export function folderFiles(files: readonly File[]): Map<string, CatalogFile> {
 export class CatalogPreviewService {
   private readonly persistence = inject(CatalogPersistence);
 
-  async import(files: readonly CatalogFile[], signal: AbortSignal): Promise<void> {
+  /**
+   * Checks the files of a release and puts it in use, keeping the active one as the previous one.
+   * With `keepInstalled`, a release that is active or previous by then changes nothing.
+   */
+  async import(
+    files: readonly CatalogFile[],
+    signal: AbortSignal,
+    keepInstalled = false,
+  ): Promise<void> {
     const { manifest, selected, discovery, imageIndex, yieldSpacingReview } =
       await verifyCatalogFiles(files, signal);
     signal.throwIfAborted();
@@ -100,6 +108,7 @@ export class CatalogPreviewService {
           yieldSpacingReview,
         },
         signal,
+        keepInstalled,
       );
     } catch (error) {
       // If storage is unavailable, the next import replaces the inaccessible stage.

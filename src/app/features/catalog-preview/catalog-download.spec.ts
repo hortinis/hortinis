@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { signal } from '@angular/core';
+import { createEnvironmentInjector, EnvironmentInjector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { type FixtureOptions } from '../../../../test/catalog-preview-fixture';
 import { serverFixture } from '../../../../test/catalog-server-fixture';
@@ -7,6 +7,7 @@ import { CatalogPersistence } from '../../persistence/catalog/catalog-persistenc
 import { HortinisDatabase } from '../../persistence/hortinis-database';
 import { AppUpdate } from '../app-shell/app-update';
 import { CatalogDownload } from './catalog-download';
+import { CatalogPreviewService } from './catalog-preview-service';
 
 type Answer = (path: string, signal: AbortSignal) => Response | Promise<Response> | undefined;
 
@@ -318,6 +319,22 @@ describe('CatalogDownload', () => {
       expect(updateCheck).toHaveBeenCalled();
     });
 
+    it('when the release holds a new kind of record', async () => {
+      const manifest = files.get('manifest.json')!.toString();
+      files.set(
+        'manifest.json',
+        Buffer.from(manifest.replace('schema:v1:cultivar"', 'schema:v1:pest-record"')),
+      );
+      requests = [];
+      await download.download();
+      expect(download.state()).toMatchObject({
+        failure: 'version',
+        error: { key: 'catalogRecordSchemaUnsupported' },
+      });
+      expect(requests).not.toContain('plant-fact.jsonl.gz');
+      expect(updateCheck).toHaveBeenCalled();
+    });
+
     it('when the catalog will not fit', async () => {
       estimate.mockResolvedValue({ quota: 1000, usage: 999 });
       requests = [];
@@ -403,6 +420,105 @@ describe('CatalogDownload', () => {
     await download.download();
     expect(download.step()).toBe('done');
     expect(await versions()).toEqual(['1.0.0', undefined, 'installed']);
+  });
+
+  it('checks the space for the photos before downloading only them', async () => {
+    serve();
+    await open();
+    answer = (path) => (path.startsWith('images/') ? damaged(path) : undefined);
+    await download.download();
+    answer = () => undefined;
+    await until(() => expect(download.offer()).toBe('photos'));
+    requests = [];
+    estimate.mockResolvedValueOnce({ quota: 1000, usage: 999 });
+    await download.download();
+    expect(download.state()).toEqual({ step: 'failed', failure: 'photos-space' });
+    expect(requests.some((path) => path.startsWith('images/'))).toBe(false);
+    expect(download.offer()).toBe('photos');
+
+    // The photos are stored as they are: no more than their own size is needed.
+    estimate.mockResolvedValueOnce({ quota: download.release()!.photoBytes, usage: 0 });
+    await download.download();
+    expect(download.step()).toBe('done');
+  });
+
+  it('tells when the device is full while the photos are stored', async () => {
+    serve();
+    await open();
+    vi.spyOn(database.catalogImages, 'bulkPut').mockImplementationOnce(() => {
+      throw new DOMException('Simulated browser quota failure', 'QuotaExceededError');
+    });
+    await download.download();
+    expect(download.state()).toEqual({ step: 'failed', failure: 'photos-space' });
+    expect(await versions()).toEqual(['1.0.0', undefined, 'missing']);
+  });
+
+  describe('when another tab downloads the same release', () => {
+    let other: CatalogDownload;
+
+    /** Starts the download in this tab and holds it once it has asked for the plant facts. */
+    async function startHeld(): Promise<{ free: () => void; done: Promise<void> }> {
+      await install();
+      serve({ version: '2.0.0' });
+      await open();
+      const injector = createEnvironmentInjector(
+        [CatalogDownload, CatalogPersistence, CatalogPreviewService],
+        TestBed.inject(EnvironmentInjector),
+      );
+      other = injector.get(CatalogDownload);
+      await until(() => expect(other.installed()).toBeDefined());
+      await other.check();
+      const free = hold((path) => path === 'plant-fact.jsonl.gz');
+      const done = download.download();
+      await requested('plant-fact.jsonl.gz');
+      // Only this tab waits.
+      answer = () => undefined;
+      return { free, done };
+    }
+
+    const expectNoStage = async () => {
+      const state = (await database.catalogState.get('preview'))!;
+      expect(state.stagingId).toBeUndefined();
+      const snapshots = await database.catalogRecords.orderBy('snapshotId').uniqueKeys();
+      expect(snapshots).toHaveLength(2);
+    };
+
+    it('keeps the previous catalog and tells that the catalog is ready', async () => {
+      const { free, done } = await startHeld();
+      await other.download();
+      expect(await versions()).toEqual(['2.0.0', '1.0.0', 'installed']);
+      requests = [];
+      free();
+      await done;
+      expect(await versions()).toEqual(['2.0.0', '1.0.0', 'installed']);
+      expect(download.step()).toBe('done');
+      expect(requests.some((path) => path.startsWith('images/'))).toBe(false);
+      await expectNoStage();
+    });
+
+    it('downloads the photos the other tab has not', async () => {
+      const { free, done } = await startHeld();
+      answer = (path) => (path.startsWith('images/') ? damaged(path) : undefined);
+      await other.download();
+      expect(await versions()).toEqual(['2.0.0', '1.0.0', 'missing']);
+      answer = () => undefined;
+      free();
+      await done;
+      expect(download.step()).toBe('done');
+      expect(await versions()).toEqual(['2.0.0', '1.0.0', 'installed']);
+      await expectNoStage();
+    });
+
+    it('leaves a catalog restored meanwhile in use', async () => {
+      const { free, done } = await startHeld();
+      await other.download();
+      await TestBed.inject(CatalogPersistence).rollback();
+      free();
+      await done;
+      expect(download.state()).toEqual({ step: 'idle' });
+      expect(await versions()).toEqual(['1.0.0', '2.0.0', 'installed']);
+      await expectNoStage();
+    });
   });
 
   it('offers a newer release rather than download it in place of the photos', async () => {

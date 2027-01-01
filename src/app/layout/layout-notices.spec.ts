@@ -16,6 +16,7 @@ import { StorageProtection } from '../features/app-shell/storage-protection';
 import { CatalogDownload } from '../features/catalog-preview/catalog-download';
 import { CurrentGarden } from '../features/garden/current-garden';
 import { AppLanguage } from '../localization/app-language';
+import { CLOCK, systemClock } from '../utils/clock';
 import { Device } from '../utils/device';
 import { Layout } from './layout';
 
@@ -36,6 +37,7 @@ class SomeDialog {}
 
 describe('Layout notices', () => {
   let harness: RouterTestingHarness;
+  let now: number;
   const wide = signal(false);
   const ready = signal(false);
   const restart = vi.fn();
@@ -74,6 +76,7 @@ describe('Layout notices', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    now = Date.parse('2027-01-01T10:00:00Z');
     wide.set(false);
     ready.set(false);
     hint.set(false);
@@ -94,6 +97,7 @@ describe('Layout notices', () => {
           useValue: { list: () => [], current: () => null, failed: () => false },
         },
         { provide: Device, useValue: { wide } },
+        { provide: CLOCK, useValue: { ...systemClock, now: () => new Date(now) } },
         { provide: AppUpdate, useValue: { ready, restart, check } },
         {
           provide: Install,
@@ -458,6 +462,74 @@ describe('Layout notices', () => {
       expect(menuRestart()).not.toBeNull();
     });
 
+    it.each<[string, ReturnType<CatalogDownload['state']>]>([
+      ['Download', { step: 'idle' }],
+      ['Try again', { step: 'failed', failure: 'server' }],
+      ['Download photos', { step: 'failed', failure: 'photos' }],
+    ])('ignores the second tap of a double tap on %s', async (action, before) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => new Promise(() => undefined)),
+      );
+      await onServer();
+      await state(before);
+      expect(buttons()[0]).toBe(action);
+      stripButton(0).click();
+      await stable();
+      expect(buttons()).toEqual(['Details']);
+      now += 200;
+      stripButton(0).click();
+      await stable();
+      expect(title()).toBe('Plant data');
+
+      now += 500;
+      stripButton(0).click();
+      await stable();
+      expect(body().querySelector('[aria-current="page"]')?.textContent).toContain('Plant catalog');
+    });
+
+    it('does not start again in a double tap when the download fails at once', async () => {
+      await onServer();
+      const start = vi.spyOn(download(), 'download');
+      stripButton(0).click();
+      await stable();
+      expect(buttons()[0]).toBe('Try again');
+      stripButton(0).click();
+      await stable();
+      expect(start).toHaveBeenCalledOnce();
+    });
+
+    it('keeps a closed version strip closed after a download', async () => {
+      await onServer();
+      ready.set(true);
+      await stable();
+      stripButton(1).click();
+      await stable();
+      expect(menuRestart()).not.toBeNull();
+      await go('/catalog-preview');
+      await state({ step: 'data', received: 0, total: 1 });
+      expect(menuRestart()).toBeNull();
+      await state({ step: 'stopped' });
+      expect(strip()).toBeNull();
+      await go('/tasks');
+      expect(strip()).toBeNull();
+      expect(menuRestart()).not.toBeNull();
+    });
+
+    it('brings back a version strip that was not closed at the next page, not under a finger', async () => {
+      await onServer();
+      ready.set(true);
+      await go('/catalog-preview');
+      expect(title()).toBe('New version ready');
+      touch();
+      await state({ step: 'data', received: 0, total: 1 });
+      expect(strip()).toBeNull();
+      await state({ step: 'stopped' });
+      expect(strip()).toBeNull();
+      await go('/tasks');
+      expect(title()).toBe('New version ready');
+    });
+
     it('shows a download started after another notice was closed', async () => {
       hint.set(true);
       await stable();
@@ -483,13 +555,14 @@ describe('Layout notices', () => {
         'Try again',
       ],
       ['photos', 'The plant catalog works without them.', 'Download photos'],
+      ['photos-space', 'There isn’t enough space on this device.', 'Download photos'],
       ['other', 'No catalog was installed.', 'Details'],
     ] as const)('tells why a download failed: %s', async (failure, reason, action) => {
       await onServer();
       const start = vi.spyOn(download(), 'download').mockResolvedValue();
       await state({ step: 'failed', failure });
       expect(title()).toBe(
-        failure === 'photos' ? 'Photos not downloaded' : 'Catalog not downloaded',
+        failure.startsWith('photos') ? 'Photos not downloaded' : 'Catalog not downloaded',
       );
       expect(text('.text span')).toBe(reason);
       expect(buttons()[0]).toBe(action);

@@ -75,6 +75,8 @@ export function failureText(failure: DownloadFailure, restartReady: boolean): Fa
         : { title, text: 'versionNotReady', help: 'versionNotReadyHelp' };
     case 'photos':
       return { title: 'photosNotDownloaded', text: 'photosNotDownloadedText' };
+    case 'photos-space':
+      return { title: 'photosNotDownloaded', text: 'spaceFailed', help: 'spaceFailedHelp' };
     case 'other':
       return { title };
   }

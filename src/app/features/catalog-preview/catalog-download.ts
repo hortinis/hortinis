@@ -2,6 +2,7 @@ import { computed, DOCUMENT, inject, Injector, Service, signal } from '@angular/
 import { type MessageKey } from '../../localization/messages.en';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
 import { liveResource } from '../../persistence/live-resource';
+import { CLOCK } from '../../utils/clock';
 import { AppUpdate } from '../app-shell/app-update';
 import { CatalogImportError } from './catalog-record';
 import {
@@ -12,7 +13,8 @@ import {
 } from './catalog-server.rule';
 
 /** Why a download failed. `other` is an import error with its own text. */
-export type DownloadFailure = 'server' | 'files' | 'space' | 'version' | 'photos' | 'other';
+export type DownloadFailure =
+  'server' | 'files' | 'space' | 'version' | 'photos' | 'photos-space' | 'other';
 
 export type DownloadState =
   | { readonly step: 'idle' | 'checking' | 'done' | 'stopped' }
@@ -27,15 +29,18 @@ const closedKey = 'hortinis.catalogOfferClosed';
 /** Without any data for this time in ms, the server counts as not reached. */
 const stallTimeout = 30_000;
 /**
- * The space to ask for, as a multiple of the download: records are stored unpacked. Release r13
- * takes about 60 MB for 34 MB downloaded.
+ * The space to ask for a whole release, as a multiple of the download: records are stored unpacked.
+ * Release r13 takes about 60 MB for 34 MB downloaded.
  */
 const storageFactor = 2;
+/** The longest time in ms between the two taps of a double tap. */
+const doubleTap = 500;
 
 /** Import errors that say the release needs a newer app, or that a file arrived damaged. */
 const importFailures: Partial<Record<MessageKey, DownloadFailure>> = {
   catalogVersionUnsupported: 'version',
   catalogConsumerUnsupported: 'version',
+  catalogRecordSchemaUnsupported: 'version',
   catalogSchemaDrift: 'version',
   catalogRequiredFileMissing: 'files',
   catalogSizeMismatch: 'files',
@@ -63,12 +68,15 @@ export class CatalogDownload {
   private readonly injector = inject(Injector);
   private readonly persistence = inject(CatalogPersistence);
   private readonly update = inject(AppUpdate);
+  private readonly clock = inject(CLOCK);
 
   private readonly installedRead = liveResource({ query: () => this.persistence.installed() });
   /** The catalogs on this device; `undefined` until they are read. */
   readonly installed = computed(() =>
     this.installedRead.hasValue() ? this.installedRead.value() : undefined,
   );
+  /** The catalogs could not be read. The next check reads them again. */
+  readonly unreadable = computed(() => !!this.installedRead.error());
   private readonly server = signal<ServerRelease | null>(null);
   /** The release the server had when it last answered. */
   readonly release = this.server.asReadonly();
@@ -98,12 +106,17 @@ export class CatalogDownload {
 
   private checking: Promise<void> | undefined;
   private controller: AbortController | undefined;
+  private startedAt = 0;
 
   /**
    * Looks at which release the server has. Anything but a release means no offer. When the server
-   * does not answer, what it had before stays offered.
+   * does not answer, what it had before stays offered. Also reads again what could not be read on
+   * this device: a live read ends with its error.
    */
   check(): Promise<void> {
+    if (this.unreadable()) {
+      this.installedRead.reload();
+    }
     if (this.running()) {
       return Promise.resolve();
     }
@@ -125,6 +138,7 @@ export class CatalogDownload {
     if (this.running()) {
       return;
     }
+    this.startedAt = this.clock.now().getTime();
     const offered = this.offer();
     const release = this.server();
     const controller = new AbortController();
@@ -146,6 +160,14 @@ export class CatalogDownload {
     } finally {
       letScreenSleep();
     }
+  }
+
+  /**
+   * Whether a download was started so recently that a tap is the second one of a double tap. The
+   * buttons that start it are replaced at once by others.
+   */
+  justStarted(): boolean {
+    return this.clock.now().getTime() - this.startedAt < doubleTap;
   }
 
   stop(): void {
@@ -217,7 +239,7 @@ export class CatalogDownload {
       const manifest = await readManifest(manifestFile);
       const schemas = await this.fetchFile('schemas.json', signal);
       await verifySchemaBundle(manifest, schemas, signal);
-      await this.requireSpace(release.dataBytes + release.photoBytes);
+      await this.requireSpace((release.dataBytes + release.photoBytes) * storageFactor);
       this.current.set({ step: 'data', received: schemas.size, total: release.dataBytes });
       const files = [manifestFile, schemas];
       for (const { path } of [...manifest.requiredArtifacts, ...manifest.optionalArtifacts]) {
@@ -226,7 +248,17 @@ export class CatalogDownload {
         }
       }
       this.current.set({ step: 'checking' });
-      await catalogs.import(files, signal);
+      await catalogs.import(files, signal, true);
+      // Another tab may have installed the same release first, or restored the one before since.
+      const { active } = await this.persistence.installed();
+      if (active?.version !== release.version) {
+        return 'idle';
+      }
+      if (active.photos === 'installed') {
+        return 'done';
+      }
+    } else {
+      await this.requireSpace(release.photoBytes);
     }
 
     this.current.set({ step: 'photos', received: 0, total: release.photoBytes });
@@ -247,7 +279,7 @@ export class CatalogDownload {
       return { step: 'stopped' };
     }
     if (this.step() === 'photos') {
-      return { step: 'failed', failure: 'photos' };
+      return { step: 'failed', failure: isStorageFull(error) ? 'photos-space' : 'photos' };
     }
     if (error instanceof ServerError) {
       return { step: 'failed', failure: 'server' };
@@ -327,10 +359,10 @@ export class CatalogDownload {
   }
 
   /** Fails like a full device when the browser can tell that the catalog will not fit. */
-  private async requireSpace(downloadBytes: number): Promise<void> {
+  private async requireSpace(bytes: number): Promise<void> {
     const storage = this.window.navigator.storage as Partial<StorageManager> | undefined;
     const { quota, usage = 0 } = (await storage?.estimate?.().catch(() => undefined)) ?? {};
-    if (quota !== undefined && quota - usage < downloadBytes * storageFactor) {
+    if (quota !== undefined && quota - usage < bytes) {
       throw new DOMException('Not enough space for the catalog.', 'QuotaExceededError');
     }
   }
