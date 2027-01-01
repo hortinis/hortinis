@@ -96,6 +96,7 @@ through Dexie. Until the first release, schema changes are not migrated: delete 
 `hortinis` IndexedDB database after a schema change. There is no backend or frontend/backend
 synchronization.
 
-`pnpm build` writes static deployment files to `dist/web/browser`. Serve
-that directory over HTTPS, with navigation fallback to `index.html`, for PWA use.
+`pnpm build` writes static deployment files to `dist/web/browser`. `scripts/publish.sh app`
+publishes the build that `pnpm validate` tested there. The [deployment guide](deployment.md) covers the
+server, publishing, the plant catalog and going back to an earlier version.
 See [the project README](../../README.md).
