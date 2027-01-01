@@ -12,7 +12,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NgOptimizedImage } from '@angular/common';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatListItem, MatListItemIcon, MatListItemTitle, MatNavList } from '@angular/material/list';
@@ -33,6 +34,9 @@ import { AppLanguage } from '../localization/app-language';
 import { LanguageSelect } from '../localization/language-select';
 import { Device } from '../utils/device';
 import { destinations, keepsFocus } from '../utils/routing';
+
+/** A phone held sideways, a zoomed page or an open keyboard: the notice strip then scrolls. */
+const shortQuery = '(max-height: 499px)';
 
 /** Pages whose URL names their garden. */
 const gardenPages = new Set(['walk', 'tasks', 'plan', 'history']);
@@ -56,6 +60,7 @@ const gardenPages = new Set(['walk', 'tasks', 'plan', 'history']);
     MatSidenavContainer,
     MatSidenavContent,
     NgOptimizedImage,
+    NgTemplateOutlet,
     NoticeStrip,
     RouterLink,
     RouterLinkActive,
@@ -73,6 +78,11 @@ export class Layout {
   protected readonly notices = inject(Notices);
   protected readonly update = inject(AppUpdate);
   protected readonly install = inject(Install);
+  private readonly breakpoints = inject(BreakpointObserver);
+  protected readonly shortScreen = toSignal(
+    this.breakpoints.observe(shortQuery).pipe(map(({ matches }) => matches)),
+    { initialValue: this.breakpoints.isMatched(shortQuery) },
+  );
   protected readonly version = computed(() => versionText(this.language));
 
   private readonly createGardenHandler = inject(CreateGardenHandler);
@@ -94,6 +104,7 @@ export class Layout {
   private readonly menuButton = viewChild<ElementRef<HTMLElement>>('menuButton');
   private readonly sidenav = viewChild.required(MatSidenav, { read: ElementRef });
   private previousWide: boolean | undefined;
+  private previousInstallEntry = false;
 
   private readonly navigationEnd = toSignal(
     this.router.events.pipe(
@@ -138,6 +149,18 @@ export class Layout {
     inject(StorageProtection).protectOnOpening();
     // After the page has rendered, so that a dialog or message it opened holds the notice back.
     afterRenderEffect(() => this.notices.offer(this.drawerOpen()));
+
+    // The Install entry of the menu goes once the app is installed, which the browser can report
+    // after its question has closed. Focus left on the entry moves to the page heading.
+    afterRenderEffect(() => {
+      const entry = this.install.variant() !== 'none';
+      const gone = this.previousInstallEntry && !entry;
+      this.previousInstallEntry = entry;
+      const active = this.document.activeElement;
+      if (gone && (!active || active === this.document.body)) {
+        this.focusHeading(true);
+      }
+    });
 
     // Move focus to the page heading after each route change except the first load.
     afterRenderEffect(() => {
@@ -211,13 +234,13 @@ export class Layout {
     await this.notices.act();
     // Nothing took focus back when the strip is gone.
     if (!this.notices.notice()) {
-      this.focusHeading();
+      this.focusHeading(true);
     }
   }
 
   protected closeNotice(): void {
     this.notices.close();
-    this.focusHeading();
+    this.focusHeading(true);
   }
 
   /** Installs from the menu. The drawer closes first, so focus then goes back to Menu. */
@@ -261,11 +284,12 @@ export class Layout {
     return page === 'tasks' || page === 'plan' || page === 'history' ? `/${page}` : '/walk';
   }
 
-  private focusHeading(): void {
+  /** `preventScroll` keeps the gardener's place on a page that stays shown. */
+  private focusHeading(preventScroll = false): void {
     const heading = this.document.querySelector<HTMLElement>('main h1');
     if (heading) {
       heading.tabIndex = -1;
-      heading.focus();
+      heading.focus({ preventScroll });
     }
   }
 

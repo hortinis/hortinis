@@ -398,6 +398,24 @@ describe('Plan', () => {
       expect(TestBed.inject(Router).url).toBe(`/walk/${gardenId}/${ids.get('North bed')}`);
     });
 
+    it('tells the layout while a garden size is typed, until it is emptied or saved', async () => {
+      const empty = await TestBed.inject(GardenService).createGarden({ name: 'Plot' });
+      await render(empty.id);
+      const { planEditing } = TestBed.inject(Notices);
+      const [width, length] = all('.size-form input') as HTMLInputElement[];
+      expect(planEditing()?.()).toBe(false);
+      await type(width!, '6');
+      expect(planEditing()?.()).toBe(true);
+      await type(width!, '');
+      expect(planEditing()?.()).toBe(false);
+
+      await type(width!, '6');
+      await type(length!, '4');
+      button('Save size')!.click();
+      await until(() => !query('.size-form'));
+      expect(planEditing()?.()).toBe(false);
+    });
+
     it('tells the layout while the plan is being edited, until the page is left', async () => {
       wide.set(true);
       await render();

@@ -89,6 +89,14 @@ describe('Install', () => {
     expect(dialogText()).toContain('Choose “Install” or “Add to Home screen”.');
   });
 
+  it('opens the steps when the browser refuses to ask', async () => {
+    const install = start(android);
+    offerPrompt().mockRejectedValue(new Error('NotAllowedError'));
+    await openSteps(install);
+    expect(dialogText()).toContain('Install from the browser menu');
+    expect(install.hint()).toBe(false);
+  });
+
   it('gives a computer its own steps', async () => {
     await openSteps(start('Mozilla/5.0 (X11; Linux x86_64) Chrome/148.0.0.0 Safari/537.36'));
     expect(dialogText()).toContain('Hortinis then opens in its own window.');

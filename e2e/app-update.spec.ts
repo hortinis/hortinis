@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,15 +33,18 @@ const strip = (page: Page) => page.getByRole('region', { name: /^(Notice|Message
 
 test.describe('a published version', () => {
   // Its own server and folder, so the other tests keep the build they started with.
-  const port = Number(process.env['HORTINIS_E2E_PORT'] ?? 4200) + 100;
-  const origin = `http://hortinis.localhost:${port}`;
-  const nextHash = 'abcdef0';
+  let origin: string;
   let folder: string;
   let server: ChildProcess;
   let hash: string;
   let changed: { name: string; before: string; manifest: string };
 
-  test.beforeAll(async () => {
+  // Playwright reads the fixtures from the first argument, which must be a pattern.
+  // eslint-disable-next-line no-empty-pattern
+  test.beforeAll(async ({}, { parallelIndex }) => {
+    // A port of its own for each worker, since repeated tests run side by side.
+    const port = Number(process.env['HORTINIS_E2E_PORT'] ?? 4200) + 1000 + parallelIndex;
+    origin = `http://hortinis.localhost:${port}`;
     folder = mkdtempSync(join(tmpdir(), 'hortinis-update-'));
     cpSync('dist/web/browser', folder, { recursive: true });
     hash = execFileSync('git', ['log', '-1', '--format=%h'], { encoding: 'utf8' }).trim();
@@ -55,50 +59,69 @@ test.describe('a published version', () => {
       before: readFileSync(join(folder, name!), 'utf8'),
       manifest: readFileSync(join(folder, 'ngsw.json'), 'utf8'),
     };
+    // Only this server has this file: another one on the same port does not pass for it.
+    const marker = `started-${randomUUID()}.html`;
+    writeFileSync(join(folder, marker), '');
+    let output = '';
     server = spawn('node', ['e2e/production-server.mjs', folder, String(port)]);
-    await expect
-      .poll(() =>
-        fetch(`http://127.0.0.1:${port}`).then(
-          ({ ok }) => ok,
-          () => false,
-        ),
-      )
-      .toBe(true);
+    server.stderr!.on('data', (data) => (output += String(data)));
+    await expect(async () => {
+      const ours = await fetch(`http://127.0.0.1:${port}/${marker}`).then(
+        ({ ok }) => ok,
+        () => false,
+      );
+      expect(ours, `the test's own server does not answer on port ${port}. ${output}`).toBe(true);
+    }).toPass({ timeout: 10_000 });
   });
 
-  test.afterAll(() => {
-    server.kill();
+  test.afterAll(async () => {
+    if (server.exitCode === null) {
+      const stopped = once(server, 'exit');
+      server.kill();
+      await stopped;
+    }
     rmSync(folder, { recursive: true, force: true });
   });
 
   /** Publishes the build with another hash in its version line, as a new commit would. */
-  function publishNext(): void {
-    const text = changed.before.replaceAll(` ${hash}`, ` ${nextHash}`);
+  function publish(next: string): void {
+    const text = changed.before.replaceAll(` ${hash}`, ` ${next}`);
     const manifest = JSON.parse(changed.manifest) as { hashTable: Record<string, string> };
     manifest.hashTable[`/${changed.name}`] = createHash('sha1').update(text).digest('hex');
     writeFileSync(join(folder, changed.name), text);
     writeFileSync(join(folder, 'ngsw.json'), JSON.stringify(manifest));
   }
 
+  /** Like `scripts/publish.sh rollback`: a new timestamp makes the earlier build a new version. */
   function rollBack(): void {
+    const manifest = JSON.parse(changed.manifest) as { timestamp: number };
     writeFileSync(join(folder, changed.name), changed.before);
-    writeFileSync(join(folder, 'ngsw.json'), changed.manifest);
+    writeFileSync(
+      join(folder, 'ngsw.json'),
+      JSON.stringify({ ...manifest, timestamp: Date.now() }),
+    );
   }
 
-  /** Browsers stop an idle service worker. It forgets the versions no page uses when it starts. */
-  async function restartWorker(page: Page): Promise<void> {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('ServiceWorker.enable');
-    await cdp.send('ServiceWorker.stopAllWorkers');
-    await cdp.detach();
+  /** Comes back to the app until the service worker has downloaded another version. */
+  async function downloadVersion(page: Page): Promise<void> {
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const comeBack = () => document.dispatchEvent(new Event('visibilitychange'));
+          const timer = setInterval(comeBack, 1000);
+          navigator.serviceWorker.addEventListener('message', ({ data }) => {
+            if ((data as { type?: string }).type === 'VERSION_READY') {
+              clearInterval(timer);
+              resolve();
+            }
+          });
+          comeBack();
+        }),
+    );
+    await expect(strip(page).getByText('New version ready')).toBeVisible();
   }
 
-  /** Comes back to the app until it has found the new version, then restarts. */
-  async function restartIntoNewVersion(page: Page): Promise<void> {
-    await expect(async () => {
-      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-      await expect(strip(page).getByText('New version ready')).toBeVisible({ timeout: 5_000 });
-    }).toPass({ timeout: 60_000 });
+  async function restart(page: Page): Promise<void> {
     await strip(page).getByRole('button', { name: 'Restart' }).click();
     await expect(strip(page)).toBeHidden();
   }
@@ -125,13 +148,8 @@ test.describe('a published version', () => {
     await expectVersion(page, hash);
     const url = page.url();
 
-    for (const [publish, version] of [
-      [publishNext, nextHash],
-      [rollBack, hash],
-    ] as const) {
-      publish();
-      await restartWorker(page);
-      await restartIntoNewVersion(page);
+    const restartInto = async (version: string) => {
+      await restart(page);
       expect(page.url()).toBe(url);
       await expectVersion(page, version);
 
@@ -139,7 +157,21 @@ test.describe('a published version', () => {
       await page.reload();
       await expectVersion(page, version);
       await context.setOffline(false);
-    }
+    };
+
+    publish('abcdef0');
+    await downloadVersion(page);
+    await restartInto('abcdef0');
+    rollBack();
+    await downloadVersion(page);
+    await restartInto(hash);
+
+    // Rolled back after the new version was downloaded, before it was started.
+    publish('abcdef1');
+    await downloadVersion(page);
+    rollBack();
+    await downloadVersion(page);
+    await restartInto(hash);
   });
 });
 
@@ -230,13 +262,72 @@ test.describe('in French at 320 px', () => {
   });
 });
 
-test('scrolls the strip with the page on a short screen', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 400 });
-  await page.goto('/catalog-preview');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await offerInstall(page);
-  await expect(strip(page)).toBeInViewport();
-  await page.locator('.scroll').evaluate((element) => element.scrollTo(0, 1000));
-  expect((await strip(page).boundingBox())!.y).toBeLessThan(0);
-  await expect(page.getByRole('button', { name: 'Menu' })).toBeInViewport();
+test.describe('keeps the place on the page', () => {
+  const place = (page: Page) =>
+    page.locator('.space__name').evaluate((element) => element.getBoundingClientRect().top);
+
+  /** Opens a walk longer than the screen, scrolled down. */
+  async function openScrolled(page: Page): Promise<void> {
+    await page.goto('/');
+    await createGarden(
+      page,
+      page.getByRole('button', { name: 'Create a garden' }).last(),
+      'Orchard',
+    );
+    await addSpace(page, 'Greenhouse');
+    await expect(page.locator('.no-plantings')).toBeVisible();
+    await page.locator('.page').evaluate((element) => element.scrollTo(0, 120));
+    expect(await page.locator('.page').evaluate((element) => element.scrollTop)).toBe(120);
+  }
+
+  /** The strip appears on coming back to the app. */
+  async function showStrip(page: Page): Promise<void> {
+    await offerInstall(page);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(strip(page)).toBeAttached();
+  }
+
+  const closeStrip = (page: Page) =>
+    strip(page)
+      .getByRole('button', { name: 'Close: Install Hortinis' })
+      // Without scrolling the button into view, which a click would do.
+      .evaluate((button: HTMLElement) => button.click());
+
+  test('when the strip comes and goes on a short screen', async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 });
+    await openScrolled(page);
+    const before = await place(page);
+    await showStrip(page);
+    await expect.poll(() => place(page)).toBeCloseTo(before, 0);
+    // The strip scrolls with the page; the bottom bar stays.
+    await expect(strip(page)).not.toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Menu' })).toBeInViewport();
+
+    await closeStrip(page);
+    await expect(strip(page)).toBeHidden();
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+    await expect.poll(() => place(page)).toBeCloseTo(before, 0);
+  });
+
+  test('when a keyboard makes the screen short and the strip is then closed', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 560 });
+    await openScrolled(page);
+    const before = await place(page);
+    await showStrip(page);
+    const stripHeight = (await strip(page).boundingBox())!.height;
+    await expect.poll(() => place(page)).toBeCloseTo(before + stripHeight, 0);
+
+    // The strip moves into the page: the content fills the room it leaves.
+    await page.setViewportSize({ width: 360, height: 330 });
+    await expect(page.locator('.page hortinis-notice-strip')).toBeAttached();
+    await expect.poll(() => place(page)).toBeCloseTo(before, 0);
+    await page.setViewportSize({ width: 360, height: 560 });
+    await expect(page.locator('.page hortinis-notice-strip')).toBeHidden();
+    await expect.poll(() => place(page)).toBeCloseTo(before + stripHeight, 0);
+
+    await closeStrip(page);
+    await expect(strip(page)).toBeHidden();
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+    await expect.poll(() => place(page)).toBeCloseTo(before, 0);
+  });
 });

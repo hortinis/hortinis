@@ -159,25 +159,6 @@ hortinis-language-select {
   padding-top: env(safe-area-inset-top);
 }
 
-// The notice strip stays above the page, which scrolls. On a short screen they scroll together.
-.scroll {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-
-  @media (max-height: 499px) {
-    &:has(hortinis-notice-strip) {
-      display: block;
-      overflow: auto;
-
-      .page {
-        overflow: visible;
-      }
-    }
-  }
-}
-
 .page {
   flex: 1;
   min-height: 0;

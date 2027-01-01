@@ -317,6 +317,20 @@ describe('Layout notices', () => {
     expect(entry()).toBeNull();
   });
 
+  it('focuses the heading when the sidebar entry goes after installing', async () => {
+    wide.set(true);
+    await stable();
+    const entry = body().querySelector<HTMLButtonElement>('.destinations button')!;
+    entry.focus();
+    entry.click();
+    await stable();
+    expect(document.activeElement).toBe(entry);
+    // The browser reports the installation after its question has closed.
+    variant.set('none');
+    await stable();
+    expect(document.activeElement).toBe(body().querySelector('main h1'));
+  });
+
   it('speaks French', async () => {
     TestBed.inject(AppLanguage).select('fr');
     ready.set(true);

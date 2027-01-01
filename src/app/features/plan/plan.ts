@@ -353,6 +353,11 @@ export class Plan {
     source: () => this.gardenId(),
     computation: () => ({ width: '', length: '' }),
   });
+  /** A size is typed but not saved: a restart would drop it. */
+  private readonly sizeTyped = computed(() => {
+    const { width, length } = this.sizeModel();
+    return !this.size() && !!(width.trim() || length.trim());
+  });
   protected readonly sizeForm = form(this.sizeModel, {
     submission: { action: async (fields) => this.saveSize(fields) },
   });
@@ -400,9 +405,9 @@ export class Plan {
 
   constructor() {
     this.sunSaving.forget();
-    // The layout shows no notice while the plan is being edited.
+    // The layout shows no notice while the plan is being edited or a garden size is typed.
     const { planEditing } = inject(Notices);
-    planEditing.set(computed(() => this.device.wide() && this.editing()));
+    planEditing.set(computed(() => (this.device.wide() && this.editing()) || this.sizeTyped()));
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       planEditing.set(null);

@@ -88,8 +88,12 @@ export class Install {
     const prompt = this.prompt();
     if (prompt) {
       this.prompt.set(null);
-      await prompt.prompt();
-      return;
+      try {
+        await prompt.prompt();
+        return;
+      } catch {
+        // The browser refused to ask: the steps still work.
+      }
     }
     const { InstallDialog: component } = await import('./install-dialog');
     const data: InstallDialogData = {

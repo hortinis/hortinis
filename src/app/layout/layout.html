@@ -66,17 +66,16 @@
   </mat-sidenav>
 
   <mat-sidenav-content class="content">
-    <div class="scroll">
-      @if (notices.content(); as content) {
-        <hortinis-notice-strip
-          [content]="content"
-          (action)="runNotice()"
-          (closed)="closeNotice()" />
+    @if (!shortScreen()) {
+      <ng-container [ngTemplateOutlet]="strip" />
+    }
+    <main class="page">
+      <!-- On a short screen the strip scrolls with the page, which stays the one that scrolls. -->
+      @if (shortScreen()) {
+        <ng-container [ngTemplateOutlet]="strip" />
       }
-      <main class="page">
-        <router-outlet />
-      </main>
-    </div>
+      <router-outlet />
+    </main>
     @if (!device.wide() && !fullPage()) {
       <nav class="bar" [attr.aria-label]="language.text('shortcuts')">
         <button
@@ -109,3 +108,9 @@
     }
   </mat-sidenav-content>
 </mat-sidenav-container>
+
+<ng-template #strip>
+  @if (notices.content(); as content) {
+    <hortinis-notice-strip [content]="content" (action)="runNotice()" (closed)="closeNotice()" />
+  }
+</ng-template>
