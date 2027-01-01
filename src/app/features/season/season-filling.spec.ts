@@ -475,12 +475,12 @@ describe('Filling in a season draft', () => {
       expectActive(query('.outcome'));
     });
 
-    it('cannot run without a catalog, and offers to import one', async () => {
+    it('cannot run without a catalog, and leads to the plant catalog page', async () => {
       await service().addRow(gardenId, row('Purple pod'));
       await open();
       expect(query('.fill-in')!.getAttribute('aria-disabled')).toBe('true');
       expect(text(query('.no-catalog'))).toContain('No plant catalog is installed');
-      await click(button('Import a catalog'));
+      await click(button('Open the plant catalog'));
       await until(() => url() === '/catalog-preview');
     });
 

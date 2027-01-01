@@ -386,7 +386,7 @@ test('follows the language and the active catalog, and opens offline', async ({
   await closeGuide(guide);
 
   await page.goto('/catalog-preview');
-  await page.getByRole('button', { name: 'Restore previous preview (1.0.0)' }).click();
+  await page.getByRole('button', { name: 'Restore the previous catalog' }).click();
   await expect(page.getByRole('status')).toHaveText('Previous catalog preview restored.');
   await page.goto('/walk');
   await waitForOfflineShell(page);

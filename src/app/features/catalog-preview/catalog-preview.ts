@@ -1,15 +1,29 @@
 import { JsonPipe, NgTemplateOutlet } from '@angular/common';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import {
+  afterRenderEffect,
   Component,
-  type OnDestroy,
   computed,
+  DOCUMENT,
   effect,
+  type ElementRef,
   inject,
+  linkedSignal,
+  type OnDestroy,
   resource,
   signal,
+  viewChild,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
-import { CatalogPreviewService } from './catalog-preview-service';
+import { MatIcon } from '@angular/material/icon';
+import { map } from 'rxjs';
+import { dateLocale } from '../../utils/day-text.rule';
+import { AppUpdate } from '../app-shell/app-update';
+import { CatalogDownload, isStorageFull } from './catalog-download';
+import { downloadProgress, failureReason, releaseSizes } from './catalog-download-text';
+import { CatalogPreviewService, folderFiles } from './catalog-preview-service';
+import { CatalogProgress, type ProgressView } from './catalog-progress';
 import { CatalogImportError } from './catalog-record';
 import { AppLanguage } from '../../localization/app-language';
 import type { MessageKey } from '../../localization/messages.en';
@@ -20,8 +34,16 @@ import {
   unboundReviewScopes,
 } from './catalog-yield-spacing-review';
 
+/** Wide enough for what is on this device beside the current action. */
+const twoColumnsQuery = '(min-width: 1100px)';
+
+/** What the first card of the page is about. */
+type Card =
+  'unreadable' | 'none' | 'first' | 'new' | 'photos' | 'running' | 'stopped' | 'failed' | 'done';
+
+/** The plant catalog: downloading it, what is on this device, its content and the file import. */
 @Component({
-  imports: [JsonPipe, MatButton, NgTemplateOutlet],
+  imports: [CatalogProgress, JsonPipe, MatButton, MatIcon, NgTemplateOutlet],
   selector: 'hortinis-catalog-preview',
   templateUrl: './catalog-preview.html',
   styleUrl: './catalog-preview.scss',
@@ -29,17 +51,119 @@ import {
 export class CatalogPreview implements OnDestroy {
   protected readonly language = inject(AppLanguage);
   private readonly service = inject(CatalogPreviewService);
+  protected readonly download = inject(CatalogDownload);
+  protected readonly update = inject(AppUpdate);
+  private readonly document = inject(DOCUMENT);
+  private readonly breakpoints = inject(BreakpointObserver);
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  protected readonly twoColumns = toSignal(
+    this.breakpoints.observe(twoColumnsQuery).pipe(map(({ matches }) => matches)),
+    { initialValue: this.breakpoints.isMatched(twoColumnsQuery) },
+  );
+
+  protected readonly active = computed(() => this.download.installed()?.active);
+  private readonly activeId = computed(() => this.active()?.id);
+  protected readonly failure = computed(() => {
+    const state = this.download.state();
+    return state.step === 'failed' ? state : undefined;
+  });
+  protected readonly card = computed<Card | null>(() => {
+    const offer = this.download.offer();
+    if (this.download.running()) {
+      return 'running';
+    }
+    if (this.download.unreadable()) {
+      return 'unreadable';
+    }
+    const failure = this.failure()?.failure;
+    if (failure) {
+      return failure === 'photos' || failure === 'photos-space' ? 'photos' : 'failed';
+    }
+    if (this.download.step() === 'stopped' && offer && offer !== 'photos') {
+      return 'stopped';
+    }
+    if (offer) {
+      return offer;
+    }
+    if (this.download.step() === 'done') {
+      return 'done';
+    }
+    return this.download.installed() && !this.active() ? 'none' : null;
+  });
+  /** Whether the button of the card had focus just before the card changed. */
+  private cardHadFocus = false;
+  protected readonly sizes = computed(() => {
+    const release = this.download.release();
+    return release && releaseSizes(this.language, release);
+  });
+  protected readonly stays = computed(() =>
+    this.language.text(this.active() ? 'catalogStays' : 'catalogStaysNone'),
+  );
+  protected readonly restarts = computed(
+    () => this.failure()?.failure === 'version' && this.update.ready(),
+  );
+  protected readonly failedReason = computed(() => {
+    const failure = this.failure();
+    return failure && failureReason(this.language, failure, this.update.ready());
+  });
+  /** The plant data and the photos of a running download. */
+  protected readonly parts = computed<{ icon: string; ready: boolean; progress: ProgressView }[]>(
+    () => {
+      const progress = downloadProgress(this.language, this.download.state());
+      if (!progress) {
+        return [];
+      }
+      const photos = this.download.step() === 'photos';
+      const part = (label: 'catalogData' | 'catalogPhotos', text: MessageKey) => ({
+        label: this.language.text(label),
+        text: this.language.text(text),
+        value: 0,
+      });
+      return [
+        {
+          icon: 'hortinis:book',
+          ready: photos,
+          progress: photos ? part('catalogData', 'catalogDataReady') : progress,
+        },
+        {
+          icon: 'hortinis:photo',
+          ready: false,
+          progress: photos ? progress : part('catalogPhotos', 'catalogPending'),
+        },
+      ];
+    },
+  );
+  protected readonly installedOn = computed(() => {
+    const date = this.active()?.installedAt;
+    return (
+      date &&
+      new Intl.DateTimeFormat(dateLocale(this.language.language()), {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(date)
+    );
+  });
+
   private readonly controller = signal<AbortController | undefined>(undefined);
   protected readonly cancellable = computed(() => this.controller() !== undefined);
+  /** A file import, an image install or a restore runs. */
   protected readonly busy = signal(false);
+  /** Nothing else may change the catalog while it is downloaded. */
+  protected readonly locked = computed(() => this.busy() || this.download.running());
   protected readonly message = signal<MessageKey | undefined>(undefined);
-  protected readonly failure = signal<MessageKey | CatalogImportError | undefined>(undefined);
-  protected readonly selectedId = signal('');
-  protected readonly categoryId = signal('');
-  protected readonly reviewScopeId = signal('');
-  protected readonly reviewDomain = signal('');
+  protected readonly fileFailure = signal<MessageKey | CatalogImportError | undefined>(undefined);
+  /** Another catalog starts without a selection. */
+  protected readonly selectedId = this.forCatalog();
+  protected readonly categoryId = this.forCatalog();
+  protected readonly reviewScopeId = this.forCatalog();
+  protected readonly reviewDomain = this.forCatalog();
   protected readonly photoUrls = signal(new Map<string, string>());
-  protected readonly catalog = resource({ loader: () => this.service.browse() });
+  protected readonly browsing = signal(false);
+  protected readonly catalog = resource({
+    params: () => (this.browsing() ? this.activeId() : undefined),
+    loader: () => this.service.browse(),
+  });
   protected readonly snapshot = computed(() =>
     this.catalog.hasValue() ? this.catalog.value() : undefined,
   );
@@ -125,7 +249,7 @@ export class CatalogPreview implements OnDestroy {
   });
 
   private readonly images = resource({
-    params: () => (this.snapshot()?.active.imagesInstalled ? this.detailSelection() : undefined),
+    params: () => (this.active()?.photos === 'installed' ? this.detailSelection() : undefined),
     loader: ({ params }) => this.service.subjectImages(params.snapshotId, params.subjectId),
   });
   protected readonly imageReadError = computed(() => this.images.error());
@@ -170,6 +294,27 @@ export class CatalogPreview implements OnDestroy {
     );
   });
 
+  constructor() {
+    void this.download.check();
+    // The button just used goes with its card. Focus left on it moves to the page heading. This
+    // effect runs before the page is rendered again, while the button is still there.
+    effect(() => {
+      this.card();
+      this.cardHadFocus = !!this.document.activeElement?.closest('.main-action');
+    });
+    afterRenderEffect(() => {
+      this.card();
+      const active = this.document.activeElement;
+      if (this.cardHadFocus && (!active || active === this.document.body)) {
+        this.heading().nativeElement.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  private forCatalog() {
+    return linkedSignal({ source: () => this.activeId(), computation: () => '' });
+  }
+
   protected catalogText(value: unknown): unknown {
     return catalogText(value, this.language.language());
   }
@@ -210,8 +355,18 @@ export class CatalogPreview implements OnDestroy {
       : this.language.text(error);
   }
 
+  protected stop(): void {
+    if (!this.download.justStarted()) {
+      this.download.stop();
+    }
+  }
+
   ngOnDestroy(): void {
     this.controller()?.abort();
+    // The page told how the download ended, so the notice strip does not repeat it.
+    if (this.download.resultInStrip()) {
+      this.download.markSeen();
+    }
   }
 
   protected selectCategory(id: string): void {
@@ -234,18 +389,20 @@ export class CatalogPreview implements OnDestroy {
   protected async import(input: HTMLInputElement): Promise<void> {
     await this.readSelection(input, async (files, signal) => {
       await this.service.import(files, signal);
-      this.selectCategory('');
-      this.reviewDomain.set('');
+      this.download.clearResult();
       this.message.set('catalogImported');
     });
   }
 
   protected async installImages(input: HTMLInputElement): Promise<void> {
-    const snapshotId = this.snapshot()?.active.id;
+    const snapshotId = this.activeId();
     if (snapshotId) {
       await this.readSelection(input, async (files, signal) => {
-        await this.service.installImages(snapshotId, files, signal);
-        this.images.reload();
+        await this.service.installImages(snapshotId, folderFiles(files), signal);
+        if (this.images.error()) {
+          this.images.reload();
+        }
+        this.download.clearResult();
         this.message.set('catalogImagesInstalled');
       });
     }
@@ -256,11 +413,10 @@ export class CatalogPreview implements OnDestroy {
   }
 
   protected async rollback(): Promise<void> {
-    if (!this.busy()) {
+    if (!this.locked()) {
       await this.run(async () => {
         await this.service.rollback();
-        this.selectCategory('');
-        this.reviewDomain.set('');
+        this.download.clearResult();
         this.message.set('catalogRestored');
       });
     }
@@ -272,7 +428,7 @@ export class CatalogPreview implements OnDestroy {
   ): Promise<void> {
     const files = Array.from(input.files ?? []);
     input.value = '';
-    if (!files.length || this.busy()) {
+    if (!files.length || this.locked()) {
       return;
     }
     const controller = new AbortController();
@@ -286,7 +442,7 @@ export class CatalogPreview implements OnDestroy {
 
   private async run(action: () => Promise<void>): Promise<void> {
     this.busy.set(true);
-    this.failure.set(undefined);
+    this.fileFailure.set(undefined);
     this.message.set(undefined);
     try {
       await action();
@@ -295,18 +451,14 @@ export class CatalogPreview implements OnDestroy {
       if (name === 'AbortError') {
         this.message.set('catalogCancelled');
       } else if (error instanceof CatalogImportError) {
-        this.failure.set(error);
-      } else if (
-        name === 'QuotaExceededError' ||
-        (error as { inner?: { name?: string } } | undefined)?.inner?.name === 'QuotaExceededError'
-      ) {
-        this.failure.set('catalogQuota');
+        this.fileFailure.set(error);
+      } else if (isStorageFull(error)) {
+        this.fileFailure.set('catalogQuota');
       } else {
-        this.failure.set('catalogOperationFailed');
+        this.fileFailure.set('catalogOperationFailed');
       }
     } finally {
       this.busy.set(false);
-      this.catalog.reload();
     }
   }
 }

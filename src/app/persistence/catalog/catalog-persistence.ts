@@ -5,11 +5,20 @@ import {
   type CatalogRecordKind,
   CatalogImportError,
 } from '../../features/catalog-preview/catalog-record';
+import type { InstalledCatalog } from '../../features/catalog-preview/catalog-server.rule';
 import { generateUuidV7 } from '../../utils/uuid-v7';
 import { HortinisDatabase } from '../hortinis-database';
 import type { CatalogImage, CatalogSnapshot, CatalogSnapshotState } from './catalog-records';
 
 const preview = 'preview';
+
+function toInstalled(snapshot: CatalogSnapshot): InstalledCatalog {
+  const { id, catalogVersion, discovery, imageIndex, imagesInstalled } = snapshot;
+  const photos = imagesInstalled ? 'installed' : discovery && imageIndex ? 'missing' : 'none';
+  // A UUIDv7 starts with the time it was made, in milliseconds: here, when the import began.
+  const installedAt = new Date(parseInt(id.replace('-', '').slice(0, 12), 16));
+  return { id, version: catalogVersion, installedAt, photos };
+}
 
 /** Reads the records of one snapshot, inside one transaction. */
 export interface CatalogReader {
@@ -50,9 +59,25 @@ export class CatalogPersistence {
     });
   }
 
-  async activate(snapshot: CatalogSnapshot, signal: AbortSignal): Promise<void> {
+  /**
+   * Puts a stage in use and keeps the active snapshot as the previous one. With `keepInstalled`, it
+   * removes the stage instead when its release is active or previous: another tab was first.
+   */
+  async activate(
+    snapshot: CatalogSnapshot,
+    signal: AbortSignal,
+    keepInstalled = false,
+  ): Promise<void> {
     await this.writeSnapshot(signal, async () => {
       const state = await this.requireStage(snapshot.id);
+      const installed = [state.active, state.previous].some(
+        (other) => other?.catalogVersion === snapshot.catalogVersion,
+      );
+      if (keepInstalled && installed) {
+        await this.deleteSnapshot(snapshot.id);
+        await this.state.put({ ...state, stagingId: undefined });
+        return;
+      }
       if (state.previous) {
         await this.deleteSnapshot(state.previous.id);
         await this.images.where('snapshotId').equals(state.previous.id).delete();
@@ -87,6 +112,15 @@ export class CatalogPersistence {
 
   async activeSnapshot(): Promise<CatalogSnapshot | undefined> {
     return (await this.state.get(preview))?.active;
+  }
+
+  /** The catalogs on this device, without their content. */
+  async installed(): Promise<{ active?: InstalledCatalog; previous?: InstalledCatalog }> {
+    const state = await this.state.get(preview);
+    return {
+      active: state?.active && toInstalled(state.active),
+      previous: state?.previous && toInstalled(state.previous),
+    };
   }
 
   async subjectImages(snapshotId: string, subjectId: string): Promise<CatalogImage[]> {

@@ -8,23 +8,25 @@ They are custom assets inspired by rounded Material icon geometry, not official 
 
 All files are in [`public/icons/navigation/`](../../../public/icons/navigation/):
 
-| Icon                                                      | Use                                                              |
-| --------------------------------------------------------- | ---------------------------------------------------------------- |
-| [`walk`](../../../public/icons/navigation/walk.svg)       | Garden walk destination, garden switcher and gardens in its menu |
-| [`gardens`](../../../public/icons/navigation/gardens.svg) | Gardens destination                                              |
-| [`book`](../../../public/icons/navigation/book.svg)       | Internal catalog preview destination                             |
-| [`menu`](../../../public/icons/navigation/menu.svg)       | Phone bar Menu button                                            |
-| [`close`](../../../public/icons/navigation/close.svg)     | Close button of the phone drawer                                 |
-| [`chevron`](../../../public/icons/navigation/chevron.svg) | Garden switcher triggers                                         |
-| [`globe`](../../../public/icons/navigation/globe.svg)     | Language toggle label                                            |
-| [`tune`](../../../public/icons/navigation/tune.svg)       | Manage gardens menu item                                         |
-| [`plus`](../../../public/icons/navigation/plus.svg)       | Create a garden and Add a space                                  |
-| [`list`](../../../public/icons/navigation/list.svg)       | Spaces button on the phone                                       |
-| [`next`](../../../public/icons/navigation/next.svg)       | Next space                                                       |
-| [`check`](../../../public/icons/navigation/check.svg)     | Current space in the space lists                                 |
-| [`bed`](../../../public/icons/navigation/bed.svg)         | "Set up a space" empty state                                     |
-| [`error`](../../../public/icons/navigation/error.svg)     | Load and save errors                                             |
-| [`retry`](../../../public/icons/navigation/retry.svg)     | Try again                                                        |
+| Icon                                                        | Use                                                              |
+| ----------------------------------------------------------- | ---------------------------------------------------------------- |
+| [`walk`](../../../public/icons/navigation/walk.svg)         | Garden walk destination, garden switcher and gardens in its menu |
+| [`gardens`](../../../public/icons/navigation/gardens.svg)   | Gardens destination                                              |
+| [`book`](../../../public/icons/navigation/book.svg)         | Plant catalog destination                                        |
+| [`menu`](../../../public/icons/navigation/menu.svg)         | Phone bar Menu button                                            |
+| [`close`](../../../public/icons/navigation/close.svg)       | Close button of the phone drawer                                 |
+| [`chevron`](../../../public/icons/navigation/chevron.svg)   | Garden switcher triggers                                         |
+| [`globe`](../../../public/icons/navigation/globe.svg)       | Language toggle label                                            |
+| [`tune`](../../../public/icons/navigation/tune.svg)         | Manage gardens menu item                                         |
+| [`plus`](../../../public/icons/navigation/plus.svg)         | Create a garden and Add a space                                  |
+| [`list`](../../../public/icons/navigation/list.svg)         | Spaces button on the phone                                       |
+| [`next`](../../../public/icons/navigation/next.svg)         | Next space                                                       |
+| [`check`](../../../public/icons/navigation/check.svg)       | Current space in the space lists                                 |
+| [`bed`](../../../public/icons/navigation/bed.svg)           | "Set up a space" empty state                                     |
+| [`error`](../../../public/icons/navigation/error.svg)       | Load and save errors                                             |
+| [`retry`](../../../public/icons/navigation/retry.svg)       | Try again                                                        |
+| [`download`](../../../public/icons/navigation/download.svg) | Catalog download                                                 |
+| [`photo`](../../../public/icons/navigation/photo.svg)       | Photos of a catalog download                                     |
 
 Each asset uses a `0 0 24 24` viewBox, a 1.6-unit stroke, rounded caps and joins, a transparent
 background, and `currentColor`, so the containing element controls the colour. No fonts or

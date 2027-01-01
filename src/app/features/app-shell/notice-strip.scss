@@ -18,10 +18,13 @@ button {
   flex: none;
 }
 
+.icon--error {
+  color: var(--mat-sys-error);
+}
+
 .text {
   flex: 1;
   min-width: 0;
-  margin: 0;
   font-size: 0.875rem;
 
   strong {
@@ -37,14 +40,28 @@ button {
   }
 }
 
-// The narrowest phones keep the title and the action.
+hortinis-catalog-progress {
+  margin: 6px 0 2px;
+}
+
+// A long label takes two lines on a phone and leaves room for the text.
+@media (max-width: 759px) {
+  .action {
+    height: auto;
+    min-height: 48px;
+    max-width: 120px;
+    white-space: normal;
+  }
+}
+
+// The narrowest phones keep the title and the action, and the text only when it says more.
 @media (max-width: 359px) {
   :host {
     padding-left: calc(12px + env(safe-area-inset-left));
   }
 
   .icon,
-  .text span {
+  :host(.text-optional) .text span {
     display: none;
   }
 
@@ -66,6 +83,10 @@ button {
 
   .text strong {
     margin-right: 10px;
+  }
+
+  hortinis-catalog-progress {
+    max-width: 420px;
   }
 }
 

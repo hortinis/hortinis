@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { previewFixture } from '../test/catalog-preview-fixture';
-import { importDirectory, waitForOfflineShell } from './helpers';
+import { importDirectory, openFold, waitForOfflineShell } from './helpers';
 
 const bilingualPreview = process.env['HORTINIS_BILINGUAL_CATALOG_PREVIEW_DIR'];
 const discoveryPreview = process.env['HORTINIS_DISCOVERY_CATALOG_PREVIEW_DIR'];
@@ -12,6 +12,7 @@ const yieldSpacingPreview = process.env['HORTINIS_YIELD_SPACING_CATALOG_PREVIEW_
 const guidancePreview = process.env['HORTINIS_GUIDANCE_CATALOG_PREVIEW_DIR'];
 const november30Preview = process.env['HORTINIS_NOVEMBER_30_CATALOG_PREVIEW_DIR'];
 const december1Preview = process.env['HORTINIS_DECEMBER_1_CATALOG_PREVIEW_DIR'];
+const browse = 'Browse the catalog';
 const reviewName = 'Yield, spacing, temperature and establishment review';
 test('imports a synthetic local preview and keeps facts on their own subjects', async ({
   page,
@@ -27,7 +28,7 @@ test('imports a synthetic local preview and keeps facts on their own subjects', 
   await subject.selectOption('growing_type');
   await expect(page.getByText('No facts or rules are recorded for this subject.')).toBeVisible();
   await importFixture(page, '2.0.0');
-  await page.getByRole('button', { name: 'Restore previous preview (1.0.0)' }).click();
+  await page.getByRole('button', { name: 'Restore the previous catalog' }).click();
   await expect(page.getByText('Version 1.0.0 · Schema 1.0.0 · 3 subjects')).toBeVisible();
 });
 
@@ -46,7 +47,7 @@ test('switches the interface and a selected catalog subject offline', async ({ p
   await context.setOffline(true);
   await page.getByRole('radio', { name: 'Français' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-  await expect(page.getByRole('heading', { name: 'Aperçu interne du catalogue' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Catalogue de plantes' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'French fixture plant' })).toBeVisible();
   await expect(subject).toHaveValue('plant');
   await expect(display).toContainText('French display text');
@@ -57,8 +58,9 @@ test('switches the interface and a selected catalog subject offline', async ({ p
     'en',
   );
   await page.reload();
+  await openFold(page, 'Parcourir le catalogue');
   await expect(page.getByRole('radio', { name: 'Français' })).toBeChecked();
-  await expect(page.getByRole('heading', { name: 'Aperçu interne du catalogue' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Catalogue de plantes' })).toBeVisible();
   await subject.selectOption('plant');
   await expect(display).toContainText('French display text');
   await page.getByRole('radio', { name: 'English' }).click();
@@ -78,6 +80,7 @@ test('displays the curator-approved bilingual catalog in both languages offline'
   await expect(page.getByRole('status')).toHaveText('Catalog preview imported.', {
     timeout: 30_000,
   });
+  await openFold(page, browse);
   const subject = page.locator('#catalog-subject');
   await subject.selectOption({ label: 'Bintje (cultivar)' });
   const harvestClaims = page.getByRole('article').filter({
@@ -107,11 +110,13 @@ test('displays the curator-approved bilingual catalog in both languages offline'
   await importFixture(page, '2.0.0');
   const response = await page.reload();
   expect(response?.fromServiceWorker()).toBe(true);
+  await openFolds(page);
   await expect(page.getByText('Version 2.0.0 · Schema 1.0.0 · 3 subjects')).toBeVisible();
-  await page.getByRole('button', { name: 'Restore previous preview (0.0.0)' }).click();
+  await page.getByRole('button', { name: 'Restore the previous catalog' }).click();
   const restored = page.getByText('Version 0.0.0 · Schema 1.0.0 · 163 subjects');
   await expect(restored).toBeVisible();
   await page.reload();
+  await openFolds(page);
   await expect(restored).toBeVisible();
 });
 
@@ -154,6 +159,7 @@ test('verifies and displays the 2026.11.26 discovery release and image pack offl
 
   await importDirectory(page, catalog);
   await expect(imported).toBeVisible();
+  await openFold(page, browse);
   await expect(page.getByText('Version 2026.11.26 · Schema 1.0.0 · 163 subjects')).toBeVisible();
   await expect(page.getByText('118 browse memberships · 78 photo placements')).toBeVisible();
   await expect(installed).toHaveCount(0);
@@ -195,7 +201,7 @@ test('verifies and displays the 2026.11.26 discovery release and image pack offl
   await importDirectory(page, catalog, [resolve(pack, 'image-pack.json')]);
   await expect(imported).toBeVisible();
   await expect(installed).toHaveCount(0);
-  await page.getByRole('button', { name: 'Restore previous preview (2026.11.26)' }).click();
+  await page.getByRole('button', { name: 'Restore the previous catalog' }).click();
   await expect(installed).toBeVisible();
 
   const firstPhoto = discovery.photoPlacements[0]!;
@@ -241,6 +247,7 @@ test('verifies and displays the 2026.11.26 discovery release and image pack offl
   await context.setOffline(true);
   const response = await page.reload();
   expect(response?.fromServiceWorker()).toBe(true);
+  await openFolds(page);
   await expect(installed).toBeVisible();
   await subject.selectOption(tomato);
   await expect(page.getByRole('heading', { name: 'Gardener’s Delight' })).toBeVisible();
@@ -295,6 +302,7 @@ test('keeps the 2026.11.27 yield and spacing review with its internal snapshot',
 
   await importDirectory(page, resolve(yieldSpacingPreview!, 'catalog'));
   await expect(imported).toBeVisible({ timeout: 30_000 });
+  await openFold(page, browse);
   await expect(page.getByText('Version 2026.11.27 · Schema 1.0.0 · 163 subjects')).toBeVisible();
   await expect(review).toContainText(
     '80 packet revisions across 79 plant reviews · 233 recommendations · 43 curator approved · 190 pending',
@@ -343,6 +351,7 @@ test('keeps the 2026.11.27 yield and spacing review with its internal snapshot',
   await context.setOffline(true);
   const response = await page.reload();
   expect(response?.fromServiceWorker()).toBe(true);
+  await openFolds(page);
   await subject.selectOption('c4-plant-concepts-e84088d8ceb6209f515658e8b0c08cf2');
   await expect(approvedYield.getByText('Curator approved on 2026-11-27')).toBeVisible();
 
@@ -352,14 +361,14 @@ test('keeps the 2026.11.27 yield and spacing review with its internal snapshot',
   await expect(page.getByText('Version 2026.11.26 · Schema 1.0.0 · 163 subjects')).toBeVisible();
   await expect(review).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Restore previous preview (2026.11.27)' }).click();
+  await page.getByRole('button', { name: 'Restore the previous catalog' }).click();
   await expect(review).toBeVisible();
   await expect(review.getByLabel('Review topic')).toHaveValue('');
   await scope.selectOption({ label: 'Fuji (Apple)' });
   await expect(review.getByText(/6.34–7.24 kg\/m².*production-year/)).toBeVisible();
   await subject.selectOption('c4-plant-concepts-081fceed5689fbc6a024aac5226ec721');
   await expectDecoded(page.getByRole('img', { name: 'Green Oak Leaf' }));
-  await page.getByRole('button', { name: 'Restore previous preview (2026.11.26)' }).click();
+  await page.getByRole('button', { name: 'Restore the previous catalog' }).click();
   await expect(review).toHaveCount(0);
 });
 
@@ -385,6 +394,7 @@ test('reads the 2026.11.28 growing guidance review beside the admitted catalog',
   await expect(page.getByRole('status').getByText('Catalog preview imported.')).toBeVisible({
     timeout: 30_000,
   });
+  await openFold(page, browse);
   await expect(page.getByText('Version 2026.11.28 · Schema 1.0.0 · 163 subjects')).toBeVisible();
   await expect(review).toContainText(
     '207 packet revisions across 104 plant reviews · 674 recommendations · 43 curator approved · 631 pending',
@@ -457,6 +467,7 @@ test('reads the 2026.11.28 growing guidance review beside the admitted catalog',
   await context.setOffline(true);
   const response = await page.reload();
   expect(response?.fromServiceWorker()).toBe(true);
+  await openFolds(page);
   await page.getByRole('radio', { name: 'Français' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
 
@@ -495,6 +506,7 @@ test('imports the November 30 facts and decodes the installed image pack offline
   await expect(page.getByRole('status')).toHaveText('Catalog preview imported.', {
     timeout: 30_000,
   });
+  await openFold(page, browse);
   await expect(
     page.getByText('Version 2026.11.30-internal-r2 · Schema 1.0.0 · 163 subjects'),
   ).toBeVisible();
@@ -505,6 +517,7 @@ test('imports the November 30 facts and decodes the installed image pack offline
   await waitForOfflineShell(page);
   await context.setOffline(true);
   expect((await page.reload())?.fromServiceWorker()).toBe(true);
+  await openFolds(page);
   await expect(installed).toBeVisible();
 
   const subject = page.getByLabel('Browse subjects');
@@ -595,6 +608,7 @@ test('imports the December 1 facts and decodes the installed image pack offline'
   await expect(page.getByRole('status')).toHaveText('Catalog preview imported.', {
     timeout: 30_000,
   });
+  await openFold(page, browse);
   await expect(
     page.getByText('Version 2026.12.1-internal · Schema 1.0.0 · 179 subjects'),
   ).toBeVisible();
@@ -605,6 +619,7 @@ test('imports the December 1 facts and decodes the installed image pack offline'
   await waitForOfflineShell(page);
   await context.setOffline(true);
   expect((await page.reload())?.fromServiceWorker()).toBe(true);
+  await openFolds(page);
   await expect(installed).toBeVisible();
 
   const subject = page.getByLabel('Browse subjects');
@@ -728,6 +743,12 @@ test('imports the December 1 facts and decodes the installed image pack offline'
   }
 });
 
+/** Opens the content and the file import, which are folded each time the page opens. */
+async function openFolds(page: Page): Promise<void> {
+  await openFold(page, browse);
+  await openFold(page, 'Import from files');
+}
+
 async function expectDecoded(image: Locator): Promise<void> {
   await expect(image).toHaveAttribute('src', /^blob:/);
   await image.evaluate((element: HTMLImageElement) => element.decode());
@@ -736,13 +757,12 @@ async function expectDecoded(image: Locator): Promise<void> {
 async function openPreview(page: Page): Promise<void> {
   // There is no first-run setup: the desktop sidebar always links to the preview.
   await page.goto('/');
-  await page.getByRole('link', { name: 'Internal catalog preview' }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Internal catalog preview' }),
-  ).toBeFocused();
+  await page.getByRole('link', { name: 'Plant catalog' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Plant catalog' })).toBeFocused();
 }
 
 async function importFixture(page: Page, version: string, bilingual = false): Promise<void> {
+  await openFold(page, 'Import from files');
   await page.getByLabel('Catalog preview files').setInputFiles(
     [...previewFixture({ version, bilingual })].map(([name, buffer]) => ({
       name,
@@ -751,5 +771,6 @@ async function importFixture(page: Page, version: string, bilingual = false): Pr
     })),
   );
   await expect(page.getByRole('status')).toHaveText('Catalog preview imported.');
+  await openFold(page, browse);
   await expect(page.getByText(`Version ${version} · Schema 1.0.0 · 3 subjects`)).toBeVisible();
 }

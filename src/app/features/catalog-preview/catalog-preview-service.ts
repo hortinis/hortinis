@@ -1,7 +1,7 @@
 import { inject, Service } from '@angular/core';
 import type { Language } from '../../localization/app-language';
 import { CatalogPersistence } from '../../persistence/catalog/catalog-persistence';
-import { discoverySubjects } from './catalog-discovery';
+import { type CatalogArtifact, discoverySubjects } from './catalog-discovery';
 import { matchesImageFormat } from './catalog-image-format.rule';
 import { CatalogReferences } from './catalog-references';
 import {
@@ -18,17 +18,43 @@ import {
   verifyCatalogFiles,
   verifyImageIndex,
 } from './catalog-release';
+import { reviewSubjectIds } from './catalog-yield-spacing-review';
 
 const batchBytes = 2 * 1024 * 1024;
-const batchEntries = 100;
+// Each batch reads the state row, which holds the active catalog's review document of 8 MB: with 100
+// records a batch, replacing a catalog took twice as long.
+const batchEntries = 1000;
 
-import { reviewSubjectIds } from './catalog-yield-spacing-review';
+/**
+ * The files of a folder the gardener picked, by their path inside it. The browser puts the name of
+ * the folder first.
+ */
+export function folderFiles(files: readonly File[]): Map<string, CatalogFile> {
+  const byPath = new Map<string, CatalogFile>();
+  for (const file of files) {
+    const relative = file.webkitRelativePath;
+    const path = relative.slice(relative.indexOf('/') + 1);
+    if (byPath.has(path)) {
+      throw new CatalogImportError('catalogDuplicateFile');
+    }
+    byPath.set(path, file);
+  }
+  return byPath;
+}
 
 @Service()
 export class CatalogPreviewService {
   private readonly persistence = inject(CatalogPersistence);
 
-  async import(files: readonly CatalogFile[], signal: AbortSignal): Promise<void> {
+  /**
+   * Checks the files of a release and puts it in use, keeping the active one as the previous one.
+   * With `keepInstalled`, a release that is active or previous by then changes nothing.
+   */
+  async import(
+    files: readonly CatalogFile[],
+    signal: AbortSignal,
+    keepInstalled = false,
+  ): Promise<void> {
     const { manifest, selected, discovery, imageIndex, yieldSpacingReview } =
       await verifyCatalogFiles(files, signal);
     signal.throwIfAborted();
@@ -82,6 +108,7 @@ export class CatalogPreviewService {
           yieldSpacingReview,
         },
         signal,
+        keepInstalled,
       );
     } catch (error) {
       // If storage is unavailable, the next import replaces the inaccessible stage.
@@ -90,9 +117,20 @@ export class CatalogPreviewService {
     }
   }
 
+  /** The active snapshot's image index and photos, each once; `undefined` when it names none. */
+  async imageFiles(): Promise<{ snapshotId: string; files: CatalogArtifact[] } | undefined> {
+    const active = await this.persistence.activeSnapshot();
+    if (!active?.discovery || !active.imageIndex) {
+      return undefined;
+    }
+    const photos = new Map(active.discovery.photoPlacements.map((photo) => [photo.path, photo]));
+    return { snapshotId: active.id, files: [active.imageIndex, ...photos.values()] };
+  }
+
+  /** Checks and stores the photos of a snapshot. `files` holds the image pack's files by path. */
   async installImages(
     snapshotId: string,
-    files: readonly File[],
+    files: ReadonlyMap<string, CatalogFile>,
     signal: AbortSignal,
   ): Promise<void> {
     const active = await this.persistence.activeSnapshot();
@@ -103,17 +141,8 @@ export class CatalogPreviewService {
       throw new CatalogImportError('catalogInvalidImageIndex');
     }
 
-    const byPath = new Map<string, File>();
-    for (const file of files) {
-      const relative = file.webkitRelativePath;
-      const path = relative.slice(relative.indexOf('/') + 1);
-      if (byPath.has(path)) {
-        throw new CatalogImportError('catalogDuplicateFile');
-      }
-      byPath.set(path, file);
-    }
     const requireFile = (path: string) => {
-      const file = byPath.get(path);
+      const file = files.get(path);
       if (!file) {
         throw new CatalogImportError('catalogRequiredFileMissing', { path });
       }

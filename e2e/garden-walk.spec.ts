@@ -112,7 +112,7 @@ test('switches between the phone bar and the sidebar at 760 px', async ({ page }
     'Plan',
     'Activity history',
     'Gardens',
-    'Internal catalog preview',
+    'Plant catalog Not installed',
   ]);
   await expect(sidenav.getByRole('button', { name: 'Close' })).toBeHidden();
 });
@@ -469,10 +469,8 @@ for (const viewport of [phone, { width: 1366, height: 900 }]) {
     await expect(page.getByRole('button', { name: 'Garden: Orchard' })).toBeVisible();
 
     nav = await navigation(page);
-    await nav.getByRole('link', { name: 'Internal catalog preview' }).click();
-    await expect(
-      page.getByRole('heading', { level: 1, name: 'Internal catalog preview' }),
-    ).toBeFocused();
+    await nav.getByRole('link', { name: 'Plant catalog' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Plant catalog' })).toBeFocused();
 
     nav = await navigation(page);
     await nav.getByRole('button', { name: /Orchard/ }).click();

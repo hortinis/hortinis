@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   DOCUMENT,
+  effect,
   ElementRef,
   inject,
   Injector,
@@ -26,6 +27,7 @@ import { Install } from '../features/app-shell/install';
 import { NoticeStrip } from '../features/app-shell/notice-strip';
 import { Notices } from '../features/app-shell/notices';
 import { StorageProtection } from '../features/app-shell/storage-protection';
+import { CatalogDownload } from '../features/catalog-preview/catalog-download';
 import { type Garden } from '../features/garden';
 import { CreateGardenHandler } from '../features/garden/create-garden/create-garden-handler';
 import { CurrentGarden } from '../features/garden/current-garden';
@@ -78,6 +80,15 @@ export class Layout {
   protected readonly notices = inject(Notices);
   protected readonly update = inject(AppUpdate);
   protected readonly install = inject(Install);
+  private readonly catalog = inject(CatalogDownload);
+  /** The second line of the Plant catalog entry, so that a closed offer can be found again. */
+  protected readonly catalogNote = computed(() => {
+    const installed = this.catalog.installed();
+    if (installed && !installed.active) {
+      return 'catalogNotInstalled' as const;
+    }
+    return this.catalog.offer() === 'new' ? ('newCatalogAvailable' as const) : null;
+  });
   private readonly breakpoints = inject(BreakpointObserver);
   protected readonly shortScreen = toSignal(
     this.breakpoints.observe(shortQuery).pipe(map(({ matches }) => matches)),
@@ -105,6 +116,8 @@ export class Layout {
   private readonly sidenav = viewChild.required(MatSidenav, { read: ElementRef });
   private previousWide: boolean | undefined;
   private previousInstallEntry = false;
+  /** Whether the strip had focus just before its content changed. */
+  private noticeHadFocus = false;
 
   private readonly navigationEnd = toSignal(
     this.router.events.pipe(
@@ -158,6 +171,20 @@ export class Layout {
       this.previousInstallEntry = entry;
       const active = this.document.activeElement;
       if (gone && (!active || active === this.document.body)) {
+        this.focusHeading(true);
+      }
+    });
+
+    // The strip's button goes when a download ends well. Focus left on it does the same. The first
+    // effect runs before the strip is rendered again, while the button is still there.
+    effect(() => {
+      this.notices.content();
+      this.noticeHadFocus = !!this.document.activeElement?.closest('hortinis-notice-strip');
+    });
+    afterRenderEffect(() => {
+      const shown = !!this.notices.content();
+      const active = this.document.activeElement;
+      if (shown && this.noticeHadFocus && (!active || active === this.document.body)) {
         this.focusHeading(true);
       }
     });

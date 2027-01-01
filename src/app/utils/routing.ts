@@ -15,7 +15,7 @@ export const destinations: readonly Destination[] = [
   { path: '/plan', label: 'plan', icon: 'hortinis:plan' },
   { path: '/history', label: 'activityHistory', icon: 'hortinis:history' },
   { path: '/gardens', label: 'gardens', icon: 'hortinis:gardens' },
-  { path: '/catalog-preview', label: 'catalogPreview', icon: 'hortinis:book' },
+  { path: '/catalog-preview', label: 'plantCatalog', icon: 'hortinis:book' },
 ];
 
 /** Navigation `info` for a route change that moves focus itself instead of to the page heading. */

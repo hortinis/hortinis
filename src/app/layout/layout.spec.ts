@@ -85,17 +85,12 @@ describe('Layout', () => {
   });
 
   it('shows the same destinations in the drawer and the sidebar and marks the current page', async () => {
-    const labels = () => queryAll('.destinations a').map(text);
+    // Without a catalog, its entry has a second line.
+    const labels = () =>
+      queryAll('.destinations a').map((link) => text(link).replace(/ Not installed$/, ''));
     const current = () => queryAll('[aria-current="page"]').map(text);
 
-    const all = [
-      'Garden walk',
-      'Tasks',
-      'Plan',
-      'Activity history',
-      'Gardens',
-      'Internal catalog preview',
-    ];
+    const all = ['Garden walk', 'Tasks', 'Plan', 'Activity history', 'Gardens', 'Plant catalog'];
     expect(labels()).toEqual(all);
     expect(queryAll('.bar > *').map(text)).toEqual(['Menu', 'Garden walk', 'Tasks']);
     expect(query('.bar')?.getAttribute('aria-label')).toBe('Shortcuts');
