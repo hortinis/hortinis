@@ -9,4 +9,6 @@ EnvironmentFile=/etc/hortinis/lego.env
 StateDirectory=hortinis-cert
 StateDirectoryMode=0700
 # Does nothing while the certificate has more than 30 days left.
-ExecStart=/usr/bin/lego --accept-tos --path /var/lib/hortinis-cert --email ${HORTINIS_CERT_EMAIL} --dns ${HORTINIS_CERT_DNS} --domains ${HORTINIS_CERT_DOMAIN} renew --days 30 --renew-hook "systemctl reload nginx"
+ExecStart=/usr/bin/lego --accept-tos --path /var/lib/hortinis-cert --email ${HORTINIS_CERT_EMAIL} --dns ${HORTINIS_CERT_DNS} --domains ${HORTINIS_CERT_DOMAIN} renew --days 30
+# After every run, not only a renewal: a reload that fails then shows until it is fixed.
+ExecStartPost=/usr/bin/systemctl reload nginx

@@ -34,7 +34,11 @@ phone.
   tested. A version is named after the date and short hash of its commit.
 - A version is sent to a folder that is not served, then a link switches to it in one step. A run that
   fails or is interrupted leaves the live version alone.
-- The server keeps the last five versions of the app. `rollback` switches the link back. Devices
+- The server keeps the last five versions of the app, and always the one that was live just before a
+  publish: after a rollback it can be older than those five.
+- `rollback` writes the current time in the `timestamp` of the earlier version's `ngsw.json`, then
+  switches the link back. Angular's service worker ignores a manifest whose hash it remembers, so an
+  open app would otherwise miss the return to a version it already had. With the new time, devices
   receive the earlier version as they receive a new one.
 
 ### Catalog

@@ -146,7 +146,8 @@ nginx -t && systemctl reload nginx
 ```
 
 lego names the files of `*.example.org` `_.example.org.crt` and `_.example.org.key`. Until the first
-publish, the address answers 404. After a change to `deploy/` in the repository, repeat this step.
+publish, the address answers 404. This step is for the first installation only: later, see
+[After a change to `deploy/`](#after-a-change-to-deploy).
 
 ## 6. Renew automatically
 
@@ -159,7 +160,34 @@ journalctl -u hortinis-cert.service -n 20
 ```
 
 The log must say that no renewal is needed yet. The timer then runs daily, renews 30 days before the end
-and reloads nginx.
+and reloads nginx after each run.
+
+## After a change to `deploy/`
+
+When the repository's `deploy/` folder changes, copy it to the container again. As root there, install what
+changed.
+
+The nginx file, with your address and your certificate's domain in place of `REAL.ADDRESS` and `REAL.DOMAIN`:
+
+```shell
+sed 's/hortinis\.example\.org/REAL.ADDRESS/g; s/example\.org/REAL.DOMAIN/g' \
+  deploy/nginx/hortinis.conf > /etc/nginx/sites-available/hortinis
+nginx -t && systemctl reload nginx
+```
+
+`REAL.DOMAIN` is `HORTINIS_CERT_DOMAIN` without the `*.`.
+
+The renewal units:
+
+```shell
+install -m 644 deploy/lego/hortinis-cert.service deploy/lego/hortinis-cert.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl restart hortinis-cert.timer
+systemctl start hortinis-cert.service
+```
+
+If you needed `--dns.resolvers` in step 4, add it to the service again before the last three commands. Leave
+`/etc/hortinis/lego.env` alone: it holds your key.
 
 ## Publish the app
 
@@ -170,6 +198,9 @@ scripts/publish.sh app
 It needs a commit without uncommitted or untracked files, `work/` aside. It runs `pnpm validate`, sends the
 tested build, switches to it and lists the versions kept. If it fails or you stop it, the live version stays:
 run it again.
+
+The server keeps the last five versions. It also keeps the one that was live just before, which can be an
+older one after a rollback, until the next publish.
 
 Open devices offer the new version the next time they check.
 
@@ -197,7 +228,8 @@ When the version is not on the server, the command changes nothing and lists the
 follows the order of publishing: if you went back from version 5 to version 4 and then published version 6, a
 plain `rollback` goes to version 5. Name version 4 instead.
 
-A rollback changes the app only, never the catalog or the garden data. Devices receive it as a new version.
+A rollback changes the app only, never the catalog or the garden data. Devices receive it as a new version,
+even those that never had the version you left: restarting them is harmless.
 
 ## Install on a device
 
@@ -229,7 +261,8 @@ openssl x509 -enddate -noout -in /var/lib/hortinis-cert/certificates/_.example.o
   in `/etc/hortinis/lego.env`.
 - **The DNS record does not appear in time:** try again later, or see the resolver note in step 4.
 - **Too many requests:** wait for the time that the message gives.
-- **The certificate is new but browsers still get the old one:** run `systemctl reload nginx`.
+- **nginx did not reload:** the certificate may be new while browsers still get the old one. `nginx -t` says
+  what is wrong. The unit fails each day until the reload works.
 
 After a correction, run `systemctl start hortinis-cert.service`. Look at the end date from time to time:
 nothing warns you.

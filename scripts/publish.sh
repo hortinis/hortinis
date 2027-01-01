@@ -86,11 +86,13 @@ publish() {
     if [[ -e "releases/$version" ]]; then remove "$version"; fi
     mv incoming "releases/$version"
     touch "releases/$version"
+    previous="$live"
     switch_to "$version"
     live="$version"
     printf "Now live: %s %s\n" "$1" "$live"
     ls -1t releases | tail -n "+$(($3 + 1))" | while IFS= read -r old; do
-      if [[ "$old" != "$live" ]]; then remove "$old"; fi
+      # After a rollback, the version that was live can be older than the last ones.
+      if [[ "$old" != "$live" && "$old" != "$previous" ]]; then remove "$old"; fi
     done
     list
   ' "$1" "$2" "$4"
@@ -128,7 +130,7 @@ publish_catalog() {
   # As it is served. The checks read this copy, so they cover exactly what is sent.
   stage="$(mktemp -d)"
   trap 'rm -rf "$stage"' EXIT
-  cp -r -- "$release/catalog/." "$release/image-pack/image-pack.json" "$release/image-pack/images" "$stage"
+  cp -rL -- "$release/catalog/." "$release/image-pack/image-pack.json" "$release/image-pack/images" "$stage"
 
   version="$(node -p 'JSON.parse(fs.readFileSync(process.argv[1], "utf8")).catalogVersion' "$stage/manifest.json")"
   check_name "$version"
@@ -175,6 +177,23 @@ rollback() {
       list >&2
       exit 1
     fi
+    if [[ "$version" == "$live" ]]; then
+      printf "%s is already live. Nothing was changed.\n" "$version" >&2
+      exit 1
+    fi
+    # An open app ignores a manifest it has already seen. A new timestamp makes it another one.
+    manifest="releases/$version/ngsw.json"
+    now="$(date +%s%3N)"
+    sed -E "s/^(  \"timestamp\": )[0-9]+,$/\1$now,/" "$manifest" > ngsw.json.next
+    if [[ "$(grep -cFx "  \"timestamp\": $now," ngsw.json.next)" != 1 ]]; then
+      printf "%s has no usable timestamp. Nothing was changed.\n" "$manifest" >&2
+      exit 1
+    fi
+    # The date of the folder is when it was published, and list follows it.
+    touch -r "releases/$version" published
+    mv -T ngsw.json.next "$manifest"
+    touch -r published "releases/$version"
+    rm published
     switch_to "$version"
     live="$version"
     printf "Now live: app %s\n" "$live"
