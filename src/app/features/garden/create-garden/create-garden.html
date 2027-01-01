@@ -10,6 +10,12 @@
         </mat-error>
       }
     </mat-form-field>
+    @if (data?.storageQuestion) {
+      <p class="storage">
+        <mat-icon svgIcon="hortinis:info" />
+        {{ language.text('firefoxStorage') }}
+      </p>
+    }
     @if (creationFailed()) {
       <p class="alert" role="alert">{{ language.text('gardenCreationFailed') }}</p>
     }

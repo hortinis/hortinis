@@ -41,14 +41,39 @@
             <span matListItemTitle>{{ language.text(destination.label) }}</span>
           </a>
         }
+        @if (install.variant() !== 'none') {
+          <button mat-list-item type="button" (click)="installApp()">
+            <mat-icon matListItemIcon svgIcon="hortinis:install" />
+            <span matListItemTitle>{{ language.text('installHortinis') }}</span>
+          </button>
+        }
       </mat-nav-list>
     </nav>
     <div class="separator"></div>
     <hortinis-language-select />
+    <div class="version">
+      <span class="version__text">{{ version() }}</span>
+      @if (notices.restartInMenu()) {
+        <button
+          matButton="outlined"
+          type="button"
+          [attr.aria-label]="language.text('restartNewVersion')"
+          (click)="update.restart()">
+          {{ language.text('restart') }}
+        </button>
+      }
+    </div>
   </mat-sidenav>
 
   <mat-sidenav-content class="content">
+    @if (!shortScreen()) {
+      <ng-container [ngTemplateOutlet]="strip" />
+    }
     <main class="page">
+      <!-- On a short screen the strip scrolls with the page, which stays the one that scrolls. -->
+      @if (shortScreen()) {
+        <ng-container [ngTemplateOutlet]="strip" />
+      }
       <router-outlet />
     </main>
     @if (!device.wide() && !fullPage()) {
@@ -83,3 +108,9 @@
     }
   </mat-sidenav-content>
 </mat-sidenav-container>
+
+<ng-template #strip>
+  @if (notices.content(); as content) {
+    <hortinis-notice-strip [content]="content" (action)="runNotice()" (closed)="closeNotice()" />
+  }
+</ng-template>

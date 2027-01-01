@@ -1893,4 +1893,47 @@ export const french: Record<MessageKey, string> = {
   filledToCheckOther:
     '{count} cultures ont des valeurs remplies par Hortinis. Vérifiez-les avant de créer les projets.',
   untilDate: 'jusqu’au {date}',
+  notice: 'Message',
+  closeNotice: 'Fermer : {title}',
+  newVersionReady: 'Nouvelle version prête',
+  restartToUse: 'Redémarrez Hortinis pour l’utiliser.',
+  restart: 'Redémarrer',
+  restartNewVersion: 'Redémarrer. Nouvelle version prête',
+  versionLine: 'Version du {date} · {code}',
+  developmentVersion: 'Version de développement',
+  installHortinis: 'Installer Hortinis',
+  installAction: 'Installer',
+  installTextPhone: 'Ouvrez-la comme une app.',
+  installTextDesktop: 'Ouvrez-la dans sa propre fenêtre, comme une app.',
+  showHow: 'Voir comment',
+  installFromFirefox: 'Installer depuis le menu de Firefox',
+  firefoxStepMenu: 'Touchez le menu de Firefox {more}.',
+  firefoxStepAdd: 'Choisissez « Ajouter à l’écran d’accueil ».',
+  installStepConfirm: 'Confirmez, puis ouvrez Hortinis depuis l’écran d’accueil.',
+  firefoxInstalled:
+    'Déjà installée ? Firefox ne peut pas l’indiquer à Hortinis : cette aide peut donc rester affichée.',
+  installFromBrowser: 'Installer depuis le menu du navigateur',
+  browserStepMenu: 'Ouvrez le menu du navigateur {more}.',
+  browserStepInstall: 'Choisissez « Installer » ou « Ajouter à l’écran d’accueil ».',
+  desktopStepInstall:
+    'Choisissez « Installer Hortinis » ou « Installer la page en tant qu’application ». L’option peut se trouver sous « Caster, enregistrer et partager » ou « Applications ».',
+  desktopStepConfirm: 'Confirmez. Hortinis s’ouvre alors dans sa propre fenêtre.',
+  installFirst: 'Installez d’abord Hortinis',
+  iosWhy:
+    'Safari peut supprimer vos jardins après environ une semaine sans utilisation. L’app installée a ses propres données, séparées de Safari : installez-la avant de créer un jardin.',
+  iosWhyOther:
+    'Ce navigateur peut supprimer vos jardins après environ une semaine sans utilisation. L’app installée a ses propres données, séparées de ce navigateur : installez-la avant de créer un jardin.',
+  iosStepShare: 'Touchez Partager {share}. S’il n’est pas visible, touchez d’abord {dots}.',
+  moreButton: 'Plus',
+  iosStepAdd: 'Choisissez « Sur l’écran d’accueil » {addbox}, puis « Ajouter ».',
+  iosStepOpen:
+    'Tant que vous avez une connexion, ouvrez Hortinis depuis l’écran d’accueil. L’app pourra alors fonctionner hors ligne.',
+  continueInSafari: 'Continuer dans Safari',
+  continueInBrowser: 'Continuer dans ce navigateur',
+  iosEmpty:
+    'L’app installée démarre vide. Les jardins créés dans Safari restent dans Safari et ne peuvent pas encore être déplacés.',
+  iosEmptyOther:
+    'L’app installée démarre vide. Les jardins créés dans ce navigateur y restent et ne peuvent pas encore être déplacés.',
+  firefoxStorage:
+    'Firefox peut ensuite demander à stocker des données. Acceptez, pour qu’il ne supprime pas votre jardin afin de libérer de l’espace.',
 };

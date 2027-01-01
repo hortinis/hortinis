@@ -4,7 +4,7 @@
   "scripts": {
     "ng": "pnpm catalog:validators && ng",
     "start": "pnpm catalog:validators && ng serve",
-    "build": "pnpm catalog:validators && ng build --configuration production",
+    "build": "pnpm catalog:validators && ng build --configuration production --define \"HORTINIS_BUILD='$(git log -1 --format='%cs %h')'\"",
     "build:development": "pnpm catalog:validators && ng build --configuration development",
     "fix": "pnpm run lint:fix && pnpm run format",
     "format": "prettier --write .",

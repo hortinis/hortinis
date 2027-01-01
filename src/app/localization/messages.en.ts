@@ -1841,6 +1841,48 @@ export const english = {
   filledToCheckOther:
     '{count} crops have values Hortinis filled in. Check them before you create the projects.',
   untilDate: 'until {date}',
+  notice: 'Notice',
+  closeNotice: 'Close: {title}',
+  newVersionReady: 'New version ready',
+  restartToUse: 'Restart Hortinis to use it.',
+  restart: 'Restart',
+  restartNewVersion: 'Restart. New version ready',
+  versionLine: 'Version {date} · {code}',
+  developmentVersion: 'Development version',
+  installHortinis: 'Install Hortinis',
+  installAction: 'Install',
+  installTextPhone: 'Open it like an app.',
+  installTextDesktop: 'Open it in its own window, like an app.',
+  showHow: 'Show how',
+  installFromFirefox: 'Install from the Firefox menu',
+  firefoxStepMenu: 'Tap the Firefox menu {more}.',
+  firefoxStepAdd: 'Choose “Add app to Home screen”.',
+  installStepConfirm: 'Confirm, then open Hortinis from your home screen.',
+  firefoxInstalled: 'Already installed? Firefox can’t tell Hortinis, so this may still show here.',
+  installFromBrowser: 'Install from the browser menu',
+  browserStepMenu: 'Open the browser menu {more}.',
+  browserStepInstall: 'Choose “Install” or “Add to Home screen”.',
+  desktopStepInstall:
+    'Choose “Install Hortinis” or “Install page as app”. It may be under “Cast, save and share” or “Apps”.',
+  desktopStepConfirm: 'Confirm. Hortinis then opens in its own window.',
+  installFirst: 'Install Hortinis first',
+  iosWhy:
+    'Safari can delete your gardens after about a week without use. The installed app has its own data, separate from Safari: install it before you create a garden.',
+  iosWhyOther:
+    'This browser can delete your gardens after about a week without use. The installed app has its own data, separate from this browser: install it before you create a garden.',
+  iosStepShare: 'Tap Share {share}. If you don’t see it, tap {dots} first.',
+  moreButton: 'More',
+  iosStepAdd: 'Choose “Add to Home Screen” {addbox}, then “Add”.',
+  iosStepOpen:
+    'While you still have a connection, open Hortinis from the Home Screen. It can then work offline.',
+  continueInSafari: 'Continue in Safari',
+  continueInBrowser: 'Continue in this browser',
+  iosEmpty:
+    'The installed app starts empty. The gardens you created in Safari stay in Safari and can’t be moved yet.',
+  iosEmptyOther:
+    'The installed app starts empty. The gardens you created in this browser stay in this browser and can’t be moved yet.',
+  firefoxStorage:
+    'Firefox may then ask to store data. Allow it, so that it doesn’t delete your garden to free up space.',
 };
 
 export type MessageKey = keyof typeof english;

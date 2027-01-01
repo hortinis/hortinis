@@ -1,12 +1,18 @@
 import { Component, inject, signal } from '@angular/core';
 import { AppLanguage } from '../../../localization/app-language';
 import { MatButton } from '@angular/material/button';
-import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormField, MatLabel, MatError } from '@angular/material/form-field';
+import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { type CreateGardenInput, type Garden } from '../../garden';
 import { GardenService } from '../garden-service';
 import { form, pattern, required, FormRoot, FormField } from '@angular/forms/signals';
+
+export interface CreateGardenData {
+  /** Whether the browser will then ask the gardener to allow storage. */
+  readonly storageQuestion: boolean;
+}
 
 export interface CreateGardenResult {
   readonly type: 'success';
@@ -17,6 +23,7 @@ export interface CreateGardenResult {
   imports: [
     MatButton,
     MatFormField,
+    MatIcon,
     MatInput,
     MatDialogModule,
     MatLabel,
@@ -34,6 +41,7 @@ export class CreateGarden {
   private readonly dialog = inject<MatDialogRef<CreateGarden, CreateGardenResult>>(MatDialogRef);
   private readonly gardens = inject(GardenService);
 
+  protected readonly data = inject<CreateGardenData | null>(MAT_DIALOG_DATA);
   protected readonly creationFailed = signal(false);
 
   private readonly gardenModel = signal({

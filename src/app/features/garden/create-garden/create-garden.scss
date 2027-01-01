@@ -8,3 +8,18 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--mat-sys-error) 12%, var(--hortinis-dialog));
 }
+
+.storage {
+  display: flex;
+  gap: 10px;
+  margin: 12px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+
+  mat-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+  }
+}

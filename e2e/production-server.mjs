@@ -3,9 +3,12 @@ import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve(fileURLToPath(new URL('../dist/web/browser/', import.meta.url)));
+// `node e2e/production-server.mjs [folder] [port]`; by default the build in `dist`.
+const root = resolve(
+  process.argv[2] ?? fileURLToPath(new URL('../dist/web/browser/', import.meta.url)),
+);
 const host = '127.0.0.1';
-const port = Number(process.env.HORTINIS_E2E_PORT ?? 4200);
+const port = Number(process.argv[3] ?? process.env.HORTINIS_E2E_PORT ?? 4200);
 const contentTypes = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.html', 'text/html; charset=utf-8'],

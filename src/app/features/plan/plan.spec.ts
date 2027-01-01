@@ -11,6 +11,7 @@ import { CLOCK, fixedClock } from '../../utils/clock';
 import { Device } from '../../utils/device';
 import { type LocalDate } from '../../utils/local-date.rule';
 import { generateUuidV7, type HortinisUuid } from '../../utils/uuid-v7';
+import { Notices } from '../app-shell/notices';
 import { type LastFrost } from '../garden';
 import { GardenService } from '../garden/garden-service';
 import { GuideDialogs } from '../guide/guide-dialogs';
@@ -395,6 +396,41 @@ describe('Plan', () => {
       button('Open in the walk', query('.panel')!)!.click();
       await stable();
       expect(TestBed.inject(Router).url).toBe(`/walk/${gardenId}/${ids.get('North bed')}`);
+    });
+
+    it('tells the layout while a garden size is typed, until it is emptied or saved', async () => {
+      const empty = await TestBed.inject(GardenService).createGarden({ name: 'Plot' });
+      await render(empty.id);
+      const { planEditing } = TestBed.inject(Notices);
+      const [width, length] = all('.size-form input') as HTMLInputElement[];
+      expect(planEditing()?.()).toBe(false);
+      await type(width!, '6');
+      expect(planEditing()?.()).toBe(true);
+      await type(width!, '');
+      expect(planEditing()?.()).toBe(false);
+
+      await type(width!, '6');
+      await type(length!, '4');
+      button('Save size')!.click();
+      await until(() => !query('.size-form'));
+      expect(planEditing()?.()).toBe(false);
+    });
+
+    it('tells the layout while the plan is being edited, until the page is left', async () => {
+      wide.set(true);
+      await render();
+      const { planEditing } = TestBed.inject(Notices);
+      expect(planEditing()?.()).toBe(false);
+      button('Edit plan')!.click();
+      await stable();
+      expect(planEditing()?.()).toBe(true);
+      // A phone has no Edit plan: it shows the plan again.
+      wide.set(false);
+      await stable();
+      expect(planEditing()?.()).toBe(false);
+      wide.set(true);
+      fixture.destroy();
+      expect(planEditing()).toBeNull();
     });
 
     it('moves a space with the keyboard in desktop Edit plan, and Escape cancels, then leaves', async () => {

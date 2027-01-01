@@ -31,7 +31,10 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.scss"]
+            "styles": ["src/styles.scss"],
+            "define": {
+              "HORTINIS_BUILD": "''"
+            }
           },
           "configurations": {
             "production": {

@@ -32,6 +32,7 @@ import { Device, phoneDialogTop } from '../../utils/device';
 import { keepFocusInfo } from '../../utils/routing';
 import { Today } from '../../utils/today';
 import { type HortinisUuid } from '../../utils/uuid-v7';
+import { Notices } from '../app-shell/notices';
 import { type ProjectView } from '../crop-project';
 import { type Garden } from '../garden';
 import { CreateGardenHandler } from '../garden/create-garden/create-garden-handler';
@@ -352,6 +353,11 @@ export class Plan {
     source: () => this.gardenId(),
     computation: () => ({ width: '', length: '' }),
   });
+  /** A size is typed but not saved: a restart would drop it. */
+  private readonly sizeTyped = computed(() => {
+    const { width, length } = this.sizeModel();
+    return !this.size() && !!(width.trim() || length.trim());
+  });
   protected readonly sizeForm = form(this.sizeModel, {
     submission: { action: async (fields) => this.saveSize(fields) },
   });
@@ -399,7 +405,13 @@ export class Plan {
 
   constructor() {
     this.sunSaving.forget();
-    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    // The layout shows no notice while the plan is being edited or a garden size is typed.
+    const { planEditing } = inject(Notices);
+    planEditing.set(computed(() => (this.device.wide() && this.editing()) || this.sizeTyped()));
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      planEditing.set(null);
+    });
     // After placing a new space, Remove from plan or its Undo, focus goes where the live read
     // shows the space. It waits until the space's own change shows, and gives up if the
     // gardener has moved focus or the space is gone.

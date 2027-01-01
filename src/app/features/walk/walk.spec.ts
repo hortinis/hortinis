@@ -95,6 +95,7 @@ describe('Walk', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     harness?.fixture.destroy();
     harness = undefined!;
     database.close();
@@ -116,6 +117,22 @@ describe('Walk', () => {
     await until(() => text('.empty h2') === 'Set up a space', 'new garden opened');
     expect(url()).toBe(`/walk/${created!.id}`);
     expect((await database.appPreference.get('current-garden'))?.gardenId).toBe(created!.id);
+  });
+
+  it('puts installing first on an iPhone without a garden, until the gardener goes on', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone) Version/26.1 Mobile/15E148 Safari/604.1',
+    );
+    await open('/walk');
+    await until(() => text('.install h2') === 'Install Hortinis first', 'install steps');
+    expect(text('.install > p')).toContain('Safari can delete your gardens');
+    expect(body().querySelectorAll('.install li')).toHaveLength(3);
+    expect(button('Create a garden')).toBeUndefined();
+
+    button('Continue in Safari')!.click();
+    await until(() => text('.empty h2') === 'Create your first garden', 'no-garden state');
+    expect(document.activeElement).toBe(body().querySelector('.walk h1'));
+    window.localStorage?.removeItem('hortinis.installHintClosed');
   });
 
   it('sets up the first space of an empty garden', async () => {

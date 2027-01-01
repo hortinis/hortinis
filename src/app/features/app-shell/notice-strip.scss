@@ -1,0 +1,76 @@
+// Sizes follow the approved design (work/designs/garden-walk-m9).
+:host {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: 6px calc(4px + env(safe-area-inset-right)) 6px calc(16px + env(safe-area-inset-left));
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  background: var(--hortinis-selection);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.icon,
+.action,
+button {
+  flex: none;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.875rem;
+
+  strong {
+    display: block;
+    font-weight: 600;
+    line-height: 1.1875rem;
+  }
+
+  span {
+    display: block;
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+  }
+}
+
+// The narrowest phones keep the title and the action.
+@media (max-width: 359px) {
+  :host {
+    padding-left: calc(12px + env(safe-area-inset-left));
+  }
+
+  .icon,
+  .text span {
+    display: none;
+  }
+
+  .action {
+    padding: 0 12px;
+  }
+}
+
+@media (min-width: 760px) {
+  :host {
+    gap: 16px;
+    padding: 6px calc(16px + env(safe-area-inset-right)) 6px 56px;
+  }
+
+  .text strong,
+  .text span {
+    display: inline;
+  }
+
+  .text strong {
+    margin-right: 10px;
+  }
+}
+
+@media (min-width: 760px) and (max-width: 1099px) {
+  :host {
+    padding-left: 24px;
+  }
+}
