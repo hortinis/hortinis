@@ -90,7 +90,8 @@ export class CatalogPreview implements OnDestroy {
     }
     return this.download.installed() && !this.active() ? 'none' : null;
   });
-  private previousCard: Card | null = null;
+  /** Whether the button of the card had focus just before the card changed. */
+  private cardHadFocus = false;
   protected readonly sizes = computed(() => {
     const release = this.download.release();
     return release && releaseSizes(this.language, release);
@@ -295,14 +296,16 @@ export class CatalogPreview implements OnDestroy {
 
   constructor() {
     void this.download.check();
-    // The button just used goes with its card. Focus left on it moves to the page heading.
+    // The button just used goes with its card. Focus left on it moves to the page heading. This
+    // effect runs before the page is rendered again, while the button is still there.
+    effect(() => {
+      this.card();
+      this.cardHadFocus = !!this.document.activeElement?.closest('.main-action');
+    });
     afterRenderEffect(() => {
-      const card = this.card();
-      const replaced =
-        this.previousCard !== card && !!this.previousCard && this.previousCard !== 'none';
-      this.previousCard = card;
+      this.card();
       const active = this.document.activeElement;
-      if (replaced && (!active || active === this.document.body)) {
+      if (this.cardHadFocus && (!active || active === this.document.body)) {
         this.heading().nativeElement.focus({ preventScroll: true });
       }
     });
@@ -396,6 +399,9 @@ export class CatalogPreview implements OnDestroy {
     if (snapshotId) {
       await this.readSelection(input, async (files, signal) => {
         await this.service.installImages(snapshotId, folderFiles(files), signal);
+        if (this.images.error()) {
+          this.images.reload();
+        }
         this.download.clearResult();
         this.message.set('catalogImagesInstalled');
       });

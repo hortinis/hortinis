@@ -167,6 +167,14 @@ describe('Plant catalog page', () => {
     expect(document.activeElement).toBe(page().querySelector('h1'));
   });
 
+  it('leaves the focus alone when a download ends and its button did not have it', async () => {
+    await open({ step: 'photos', received: 0, total: 1 });
+    expect(document.activeElement).toBe(document.body);
+    await set({ step: 'failed', failure: 'photos' });
+    expect(text(card())).toContain('Photos not downloaded');
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('offers a newer catalog beside the ones on this device', async () => {
     await importVersion('1.0.0');
     await importVersion('2.0.0');
@@ -299,6 +307,10 @@ describe('Plant catalog page', () => {
     now += 500;
     button('Stop')!.click();
     expect(stop).toHaveBeenCalledOnce();
+    // The clock of the device is set back.
+    now -= 300_000;
+    button('Stop')!.click();
+    expect(stop).toHaveBeenCalledTimes(2);
   });
 
   it('tells that the catalog cannot be read, and reads again when asked', async () => {
@@ -356,6 +368,47 @@ describe('Plant catalog page', () => {
     await importVersion('2.0.0');
     await vi.waitFor(() => expect(text(content)).toContain('Version 2.0.0 · Schema 1.0.0'));
     expect(subject().value).toBe('');
+  });
+
+  it('reads the photos again once they are installed again after a failed read', async () => {
+    await importVersion('3.0.0');
+    const state = (await database.catalogState.get('preview'))!;
+    const subject = { type: 'plant-concept', id: 'plant' };
+    const photo = { id: 'photo', subject, label: 'Photo', sha256: 'a', path: 'images/a.png' };
+    await database.catalogState.put({
+      ...state,
+      active: {
+        ...state.active!,
+        discovery: { categories: [], memberships: [], photoPlacements: [photo] } as never,
+        imageIndex: { path: 'image-pack.json', byteSize: 1, sha256: '' },
+        imagesInstalled: true,
+      },
+    });
+    await vi.waitFor(() => expect(download().installed()?.active?.photos).toBe('installed'));
+    const service = TestBed.inject(CatalogPreviewService);
+    const read = vi
+      .spyOn(service, 'subjectImages')
+      .mockRejectedValueOnce(new Error('Simulated read failure'))
+      .mockResolvedValue([]);
+    vi.spyOn(service, 'installImages').mockResolvedValue();
+    await open();
+    folds()[0]!.open = true;
+    const select = () => page().querySelector<HTMLSelectElement>('#catalog-subject');
+    await vi.waitFor(() => expect(select()).not.toBeNull());
+    select()!.value = 'plant';
+    select()!.dispatchEvent(new Event('change'));
+    const failed = 'The browser could not read the installed images for this subject.';
+    await vi.waitFor(() => expect(text(page())).toContain(failed));
+
+    const input = page().querySelector<HTMLInputElement>('input[webkitdirectory]')!;
+    const file = Object.assign(new File(['{}'], 'image-pack.json'), {
+      webkitRelativePath: 'image-pack/image-pack.json',
+    });
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await stable();
+    expect(text(page())).not.toContain(failed);
   });
 
   it('puts what is on this device in a second column when there is room', async () => {

@@ -14,7 +14,7 @@ import { Router } from '@angular/router';
 import { filter, fromEvent, merge } from 'rxjs';
 import { AppLanguage } from '../../localization/app-language';
 import { Device } from '../../utils/device';
-import { CatalogDownload } from '../catalog-preview/catalog-download';
+import { CatalogDownload, type DownloadFailure } from '../catalog-preview/catalog-download';
 import {
   downloadProgress,
   failureReason,
@@ -240,14 +240,7 @@ export class Notices {
     }
     if (state.step === 'failed') {
       const failure = failureText(state.failure, this.update.ready());
-      const action =
-        state.failure === 'photos' || state.failure === 'photos-space'
-          ? 'downloadPhotos'
-          : state.failure === 'other'
-            ? 'catalogDetails'
-            : this.restartsForCatalog()
-              ? 'restart'
-              : 'tryAgain';
+      const action = this.failureAction(state.failure);
       return {
         icon: 'hortinis:error',
         error: true,
@@ -255,7 +248,7 @@ export class Notices {
         text: text(
           failure.text ?? (this.catalog.installed()?.active ? 'catalogStays' : 'catalogStaysNone'),
         ),
-        action: text(action),
+        action: action && text(action),
         actionLook: 'outlined',
       };
     }
@@ -270,10 +263,20 @@ export class Notices {
     );
   }
 
-  /** The catalog needs a newer version of the app, and that version is ready. */
-  private restartsForCatalog(): boolean {
-    const state = this.catalog.state();
-    return state.step === 'failed' && state.failure === 'version' && this.update.ready();
+  /** What the strip offers after a failed download; nothing where a restart would lose work. */
+  private failureAction(failure: DownloadFailure) {
+    switch (failure) {
+      case 'photos':
+      case 'photos-space':
+        return 'downloadPhotos';
+      case 'other':
+        return 'catalogDetails';
+      case 'version':
+        if (this.update.ready()) {
+          return this.restartHere() ? 'restart' : undefined;
+        }
+    }
+    return 'tryAgain';
   }
 
   private async actOnCatalog(): Promise<void> {
@@ -281,9 +284,10 @@ export class Notices {
       return;
     }
     const state = this.catalog.state();
-    if (this.restartsForCatalog()) {
+    const action = state.step === 'failed' ? this.failureAction(state.failure) : undefined;
+    if (action === 'restart') {
       this.update.restart();
-    } else if (this.catalog.running() || (state.step === 'failed' && state.failure === 'other')) {
+    } else if (this.catalog.running() || action === 'catalogDetails') {
       await this.router.navigateByUrl(catalogPage);
     } else {
       // Its progress shows in the strip, so this does not wait for the end.

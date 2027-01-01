@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   DOCUMENT,
+  effect,
   ElementRef,
   inject,
   Injector,
@@ -115,7 +116,8 @@ export class Layout {
   private readonly sidenav = viewChild.required(MatSidenav, { read: ElementRef });
   private previousWide: boolean | undefined;
   private previousInstallEntry = false;
-  private previousNoticeAction = false;
+  /** Whether the strip had focus just before its content changed. */
+  private noticeHadFocus = false;
 
   private readonly navigationEnd = toSignal(
     this.router.events.pipe(
@@ -173,13 +175,16 @@ export class Layout {
       }
     });
 
-    // The strip's button goes when a download ends well. Focus left on it does the same.
+    // The strip's button goes when a download ends well. Focus left on it does the same. The first
+    // effect runs before the strip is rendered again, while the button is still there.
+    effect(() => {
+      this.notices.content();
+      this.noticeHadFocus = !!this.document.activeElement?.closest('hortinis-notice-strip');
+    });
     afterRenderEffect(() => {
-      const action = !!this.notices.content()?.action;
-      const gone = this.previousNoticeAction && !action;
-      this.previousNoticeAction = action;
+      const shown = !!this.notices.content();
       const active = this.document.activeElement;
-      if (gone && this.notices.notice() && (!active || active === this.document.body)) {
+      if (shown && this.noticeHadFocus && (!active || active === this.document.body)) {
         this.focusHeading(true);
       }
     });

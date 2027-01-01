@@ -581,6 +581,28 @@ describe('Layout notices', () => {
       expect(restart).toHaveBeenCalledOnce();
     });
 
+    it('offers no restart on Tasks from 760 px, where it would drop the open form', async () => {
+      wide.set(true);
+      await onServer();
+      ready.set(true);
+      await go('/tasks');
+      await state({ step: 'failed', failure: 'version' });
+      expect(text('.text span')).toBe('This catalog needs a newer version of Hortinis.');
+      expect(buttons()).toEqual(['Close: Catalog not downloaded']);
+      await go('/walk');
+      expect(buttons()[0]).toBe('Restart');
+    });
+
+    it('leaves the focus alone when a download ends and its button did not have it', async () => {
+      await onServer();
+      await state({ step: 'photos', received: 0, total: 2 });
+      (document.activeElement as HTMLElement | null)?.blur();
+      await state({ step: 'photos', received: 1, total: 2 });
+      await state({ step: 'done' });
+      expect(title()).toBe('Plant catalog ready');
+      expect(document.activeElement).toBe(body());
+    });
+
     it('speaks at the start, when the catalog can be used and at the end, never in between', async () => {
       const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce');
       await onServer();

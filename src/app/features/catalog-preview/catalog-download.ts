@@ -167,7 +167,9 @@ export class CatalogDownload {
    * buttons that start it are replaced at once by others.
    */
   justStarted(): boolean {
-    return this.clock.now().getTime() - this.startedAt < doubleTap;
+    const elapsed = this.clock.now().getTime() - this.startedAt;
+    // Negative once the clock of the device was set back.
+    return elapsed >= 0 && elapsed < doubleTap;
   }
 
   stop(): void {
